@@ -1,0 +1,32 @@
+// Key builders for the single ARC table (docs/data-model.md §2). Pure.
+export const userPk = (userId: string) => `USER#${userId}`
+export const groupPk = (groupId: string) => `GROUP#${groupId}`
+
+export const keys = {
+  profile: (userId: string) => ({ pk: userPk(userId), sk: 'PROFILE' }),
+  goal: (userId: string, effectiveFrom: string) => ({
+    pk: userPk(userId),
+    sk: `GOAL#${effectiveFrom}`,
+  }),
+  session: (userId: string, date: string) => ({ pk: userPk(userId), sk: `SESSION#${date}` }),
+  checkIn: (userId: string, localDate: string, timestamp: string) => ({
+    pk: userPk(userId),
+    sk: `CHECKIN#${localDate}#${timestamp}`,
+  }),
+  checkInDay: (userId: string, localDate: string) => ({
+    pk: userPk(userId),
+    sk: `CHECKIN_DAY#${localDate}`,
+  }),
+  suggestion: (userId: string, suggestionId: string) => ({
+    pk: userPk(userId),
+    sk: `SUGGESTION#${suggestionId}`,
+  }),
+  group: (groupId: string) => ({ pk: groupPk(groupId), sk: 'META' }),
+  member: (groupId: string, userId: string) => ({
+    pk: groupPk(groupId),
+    sk: `MEMBER#${userId}`,
+    gsi1pk: userPk(userId),
+    gsi1sk: `GROUP#${groupId}`,
+  }),
+  invite: (code: string) => ({ pk: `INVITE#${code}`, sk: 'INVITE' }),
+}

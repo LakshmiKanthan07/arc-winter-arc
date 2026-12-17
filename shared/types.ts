@@ -31,7 +31,10 @@ export const SleepHours = z.number().min(0).max(14).multipleOf(0.5)
 export const Reps = z.int().min(0).max(500)
 export const WeeklyGoal = z.int().min(1).max(7)
 export const DailyGoal = z.int().min(1).max(30)
-export const DurationSec = z.int().min(0).max(24 * 60 * 60)
+export const DurationSec = z
+  .int()
+  .min(0)
+  .max(24 * 60 * 60)
 export const Latitude = z.number().min(-90).max(90)
 export const Longitude = z.number().min(-180).max(180)
 export const AccuracyM = z.number().positive()
@@ -40,7 +43,9 @@ export const DisplayName = z.string().trim().min(1).max(30)
 
 /** Invite codes avoid lookalikes: no 0/O, 1/I/L. */
 export const INVITE_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-export const InviteCode = z.string().regex(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/, 'Invalid invite code')
+export const InviteCode = z
+  .string()
+  .regex(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/, 'Invalid invite code')
 
 export const GYM_RADIUS_M = 150
 export const MAX_GROUP_MEMBERS = 20
@@ -72,7 +77,11 @@ export const UnverifiedReason = z.enum([
   'check_error',
   'no_consent',
 ])
-export const CheckInRejectReason = z.enum(['outside_radius', 'low_accuracy', 'already_checked_in_today'])
+export const CheckInRejectReason = z.enum([
+  'outside_radius',
+  'low_accuracy',
+  'already_checked_in_today',
+])
 export const ReasonPreset = z.enum(['no_time', 'tired', 'sick', 'pain_injury', 'other'])
 /** Derived per planned day, never stored. */
 export const DayOutcome = z.enum(['completed', 'missed', 'pending', 'rest'])
@@ -105,7 +114,10 @@ const goalShape = {
 }
 const weeklyGoalFits = (g: { weeklyGoal: number; trainingDays: number[] }) =>
   g.weeklyGoal <= g.trainingDays.length
-const weeklyGoalMsg = { message: 'weeklyGoal must be ≤ number of training days', path: ['weeklyGoal'] }
+const weeklyGoalMsg = {
+  message: 'weeklyGoal must be ≤ number of training days',
+  path: ['weeklyGoal'],
+}
 
 /** Append-only. The goal active on date D has the latest effectiveFrom ≤ D. */
 export const Goal = z
@@ -219,6 +231,8 @@ export const SetInput = z.strictObject({
   method: Method,
   /** Id of a server-side face check for this set; the server decides `verified`. */
   faceCheckId: z.string().min(1).optional(),
+  /** On-device tracker result (spec §6.6): either makes the set unverified. */
+  trackingIssue: z.enum(['tracking_lost', 'second_person']).optional(),
 })
 
 export const SessionInput = z.strictObject({
@@ -234,11 +248,17 @@ export const SessionInput = z.strictObject({
   sets: z.array(SetInput).max(100).default([]),
 })
 
-export const SuggestionResponseInput = z.strictObject({ response: z.enum(['accepted', 'rejected']) })
+export const SuggestionResponseInput = z.strictObject({
+  response: z.enum(['accepted', 'rejected']),
+})
 export const GroupCreateInput = z.strictObject({ name: GroupName, displayName: DisplayName })
 export const GroupJoinInput = z.strictObject({ inviteCode: InviteCode, displayName: DisplayName })
 export const StillFrameInput = z.strictObject({
-  imageBase64: z.string().min(1).max(STILL_FRAME_MAX_BASE64).regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Must be base64'),
+  imageBase64: z
+    .string()
+    .min(1)
+    .max(STILL_FRAME_MAX_BASE64)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Must be base64'),
 })
 
 // ---------- inferred types ----------
