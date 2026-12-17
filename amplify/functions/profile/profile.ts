@@ -1,0 +1,68 @@
+// Route group: GET/PUT /profile, PUT /goals. (PUT /gym and DELETE /me join on Day 2/4.)
+import {
+  GoalInput,
+  GYM_RADIUS_M,
+  ProfileInput,
+  type Goal,
+  type Profile,
+} from '../../../shared/types'
+import { localDate } from '../../../shared/rules/dates'
+import { json, notFound, parseBody, profileRequired, router } from '../_lib/http'
+import type { ProfileRepo } from '../_lib/repos'
+
+const profileView = (p: Profile) => ({
+  name: p.name,
+  trainingDays: p.trainingDays,
+  timezone: p.timezone,
+  locationConsent: p.locationConsent,
+  faceConsent: p.faceConsent,
+  gymSaved: p.gymLat !== undefined && p.gymLng !== undefined,
+  gymRadiusM: p.gymRadiusM,
+  faceEnrolled: p.faceId !== undefined,
+  createdAt: p.createdAt,
+})
+
+const goalView = (g: Goal) => ({
+  effectiveFrom: g.effectiveFrom,
+  weeklyGoal: g.weeklyGoal,
+  dailyGoal: g.dailyGoal,
+  trainingDays: g.trainingDays,
+})
+
+export const makeProfileHandler = (repo: ProfileRepo, now: () => Date = () => new Date()) =>
+  router({
+    'GET /profile': async ({ userId }) => {
+      const profile = await repo.getProfile(userId)
+      if (!profile) throw notFound()
+      const goal = await repo.getActiveGoal(userId, localDate(profile.timezone, now()))
+      return json(200, { profile: profileView(profile), goal: goal ? goalView(goal) : null })
+    },
+
+    'PUT /profile': async ({ userId, event }) => {
+      const input = parseBody(event, ProfileInput)
+      const existing = await repo.getProfile(userId)
+      const merged: Profile = {
+        ...existing,
+        ...input,
+        userId,
+        gymRadiusM: existing?.gymRadiusM ?? GYM_RADIUS_M,
+        createdAt: existing?.createdAt ?? now().toISOString(),
+      }
+      // Revoking location consent forgets the gym. shortcut: revoking face consent only clears the flag until DELETE /face lands (Day 4).
+      if (!input.locationConsent) {
+        delete merged.gymLat
+        delete merged.gymLng
+      }
+      await repo.putProfile(merged)
+      return json(200, { profile: profileView(merged) })
+    },
+
+    'PUT /goals': async ({ userId, event }) => {
+      const input = parseBody(event, GoalInput)
+      const profile = await repo.getProfile(userId)
+      if (!profile) throw profileRequired()
+      const goal: Goal = { userId, effectiveFrom: localDate(profile.timezone, now()), ...input }
+      await repo.addGoal(goal)
+      return json(200, { goal: goalView(goal) })
+    },
+  })

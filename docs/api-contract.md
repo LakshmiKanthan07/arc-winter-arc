@@ -7,50 +7,67 @@ Status column: **Day 1** = implemented in Phase 1; others are the agreed shape, 
 ## Conventions
 
 - **Base URL:** the HTTP API URL from `amplify_outputs.json` → `custom.API.arcApi.endpoint` (no trailing slash).
-- **Auth:** every route needs `Authorization: Bearer <Cognito ID token>`. API Gateway's JWT authoriser rejects missing/invalid tokens with `401` *before* the Lambda runs (that body is API Gateway's `{"message":"Unauthorized"}`, not our error shape). The user ID is always the token `sub`; it is never read from the body, path or query.
+- **Auth:** every route needs `Authorization: Bearer <Cognito ID token>`. API Gateway's JWT authoriser rejects missing/invalid tokens with `401` _before_ the Lambda runs (that body is API Gateway's `{"message":"Unauthorized"}`, not our error shape). The user ID is always the token `sub`; it is never read from the body, path or query.
 - **JSON:** request and response bodies are `application/json`. Bodies are validated with Zod; **unknown keys are rejected** (`400 validation_failed`). That includes server-computed fields: sending `userId`, `verified`, `unverifiedReason`, `confirmed`, `points`, `riskLevel`, `faceId` or `livenessPassed` is a `400`.
 - **Dates:** `YYYY-MM-DD` in the user's own timezone (from the profile). Timestamps: ISO 8601 UTC (`2026-12-17T06:41:00.000Z`).
 - **CORS:** allowed origins are the Amplify Hosting domain and `https://localhost:5173` / `http://localhost:5173` in dev.
 - **Errors:** always
 
   ```json
-  { "error": { "code": "validation_failed", "message": "energy: Too big: expected number to be <=5" } }
+  {
+    "error": {
+      "code": "validation_failed",
+      "message": "energy: Too big: expected number to be <=5"
+    }
+  }
   ```
 
   No stack traces, no internal detail.
 
 ### Error codes
 
-| Status | `code` | When |
-|---|---|---|
-| 400 | `invalid_json` | Body isn't valid JSON |
-| 400 | `validation_failed` | Body/query fails the schema (message names the first bad field) |
-| 401 | `unauthorized` | No `sub` claim reached the Lambda (defence in depth; normally API Gateway answers first) |
-| 403 | `consent_required` | Location or face route without the matching consent flag |
-| 404 | `not_found` | Record doesn't exist **or belongs to someone else** (we never say which) |
-| 404 | `route_not_found` | Unknown method/path in a function |
-| 409 | `profile_required` | Route needs a profile (`PUT /profile` first) |
-| 409 | `gym_not_set` | Check-in before `PUT /gym` |
-| 409 | `already_answered` | Suggestion already accepted/rejected |
-| 409 | `group_full` | Group already has 20 members |
-| 413 | `payload_too_large` | Still frame over 1 MB |
-| 422 | `low_accuracy` | `PUT /gym` with accuracy ≥ 100 m |
-| 422 | `liveness_failed` | Enrolment liveness didn't pass |
-| 500 | `internal_error` | Anything unexpected (logged without PII) |
+| Status | `code`              | When                                                                                     |
+| ------ | ------------------- | ---------------------------------------------------------------------------------------- |
+| 400    | `invalid_json`      | Body isn't valid JSON                                                                    |
+| 400    | `validation_failed` | Body/query fails the schema (message names the first bad field)                          |
+| 401    | `unauthorized`      | No `sub` claim reached the Lambda (defence in depth; normally API Gateway answers first) |
+| 403    | `consent_required`  | Location or face route without the matching consent flag                                 |
+| 404    | `not_found`         | Record doesn't exist **or belongs to someone else** (we never say which)                 |
+| 404    | `route_not_found`   | Unknown method/path in a function                                                        |
+| 409    | `profile_required`  | Route needs a profile (`PUT /profile` first)                                             |
+| 409    | `gym_not_set`       | Check-in before `PUT /gym`                                                               |
+| 409    | `already_answered`  | Suggestion already accepted/rejected                                                     |
+| 409    | `group_full`        | Group already has 20 members                                                             |
+| 413    | `payload_too_large` | Still frame over 1 MB                                                                    |
+| 422    | `low_accuracy`      | `PUT /gym` with accuracy ≥ 100 m                                                         |
+| 422    | `liveness_failed`   | Enrolment liveness didn't pass                                                           |
+| 500    | `internal_error`    | Anything unexpected (logged without PII)                                                 |
 
 ### Shared shapes
 
 ```ts
-type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6            // 0 = Sunday
+type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6 // 0 = Sunday
 type SessionStatus = 'done' | 'shorter' | 'skipped' // done + shorter = completed
 type Method = 'camera' | 'timer' | 'manual'
 type Exercise = 'squat' | 'pushup' | 'curl'
-type ReasonCode   /* presets for the free-text `reason` */ = 'no_time' | 'tired' | 'sick' | 'pain_injury' | 'other'
-type UnverifiedReason = 'no_face_enrolled' | 'liveness_failed' | 'face_mismatch'
-  | 'tracking_lost' | 'second_person' | 'check_error' | 'no_consent'
+type ReasonCode /* presets for the free-text `reason` */ =
+  'no_time' | 'tired' | 'sick' | 'pain_injury' | 'other'
+type UnverifiedReason =
+  | 'no_face_enrolled'
+  | 'liveness_failed'
+  | 'face_mismatch'
+  | 'tracking_lost'
+  | 'second_person'
+  | 'check_error'
+  | 'no_consent'
 type RiskLevel = 'insufficient_data' | 'low' | 'moderate' | 'high'
-type SuggestionType = 'restart_gradually' | 'lighter_or_rest' | 'shorter_workout'
-  | 'move_day' | 'lower_target' | 'see_professional'
+type SuggestionType =
+  | 'restart_gradually'
+  | 'lighter_or_rest'
+  | 'shorter_workout'
+  | 'move_day'
+  | 'lower_target'
+  | 'see_professional'
 ```
 
 ---
@@ -73,11 +90,11 @@ Request:
 }
 ```
 
-| Field | Rule |
-|---|---|
-| `name` | string, trimmed, 1–60 chars |
-| `trainingDays` | 1–7 unique integers 0–6 |
-| `timezone` | valid IANA zone |
+| Field                            | Rule                                      |
+| -------------------------------- | ----------------------------------------- |
+| `name`                           | string, trimmed, 1–60 chars               |
+| `trainingDays`                   | 1–7 unique integers 0–6                   |
+| `timezone`                       | valid IANA zone                           |
 | `locationConsent`, `faceConsent` | boolean, required (explicit opt-in, DPDP) |
 
 Response `200`:
@@ -85,9 +102,14 @@ Response `200`:
 ```json
 {
   "profile": {
-    "name": "Priya", "trainingDays": [1, 3, 5], "timezone": "Asia/Kolkata",
-    "locationConsent": true, "faceConsent": false,
-    "gymSaved": false, "gymRadiusM": 150, "faceEnrolled": false,
+    "name": "Priya",
+    "trainingDays": [1, 3, 5],
+    "timezone": "Asia/Kolkata",
+    "locationConsent": true,
+    "faceConsent": false,
+    "gymSaved": false,
+    "gymRadiusM": 150,
+    "faceEnrolled": false,
     "createdAt": "2026-12-17T06:41:00.000Z"
   }
 }
@@ -110,16 +132,23 @@ Request:
 { "weeklyGoal": 3, "dailyGoal": 4, "trainingDays": [1, 3, 5] }
 ```
 
-| Field | Rule |
-|---|---|
-| `weeklyGoal` | integer 1–7, ≤ `trainingDays.length` |
-| `dailyGoal` | integer 1–30 (sets per training day) |
+| Field          | Rule                                                                                |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `weeklyGoal`   | integer 1–7, ≤ `trainingDays.length`                                                |
+| `dailyGoal`    | integer 1–30 (sets per training day)                                                |
 | `trainingDays` | 1–7 unique integers 0–6 — the goal's planned days are authoritative for risk/streak |
 
 Response `200`:
 
 ```json
-{ "goal": { "effectiveFrom": "2026-12-17", "weeklyGoal": 3, "dailyGoal": 4, "trainingDays": [1, 3, 5] } }
+{
+  "goal": {
+    "effectiveFrom": "2026-12-17",
+    "weeklyGoal": 3,
+    "dailyGoal": 4,
+    "trainingDays": [1, 3, 5]
+  }
+}
 ```
 
 Errors: `409 profile_required` (needs the timezone).
@@ -159,48 +188,65 @@ Request:
   "checkInId": "c1f0…",
   "sets": [
     {
-      "exercise": "squat", "reps": 12, "durationSec": 45, "restSec": 90,
-      "corrected": false, "method": "camera",
+      "exercise": "squat",
+      "reps": 12,
+      "durationSec": 45,
+      "restSec": 90,
+      "corrected": false,
+      "method": "camera",
       "faceCheckId": "f9a1…"
     }
   ]
 }
 ```
 
-| Field | Rule |
-|---|---|
-| `date` | `YYYY-MM-DD`, not after today (user's timezone) |
-| `status` | `done \| shorter \| skipped` |
-| `energy`, `motivation` | integer 1–5 |
-| `sleep` | 0–14, steps of 0.5 |
-| `reason` | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text |
-| `durationSec` | integer 0–86 400 |
-| `method` | `camera \| timer \| manual` |
-| `checkInId` | optional; must be the caller's own check-in (`404 not_found` otherwise) [checked from Day 2] |
-| `sets` | optional, 0–100 items (default `[]`) |
-| `sets[].exercise` | `squat \| pushup \| curl` |
-| `sets[].reps` | integer 0–500 |
-| `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown) |
-| `sets[].corrected` | boolean — user edited the camera count |
-| `sets[].method` | `camera \| timer \| manual` |
-| `sets[].faceCheckId` | optional, from `POST /face/verify` |
-| `sets[].trackingIssue` | optional `tracking_lost \| second_person` — what the on-device tracker saw (omit when tracking was fine) |
+| Field                                  | Rule                                                                                                                  |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `date`                                 | `YYYY-MM-DD`, not after today (user's timezone)                                                                       |
+| `status`                               | `done \| shorter \| skipped`                                                                                          |
+| `energy`, `motivation`                 | integer 1–5                                                                                                           |
+| `sleep`                                | 0–14, steps of 0.5                                                                                                    |
+| `reason`                               | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text |
+| `durationSec`                          | integer 0–86 400                                                                                                      |
+| `method`                               | `camera \| timer \| manual`                                                                                           |
+| `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise) [checked from Day 2]                          |
+| `sets`                                 | optional, 0–100 items (default `[]`)                                                                                  |
+| `sets[].exercise`                      | `squat \| pushup \| curl`                                                                                             |
+| `sets[].reps`                          | integer 0–500                                                                                                         |
+| `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown)                                                                                 |
+| `sets[].corrected`                     | boolean — user edited the camera count                                                                                |
+| `sets[].method`                        | `camera \| timer \| manual`                                                                                           |
+| `sets[].faceCheckId`                   | optional, from `POST /face/verify`                                                                                    |
+| `sets[].trackingIssue`                 | optional `tracking_lost \| second_person` — what the on-device tracker saw (omit when tracking was fine)              |
 
 Response `201` (new session) or `200` (existing session updated):
 
 ```json
 {
   "session": {
-    "sessionId": "8b2c…", "date": "2026-12-17", "status": "done",
-    "energy": 4, "motivation": 3, "sleep": 7.5,
+    "sessionId": "8b2c…",
+    "date": "2026-12-17",
+    "status": "done",
+    "energy": 4,
+    "motivation": 3,
+    "sleep": 7.5,
     "reason": "no_time",
-    "durationSec": 2400, "method": "camera", "checkInId": "c1f0…",
+    "durationSec": 2400,
+    "method": "camera",
+    "checkInId": "c1f0…",
     "livenessPassed": false,
     "sets": [
       {
-        "setId": "a71d…", "sessionId": "8b2c…", "exercise": "squat", "reps": 12, "durationSec": 45, "restSec": 90,
-        "corrected": false, "method": "camera",
-        "verified": false, "unverifiedReason": "no_face_enrolled"
+        "setId": "a71d…",
+        "sessionId": "8b2c…",
+        "exercise": "squat",
+        "reps": 12,
+        "durationSec": 45,
+        "restSec": 90,
+        "corrected": false,
+        "method": "camera",
+        "verified": false,
+        "unverifiedReason": "no_face_enrolled"
       }
     ]
   }
@@ -238,9 +284,13 @@ Response `201` (always, even when not confirmed):
 ```json
 {
   "checkIn": {
-    "checkInId": "c1f0…", "timestamp": "…", "date": "2026-12-17",
-    "distanceM": 31, "accuracyM": 22,
-    "confirmed": true, "notConfirmedReason": null,
+    "checkInId": "c1f0…",
+    "timestamp": "…",
+    "date": "2026-12-17",
+    "distanceM": 31,
+    "accuracyM": 22,
+    "confirmed": true,
+    "notConfirmedReason": null,
     "weather": { "status": "ok", "feelsLikeC": 12.4, "rain": false },
     "points": 25,
     "breakdown": { "base": 10, "cold": 10, "early": 5, "rain": 0, "cappedOut": false }
@@ -265,12 +315,22 @@ Response `200`:
 {
   "risk": {
     "level": "high",
-    "reasons": ["Only 1 of 8 planned sessions done in the last 14 days", "3 planned sessions missed in a row"],
-    "completionPct": 12.5, "plannedDays": 8, "completedDays": 1, "missedInARow": 3
+    "reasons": [
+      "Only 1 of 8 planned sessions done in the last 14 days",
+      "3 planned sessions missed in a row"
+    ],
+    "completionPct": 12.5,
+    "plannedDays": 8,
+    "completedDays": 1,
+    "missedInARow": 3
   },
   "suggestion": {
-    "suggestionId": "s77…", "type": "lower_target", "riskLevel": "high",
-    "reasons": ["…"], "response": "pending", "date": "2026-12-17",
+    "suggestionId": "s77…",
+    "type": "lower_target",
+    "riskLevel": "high",
+    "reasons": ["…"],
+    "response": "pending",
+    "date": "2026-12-17",
     "proposedGoal": { "weeklyGoal": 2 }
   },
   "streak": 0,
@@ -280,9 +340,20 @@ Response `200`:
     { "date": "2026-12-15", "outcome": "rest" },
     { "date": "2026-12-17", "outcome": "pending" }
   ],
-  "determination": { "weekPoints": 25, "weekVerifiedPoints": 0, "weeklyCap": 3, "checkInsCounted": 1 },
+  "determination": {
+    "weekPoints": 25,
+    "weekVerifiedPoints": 0,
+    "weeklyCap": 3,
+    "checkInsCounted": 1
+  },
   "progress": [
-    { "weekStart": "2026-11-09", "plannedDays": 4, "completedDays": 4, "reps": 240, "bestSet": { "exercise": "squat", "reps": 20 } }
+    {
+      "weekStart": "2026-11-09",
+      "plannedDays": 4,
+      "completedDays": 4,
+      "reps": 240,
+      "bestSet": { "exercise": "squat", "reps": 20 }
+    }
   ]
 }
 ```
@@ -343,6 +414,11 @@ Removes the face from the collection and clears `faceEnrolled`. Response `204`. 
 Request: `{ "name": "Morning crew", "displayName": "Priya" }` — name 1–40, displayName 1–30.
 Response `201`: `{ "group": { "groupId": "…", "name": "Morning crew", "inviteCode": "K7M2QX", "memberCount": 1 } }`. The creator is the first member.
 
+### `GET /groups` — [Day 4] (F15)
+
+Not in spec §11; added so the app remembers the caller's groups after a reload. Queried by membership (`byUser` GSI), no scan.
+Response `200`: `{ "groups": [{ "groupId": "…", "name": "Morning crew", "inviteCode": "K7M2QX", "memberCount": 4, "myDisplayName": "Priya" }] }` — only groups the caller belongs to; `[]` when none.
+
 ### `POST /groups/join` — [Day 4] (F15)
 
 Request: `{ "inviteCode": "K7M2QX", "displayName": "Priya" }` — 6 chars A–Z/2–9 without lookalikes, case-insensitive.
@@ -359,7 +435,14 @@ Response `200`:
   "group": { "groupId": "…", "name": "Morning crew", "memberCount": 4 },
   "metric": "streak",
   "entries": [
-    { "rank": 1, "displayName": "Priya", "streak": 6, "consistencyPct": 92.9, "determinationScore": 75, "isMe": true }
+    {
+      "rank": 1,
+      "displayName": "Priya",
+      "streak": 6,
+      "consistencyPct": 92.9,
+      "determinationScore": 75,
+      "isMe": true
+    }
   ]
 }
 ```
@@ -375,6 +458,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-17 — v1.3: added `GET /groups` (frontend request).
 - 2026-12-17 — v1.2: `GET /insights` gains `week` (frontend request).
 - 2026-12-17 — v1.1: aligned `POST /sessions` with `shared/types.ts` (`reason` is a string, set durations required, `trackingIssue` added).
 - 2026-12-17 — v1: all spec §11 routes. Added `GET /profile` (onboarding state). Day 1 routes implemented.
