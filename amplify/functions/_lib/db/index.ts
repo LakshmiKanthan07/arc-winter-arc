@@ -10,6 +10,7 @@ export { keys, newDatedId } from './keys'
 export * from './checkins'
 export * from './suggestions'
 export * from './groups'
+export * from './facechecks'
 
 // ---------- Profile ----------
 

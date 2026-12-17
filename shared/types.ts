@@ -203,6 +203,17 @@ export const GroupMember = z.strictObject({
   joinedAt: Timestamp,
 })
 
+/** Server-side record of one face check: pass/fail only, never images or vectors. */
+export const FaceCheck = z.strictObject({
+  /** newDatedId(localDate); liveness sessions use `${localDate}_ls_${rekognitionSessionId}`. */
+  checkId: z.string().min(1),
+  userId: z.string().min(1),
+  localDate: LocalDate,
+  kind: z.enum(['liveness_session', 'liveness', 'still']),
+  passed: z.boolean(),
+  reason: UnverifiedReason.optional(),
+})
+
 /** The ONLY fields a leaderboard may expose (spec §4, §6.7). */
 export const LeaderboardEntry = z.strictObject({
   displayName: DisplayName,
@@ -288,6 +299,7 @@ export type Suggestion = z.infer<typeof Suggestion>
 export type Group = z.infer<typeof Group>
 export type GroupMember = z.infer<typeof GroupMember>
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntry>
+export type FaceCheck = z.infer<typeof FaceCheck>
 
 export type ProfileInput = z.infer<typeof ProfileInput>
 export type GoalInput = z.infer<typeof GoalInput>
