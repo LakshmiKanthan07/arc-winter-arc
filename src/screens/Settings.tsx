@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useApi } from '../api/context'
 import { useAuth } from '../auth/auth'
 import { errorText } from '../lib/geo'
+import { clearLocal } from '../lib/todaySets'
 
 /** Settings (spec §8, F17): setup, remove face, delete all data, sign out. */
 export function Settings() {
@@ -34,12 +35,14 @@ export function Settings() {
     act(async () => {
       await api.deleteMe()
       await service.deleteAccount()
+      clearLocal()
       setUser(null)
       navigate('/auth', { replace: true })
     }, 'All your data was deleted.')
 
   const signOut = async () => {
     await service.signOut()
+    clearLocal()
     setUser(null)
     navigate('/auth', { replace: true })
   }

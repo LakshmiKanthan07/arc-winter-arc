@@ -1,0 +1,69 @@
+import type { ApiClient } from '../api/client'
+import type { SessionInput, SetInput } from '../api/types.tmp'
+
+// Per-device queue of finished sets, keyed by local date, so F13 survives a reload.
+// Agreed with backend-api: POST /sessions needs the check-in fields, so sets wait here until
+// a log exists, and afterwards are appended by re-posting the user's own saved check-in.
+// No video, images or location here: only counts and durations.
+
+type CheckInFields = Omit<SessionInput, 'sets' | 'date'>
+
+const key = (kind: 'sets' | 'log', date: string) => `arc:${kind}:${date}`
+
+function read<T>(k: string): T | null {
+  try {
+    const raw = localStorage.getItem(k)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    return null
+  }
+}
+
+function write(k: string, v: unknown | null) {
+  try {
+    if (v === null) localStorage.removeItem(k)
+    else localStorage.setItem(k, JSON.stringify(v))
+  } catch {
+    // Storage blocked (private mode): the queue lives only for this page.
+  }
+}
+
+export const pendingSets = (date: string) => read<SetInput[]>(key('sets', date)) ?? []
+export const savedLog = (date: string) => read<CheckInFields>(key('log', date))
+
+/** After a successful POST /sessions with the check-in: remember it and clear the queue. */
+export function markLogged(date: string, log: CheckInFields) {
+  write(key('log', date), log)
+  write(key('sets', date), null)
+}
+
+/**
+ * Add a finished set. If today's log already exists, post it straight away with the saved
+ * check-in (server appends sets); otherwise queue it for the Log form. Returns where it went.
+ */
+export async function addSet(
+  api: ApiClient,
+  date: string,
+  set: SetInput,
+): Promise<'posted' | 'queued'> {
+  const log = savedLog(date)
+  if (log) {
+    try {
+      await api.postSession({ ...log, date, sets: [set] })
+      return 'posted'
+    } catch {
+      // Offline or server error: keep it so the next log save sends it.
+    }
+  }
+  write(key('sets', date), [...pendingSets(date), set])
+  return 'queued'
+}
+
+/** Wipe every ARC key on this device (used by "Delete all my data" and sign-out). */
+export function clearLocal() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('arc:')) localStorage.removeItem(k)
+  } catch {
+    // Storage blocked: nothing stored.
+  }
+}

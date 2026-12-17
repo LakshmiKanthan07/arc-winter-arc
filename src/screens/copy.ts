@@ -4,10 +4,9 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 /** UI copy for each suggestion type (the rule that picks it lives on the server). */
 export function suggestionText(
-  s: Pick<Suggestion, 'type' | 'proposedGoal' | 'proposedWeeklyGoal' | 'weekday'>,
+  s: Pick<Suggestion, 'type' | 'proposedWeeklyGoal' | 'weekday'>,
 ): string {
-  // shortcut: contract says proposedGoal.weeklyGoal, shared/types says proposedWeeklyGoal; accept both until they agree.
-  const goal = s.proposedWeeklyGoal ?? s.proposedGoal?.weeklyGoal
+  const goal = s.proposedWeeklyGoal
   const day = s.weekday === undefined ? 'This day' : DAY_NAMES[s.weekday]
   const text: Record<SuggestionType, string> = {
     see_professional:

@@ -33,7 +33,7 @@ export function sampleInsights(): Insights {
       reasons,
       response: 'pending',
       date: '2026-12-17',
-      proposedGoal: { weeklyGoal: 2 },
+      proposedWeeklyGoal: 2,
     },
     streak: 0,
     consistencyPct: 12.5,

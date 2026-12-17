@@ -53,8 +53,7 @@ export interface Suggestion {
   reasons: string[]
   response: SuggestionResponse
   date: string
-  proposedGoal?: { weeklyGoal: number }
-  /** shared/types.ts name for the same value (data-dynamo). */
+  /** lower_target only. */
   proposedWeeklyGoal?: number
   /** move_day: the planned weekday (0 = Sun) that keeps being missed. */
   weekday?: number
