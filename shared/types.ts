@@ -180,6 +180,10 @@ export const Suggestion = z.strictObject({
   riskLevel: RiskLevel,
   reasons: z.array(z.string().min(1)),
   response: SuggestionResponse,
+  /** lower_target: accepting writes a new Goal (effective today) with this weeklyGoal. */
+  proposedWeeklyGoal: WeeklyGoal.optional(),
+  /** move_day: the planned weekday (0 = Sun) that keeps being missed. */
+  weekday: z.int().min(0).max(6).optional(),
 })
 
 export const Group = z.strictObject({
