@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { GoalInput, InviteCode, ProfileInput, SessionInput, SleepHours, StillFrameInput } from './types'
+import {
+  GoalInput,
+  InviteCode,
+  ProfileInput,
+  SessionInput,
+  SleepHours,
+  StillFrameInput,
+} from './types'
 
 const session = {
   date: '2026-12-17',
@@ -37,10 +44,21 @@ describe('shared/types validation (arc-domain §4)', () => {
   )
 
   it('rejects verified on a set', () => {
-    const set = { exercise: 'squat', reps: 10, durationSec: 30, restSec: 60, corrected: false, method: 'camera' }
+    const set = {
+      exercise: 'squat',
+      reps: 10,
+      durationSec: 30,
+      restSec: 60,
+      corrected: false,
+      method: 'camera',
+    }
     expect(SessionInput.safeParse({ ...session, sets: [set] }).success).toBe(true)
-    expect(SessionInput.safeParse({ ...session, sets: [{ ...set, verified: true }] }).success).toBe(false)
-    expect(SessionInput.safeParse({ ...session, sets: [{ ...set, reps: 501 }] }).success).toBe(false)
+    expect(SessionInput.safeParse({ ...session, sets: [{ ...set, verified: true }] }).success).toBe(
+      false,
+    )
+    expect(SessionInput.safeParse({ ...session, sets: [{ ...set, reps: 501 }] }).success).toBe(
+      false,
+    )
   })
 
   it('sleep boundaries', () => {
@@ -50,14 +68,28 @@ describe('shared/types validation (arc-domain §4)', () => {
   })
 
   it('weeklyGoal must fit training days', () => {
-    expect(GoalInput.safeParse({ weeklyGoal: 3, dailyGoal: 4, trainingDays: [1, 3, 5] }).success).toBe(true)
-    expect(GoalInput.safeParse({ weeklyGoal: 4, dailyGoal: 4, trainingDays: [1, 3, 5] }).success).toBe(false)
-    expect(GoalInput.safeParse({ weeklyGoal: 1, dailyGoal: 31, trainingDays: [1] }).success).toBe(false)
-    expect(GoalInput.safeParse({ weeklyGoal: 1, dailyGoal: 1, trainingDays: [1, 1] }).success).toBe(false)
+    expect(
+      GoalInput.safeParse({ weeklyGoal: 3, dailyGoal: 4, trainingDays: [1, 3, 5] }).success,
+    ).toBe(true)
+    expect(
+      GoalInput.safeParse({ weeklyGoal: 4, dailyGoal: 4, trainingDays: [1, 3, 5] }).success,
+    ).toBe(false)
+    expect(GoalInput.safeParse({ weeklyGoal: 1, dailyGoal: 31, trainingDays: [1] }).success).toBe(
+      false,
+    )
+    expect(GoalInput.safeParse({ weeklyGoal: 1, dailyGoal: 1, trainingDays: [1, 1] }).success).toBe(
+      false,
+    )
   })
 
   it('timezone must be IANA', () => {
-    const p = { name: 'A', trainingDays: [1], timezone: 'Asia/Kolkata', locationConsent: false, faceConsent: false }
+    const p = {
+      name: 'A',
+      trainingDays: [1],
+      timezone: 'Asia/Kolkata',
+      locationConsent: false,
+      faceConsent: false,
+    }
     expect(ProfileInput.safeParse(p).success).toBe(true)
     expect(ProfileInput.safeParse({ ...p, timezone: 'Mars/Base' }).success).toBe(false)
   })
