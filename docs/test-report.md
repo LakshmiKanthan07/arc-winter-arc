@@ -1,5 +1,24 @@
 # ARC test report
 
+## Run 4 — 2026-12-17 (rule suites vs `agent/backend` @1ca3eab, after fixes)
+
+`agent/qa-rules` is rebased on main @2a5190b. Changes:
+
+- The "older run of 3 misses" case is back to an OPEN QUESTION todo, as the organizer asked.
+- New suggestion tests: "Spain" / "painful" / "injured", and `move_day` vs `lower_target` with `completedPlannedDates` (backend 8162d96).
+
+Run in a throwaway worktree of `origin/agent/backend` @1ca3eab:
+
+| Command                          | Result                                    |
+| -------------------------------- | ----------------------------------------- |
+| `npm ci`                         | **exit 0** → bug 2 verified fixed         |
+| `npx tsc -p tests/tsconfig.json` | pass                                      |
+| `npx vitest run tests/unit`      | 6 files · **85 passed, 1 failed, 2 todo** |
+
+- Bug 1 (pain regex) verified fixed: the "painting" test now passes.
+- New failure, bug 3, filed to backend-api: `pickSuggestion` with a Monday-only plan and 2 of 3 Mondays missed returns `null`. Expected `move_day` (spec §6.2). The "other weekdays ≥ 50 % kept" check can't pass when there are no other weekdays, and `lower_target` is blocked by weeklyGoal 1, so the user gets no suggestion at all. Test: `tests/unit/rules/suggestion.test.ts`, "Monday-only plan…".
+- Todos (2): weather down at 7 am, and the older run of 3 misses. Both are open questions with the human.
+
 ## Run 3 — 2026-12-17 (rule boundary suites vs `agent/backend` @0be118e)
 
 The `it.todo` rule tests are now real tests:

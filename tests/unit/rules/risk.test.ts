@@ -56,13 +56,11 @@ describe('computeRisk — misses in a row', () => {
     expect(r.level).toBe('high')
   })
 
-  // Open question (sent to organizer): the rule only counts the most recent run of misses.
-  // An older run of 3 inside the window followed by a completed day does not fire.
-  it('older run of 3 misses followed by a completed day → trigger does not fire (as implemented)', () => {
-    const r = risk('xxoooxxxxxxxxx')
-    expect(r.stats).toMatchObject({ completedDays: 11, missedInARow: 0 })
-    expect(r.level).toBe('low')
-  })
+  // OPEN QUESTION (with the human via organizer): backend counts only the most recent run of misses.
+  // Pattern xxoooxxxxxxxxx (11/14, older run of 3) → low today; high if any run in the window counts.
+  it.todo(
+    'OPEN QUESTION: older run of 3 misses followed by completed days → low (as implemented) or high',
+  )
 })
 
 describe('computeRisk — rest days and unplanned sessions', () => {
