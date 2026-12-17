@@ -1,5 +1,24 @@
 # ARC test report
 
+## Run 5 — 2026-12-17 (`agent/backend` @07b6727, all §11 handlers)
+
+| Command (throwaway worktree of `origin/agent/backend`, with QA `tests/` copied in) | Result                                      |
+| ---------------------------------------------------------------------------------- | ------------------------------------------- |
+| `npm ci`                                                                           | exit 0                                      |
+| `npm run lint` / `npm run typecheck`                                               | pass / pass                                 |
+| `npx vitest run tests/unit` (QA rule suites)                                       | 6 files · **86 passed, 0 failed, 2 todo**   |
+| `npm test` (backend's own + QA suites)                                             | 28 files · **365 passed, 0 failed, 2 todo** |
+
+- Bug 3 (move_day with a one-weekday plan) is verified fixed by 5575ae9.
+- Quick look at backend's handler tests (I read the test names, not every assertion):
+  - 401 is asserted across the route tests (14 places).
+  - The leaderboard is members-only, with 404 for non-members.
+  - `DELETE /me` removes the face and every record of the caller only.
+  - Error bodies are checked for no stack traces.
+  - The checkins, sessions and groups tests mention the server-decided fields.
+- Not yet checked by QA: whether the leaderboard test asserts the exact field whitelist, and whether `DELETE /me` removes every group membership. Both are next.
+- Open-question todos (2) unchanged.
+
 ## Run 4 — 2026-12-17 (rule suites vs `agent/backend` @1ca3eab, after fixes)
 
 `agent/qa-rules` is rebased on main @2a5190b. Changes:
