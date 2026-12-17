@@ -1,5 +1,6 @@
 // One suggestion (spec §6.2), in priority order. Pain/injury overrides everything.
 import type { SuggestionType } from '../types'
+import { weekdayOf } from './dates'
 
 export interface SuggestionInput {
   /** Reason on the latest session (preset like "pain_injury: …" or free text). */
@@ -10,6 +11,11 @@ export interface SuggestionInput {
   gapDaysBeforeLatest?: number
   /** Planned days missed in the last 3 weeks (YYYY-MM-DD). */
   missedPlannedDates: string[]
+  /**
+   * Planned days completed in the same 3 weeks. When given, move_day fires only if the user mostly
+   * keeps their OTHER planned weekdays (≥ 50%) — missing everything is a target problem, not a day problem.
+   */
+  completedPlannedDates?: string[]
   /** Risk is moderate/high because of completion (not only motivation). */
   lowCompletion: boolean
   completedDaysLast14: number
@@ -26,10 +32,9 @@ export interface SuggestionPick {
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const PAIN = /pain|injur/i
+// Word-bounded so "painting" or "Spain" don't count; the pain_injury preset always does.
+const PAIN = /pain_injury|\bpains?\b|\bpainful\b|\binjur(y|ies|ed)\b/i
 const NO_TIME = /^no_time\b|no time/i
-
-const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
 
 export const pickSuggestion = (s: SuggestionInput): SuggestionPick | null => {
   if (s.latestReason && PAIN.test(s.latestReason))
@@ -55,7 +60,13 @@ export const pickSuggestion = (s: SuggestionInput): SuggestionPick | null => {
   const byDay = new Map<number, number>()
   for (const d of s.missedPlannedDates) byDay.set(weekdayOf(d), (byDay.get(weekdayOf(d)) ?? 0) + 1)
   const repeat = [...byDay].find(([, n]) => n >= 2)
-  if (repeat)
+  const othersKept = (day: number) => {
+    if (!s.completedPlannedDates) return true
+    const done = s.completedPlannedDates.filter((d) => weekdayOf(d) !== day).length
+    const missed = s.missedPlannedDates.filter((d) => weekdayOf(d) !== day).length
+    return done + missed > 0 && done / (done + missed) >= 0.5
+  }
+  if (repeat && othersKept(repeat[0]))
     return {
       type: 'move_day',
       weekday: repeat[0],

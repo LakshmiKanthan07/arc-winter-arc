@@ -233,6 +233,30 @@ describe('suggestion priority', () => {
       })?.type,
     ).toBe('lower_target')
   })
+  it('pain words are word-bounded (QA bug): painting/Spain do not count', () => {
+    const r = (latestReason: string) => pickSuggestion({ ...base, latestReason })?.type
+    expect(r('no time, was painting the flat')).toBe('shorter_workout')
+    expect(r('holiday in Spain')).toBeUndefined()
+    expect(r('back pain')).toBe('see_professional')
+    expect(r('Painful knee')).toBe('see_professional')
+    expect(r('injured wrist')).toBe('see_professional')
+  })
+  it('move_day only when the other planned weekdays are mostly kept', () => {
+    const missed = ['2026-12-01', '2026-12-08'] // Tuesdays
+    const kept = ['2026-12-03', '2026-12-04', '2026-12-10', '2026-12-11']
+    expect(
+      pickSuggestion({ ...base, missedPlannedDates: missed, completedPlannedDates: kept })?.type,
+    ).toBe('move_day')
+    const allMissed = [...missed, '2026-12-03', '2026-12-04', '2026-12-10']
+    expect(
+      pickSuggestion({
+        ...base,
+        missedPlannedDates: allMissed,
+        completedPlannedDates: ['2026-12-11'],
+        lowCompletion: true,
+      })?.type,
+    ).toBe('lower_target')
+  })
   it('sleep under 6 h → lighter_or_rest; exactly 6 h → not', () => {
     expect(pickSuggestion({ ...base, latestSleep: 5.5 })?.type).toBe('lighter_or_rest')
     expect(pickSuggestion({ ...base, latestSleep: 6 })).toBeNull()
