@@ -4,7 +4,7 @@ import { httpClient, mockClient, type ApiClient } from './api/client'
 import { ApiContext } from './api/context'
 import { AuthProvider, useAuth } from './auth/auth'
 import { mockAuth, type AuthService, type User } from './auth/service'
-import { Layout, Placeholder } from './components/Layout'
+import { Layout } from './components/Layout'
 import { AuthScreen } from './screens/AuthScreen'
 import { Home } from './screens/Home'
 import { LogWorkout } from './screens/LogWorkout'
@@ -13,6 +13,7 @@ import { Setup } from './screens/Setup'
 import { CheckIn } from './screens/CheckIn'
 import { Settings } from './screens/Settings'
 import { GroupBoard, Groups } from './screens/Groups'
+import { Progress } from './screens/Progress'
 
 function RequireUser({ onboarded, children }: { onboarded: boolean; children: ReactNode }) {
   const { user } = useAuth()
@@ -44,7 +45,7 @@ export function AppRoutes() {
         <Route path="setup" element={<Setup />} />
         <Route path="log" element={<LogWorkout />} />
         <Route path="checkin" element={<CheckIn />} />
-        <Route path="progress" element={<Placeholder title="Progress" />} />
+        <Route path="progress" element={<Progress />} />
         <Route path="groups" element={<Groups />} />
         <Route path="groups/:id" element={<GroupBoard />} />
         <Route path="settings" element={<Settings />} />

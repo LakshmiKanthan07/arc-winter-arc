@@ -35,12 +35,3 @@ export function Layout() {
     </div>
   )
 }
-
-export function Placeholder({ title }: { title: string }) {
-  return (
-    <section className="p-4">
-      <h1 className="font-heading text-3xl font-bold uppercase">{title}</h1>
-      <p className="mt-2 text-navy/70">Coming in a later phase.</p>
-    </section>
-  )
-}

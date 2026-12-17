@@ -54,6 +54,10 @@ export interface Suggestion {
   response: SuggestionResponse
   date: string
   proposedGoal?: { weeklyGoal: number }
+  /** shared/types.ts name for the same value (data-dynamo). */
+  proposedWeeklyGoal?: number
+  /** move_day: the planned weekday (0 = Sun) that keeps being missed. */
+  weekday?: number
 }
 
 /** GET /insights response (docs/api-contract.md on agent/backend). */
@@ -75,6 +79,14 @@ export interface Insights {
     weeklyCap: number
     checkInsCounted: number
   }
+  /** Last 6 weeks, oldest first. */
+  progress: {
+    weekStart: string
+    plannedDays: number
+    completedDays: number
+    reps: number
+    bestSet: { exercise: Exercise; reps: number } | null
+  }[]
   /** Current week Mon→Sun in the user's timezone (contract v1.2). */
   week: { date: string; outcome: DayOutcome }[]
 }
