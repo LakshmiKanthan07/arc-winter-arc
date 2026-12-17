@@ -44,7 +44,7 @@ export function Onboarding() {
         trainingDays: v.trainingDays,
       })
       if (user) setUser({ ...user, onboarded: true })
-      navigate('/', { replace: true })
+      navigate('/setup', { replace: true })
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : 'Could not save' })
     } finally {

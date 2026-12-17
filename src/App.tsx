@@ -9,6 +9,7 @@ import { AuthScreen } from './screens/AuthScreen'
 import { Home } from './screens/Home'
 import { LogWorkout } from './screens/LogWorkout'
 import { Onboarding } from './screens/Onboarding'
+import { Setup } from './screens/Setup'
 
 function RequireUser({ onboarded, children }: { onboarded: boolean; children: ReactNode }) {
   const { user } = useAuth()
@@ -37,6 +38,7 @@ export function AppRoutes() {
         }
       >
         <Route index element={<Home />} />
+        <Route path="setup" element={<Setup />} />
         <Route path="log" element={<LogWorkout />} />
         <Route path="checkin" element={<Placeholder title="Check in" />} />
         <Route path="progress" element={<Placeholder title="Progress" />} />
