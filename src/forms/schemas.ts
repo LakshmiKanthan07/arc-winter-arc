@@ -1,0 +1,54 @@
+import { z } from 'zod'
+
+// shortcut: client-side mirrors of the domain ranges (arc-domain §4); replace with shared/types.ts schemas when published.
+
+export const authSchema = z.object({
+  email: z.email('Enter a valid email'),
+  password: z.string().min(8, 'Password needs at least 8 characters'),
+})
+
+export const onboardingSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter your name').max(30, 'Name is 30 characters max'),
+    trainingDays: z.array(z.int().min(0).max(6)).min(1, 'Pick at least one training day'),
+    weeklyGoal: z.int().min(1, 'Weekly goal is 1–7').max(7, 'Weekly goal is 1–7'),
+    dailyGoal: z.int().min(1, 'Daily goal is 1–30 sets').max(30, 'Daily goal is 1–30 sets'),
+  })
+  .refine((v) => v.weeklyGoal <= v.trainingDays.length, {
+    message: 'Weekly goal can’t be more than your training days',
+    path: ['weeklyGoal'],
+  })
+
+export const REASON_PRESETS = ['no_time', 'tired', 'sick', 'pain_injury', 'other'] as const
+
+export const logSchema = z.object({
+  status: z.enum(['done', 'shorter', 'skipped'], 'Pick how it went'),
+  energy: z.int().min(1).max(5),
+  motivation: z.int().min(1).max(5),
+  sleep: z
+    .number('Enter hours slept')
+    .min(0, 'Sleep is 0–14 hours')
+    .max(14, 'Sleep is 0–14 hours')
+    .multipleOf(0.5, 'Use half-hour steps'),
+  reasonPreset: z.enum(REASON_PRESETS).optional(),
+  reason: z.string().max(200, 'Reason is 200 characters max').optional(),
+})
+
+export type LogValues = z.infer<typeof logSchema>
+
+/** First error message per top-level field. */
+export function fieldErrors(err: z.ZodError): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const issue of err.issues) {
+    const key = String(issue.path[0] ?? 'form')
+    out[key] ??= issue.message
+  }
+  return out
+}
+
+/** Local calendar date as YYYY-MM-DD (en-CA formats that way). */
+export const localDate = (d = new Date()) => d.toLocaleDateString('en-CA')
+
+/** API takes one `reason`: a preset, free text, or both joined (keeps the preset so pain_injury is always seen). */
+export const combineReason = (preset?: string, text?: string) =>
+  (preset && text ? `${preset}: ${text}` : preset || text)?.slice(0, 200)
