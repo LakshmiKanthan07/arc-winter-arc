@@ -1,5 +1,5 @@
 // Test helpers: build HTTP API v2 events and in-memory fakes of the repositories.
-import type { CheckIn, Goal, Profile, Session, Suggestion } from '../../../shared/types'
+import type { CheckIn, FaceCheck, Goal, Profile, Session, Suggestion } from '../../../shared/types'
 import type { HttpEvent, HttpResult } from './http'
 
 export const event = (
@@ -36,7 +36,21 @@ export const memoryRepo = () => {
   const sessions: Session[] = []
   const checkIns: CheckIn[] = []
   const suggestions: Suggestion[] = []
+  const faceChecks: FaceCheck[] = []
   return {
+    faceChecks,
+    deleteAllForUser: async (userId: string) => {
+      profiles.delete(userId)
+      for (const xs of [goals, sessions, checkIns, suggestions, faceChecks] as {
+        userId: string
+      }[][])
+        for (let i = xs.length - 1; i >= 0; i--) if (xs[i]!.userId === userId) xs.splice(i, 1)
+    },
+    putFaceCheck: async (c: FaceCheck) => void faceChecks.push(c),
+    getFaceCheck: async (userId: string, id: string) =>
+      faceChecks.find((c) => c.userId === userId && c.checkId === id),
+    listFaceChecks: async (userId: string, date: string) =>
+      faceChecks.filter((c) => c.userId === userId && c.localDate === date),
     profiles,
     goals,
     sessions,

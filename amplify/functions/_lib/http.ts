@@ -91,6 +91,8 @@ export const parseBody = <S extends z.ZodType>(event: HttpEvent, schema: S): z.o
   return validate(schema, data)
 }
 
+export const noContent = (): HttpResult => ({ statusCode: 204 })
+
 export const notFound = () => new HttpError(404, 'not_found', 'Not found')
 export const profileRequired = () =>
   new HttpError(409, 'profile_required', 'Create your profile first')

@@ -225,3 +225,75 @@ describe('GET /sessions', () => {
     expect(parse(await handler(event('GET /sessions', { sub: 'new' })))).toEqual({ sessions: [] })
   })
 })
+
+describe('POST /sessions — face checks and check-in ownership', () => {
+  const check = (extra: Record<string, unknown> = {}) => ({
+    checkId: 'fc1',
+    userId: 'u1',
+    localDate: '2026-12-17',
+    kind: 'still' as const,
+    passed: true,
+    ...extra,
+  })
+  const post = (setExtra: Record<string, unknown>, bodyExtra: Record<string, unknown> = {}) =>
+    handler(
+      event('POST /sessions', {
+        sub: 'u1',
+        body: { ...body, ...bodyExtra, sets: [{ ...set, ...setExtra }] },
+      }),
+    )
+
+  beforeEach(() => repo.profiles.set('u1', profile('u1', { faceId: 'face-1' })))
+
+  it('own passed check from today → verified', async () => {
+    repo.faceChecks.push(check())
+    expect(parse(await post({ faceCheckId: 'fc1' })).session.sets[0]).toMatchObject({
+      verified: true,
+    })
+  })
+  it('own failed check → its reason', async () => {
+    repo.faceChecks.push(check({ passed: false, reason: 'face_mismatch' }))
+    expect(parse(await post({ faceCheckId: 'fc1' })).session.sets[0].unverifiedReason).toBe(
+      'face_mismatch',
+    )
+  })
+  it.each([
+    ['another user’s check', check({ userId: 'u2' })],
+    ['a check from another day', check({ localDate: '2026-12-16' })],
+    ['a liveness session placeholder', check({ kind: 'liveness_session' })],
+  ])('%s → check_error, never verified', async (_l, c) => {
+    repo.faceChecks.push(c)
+    expect(parse(await post({ faceCheckId: 'fc1' })).session.sets[0]).toMatchObject({
+      verified: false,
+      unverifiedReason: 'check_error',
+    })
+  })
+  it('a passed liveness check today marks livenessPassed', async () => {
+    repo.faceChecks.push(check({ kind: 'liveness' }))
+    expect(parse(await post({})).session.livenessPassed).toBe(true)
+  })
+  it('checkInId must be the caller’s own check-in', async () => {
+    repo.checkIns.push({
+      checkInId: 'ci-2',
+      userId: 'u2',
+      timestamp: 't',
+      localDate: '2026-12-17',
+      distanceM: 1,
+      accuracyM: 1,
+      confirmed: true,
+      points: 10,
+    })
+    expect((await post({}, { checkInId: 'ci-2' })).statusCode).toBe(404)
+    repo.checkIns.push({
+      checkInId: 'ci-1',
+      userId: 'u1',
+      timestamp: 't',
+      localDate: '2026-12-17',
+      distanceM: 1,
+      accuracyM: 1,
+      confirmed: true,
+      points: 10,
+    })
+    expect((await post({}, { checkInId: 'ci-1' })).statusCode).toBe(201)
+  })
+})

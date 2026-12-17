@@ -9,7 +9,15 @@ import {
 } from '../../../shared/types'
 import { MAX_ACCURACY_M } from '../../../shared/rules/checkin'
 import { localDate } from '../../../shared/rules/dates'
-import { HttpError, json, notFound, parseBody, profileRequired, router } from '../_lib/http'
+import {
+  HttpError,
+  json,
+  noContent,
+  notFound,
+  parseBody,
+  profileRequired,
+  router,
+} from '../_lib/http'
 import type { ProfileRepo } from '../_lib/repos'
 
 const profileView = (p: Profile) => ({
@@ -31,7 +39,15 @@ const goalView = (g: Goal) => ({
   trainingDays: g.trainingDays,
 })
 
-export const makeProfileHandler = (repo: ProfileRepo, now: () => Date = () => new Date()) =>
+export interface ProfileFaces {
+  deleteFace(faceId: string): Promise<void>
+}
+
+export const makeProfileHandler = (
+  repo: ProfileRepo,
+  now: () => Date = () => new Date(),
+  faces: ProfileFaces = { deleteFace: async () => {} },
+) =>
   router({
     'GET /profile': async ({ userId }) => {
       const profile = await repo.getProfile(userId)
@@ -50,10 +66,14 @@ export const makeProfileHandler = (repo: ProfileRepo, now: () => Date = () => ne
         gymRadiusM: existing?.gymRadiusM ?? GYM_RADIUS_M,
         createdAt: existing?.createdAt ?? now().toISOString(),
       }
-      // Revoking location consent forgets the gym. shortcut: revoking face consent only clears the flag until DELETE /face lands (Day 4).
+      // Withdrawing consent removes what it covered: location → the gym, face → the enrolled face.
       if (!input.locationConsent) {
         delete merged.gymLat
         delete merged.gymLng
+      }
+      if (!input.faceConsent && merged.faceId) {
+        await faces.deleteFace(merged.faceId)
+        delete merged.faceId
       }
       await repo.putProfile(merged)
       return json(200, { profile: profileView(merged) })
@@ -78,6 +98,14 @@ export const makeProfileHandler = (repo: ProfileRepo, now: () => Date = () => ne
         gymRadiusM: GYM_RADIUS_M,
       })
       return json(200, { gymSaved: true, gymRadiusM: GYM_RADIUS_M })
+    },
+
+    // F17: face first (so a Rekognition failure leaves the records for a retry), then every record.
+    'DELETE /me': async ({ userId }) => {
+      const profile = await repo.getProfile(userId)
+      if (profile?.faceId) await faces.deleteFace(profile.faceId)
+      await repo.deleteAllForUser(userId)
+      return noContent()
     },
 
     'PUT /goals': async ({ userId, event }) => {

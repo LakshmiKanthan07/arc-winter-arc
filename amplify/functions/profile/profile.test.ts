@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 
 describe('auth', () => {
-  it.each(['GET /profile', 'PUT /profile', 'PUT /goals'])(
+  it.each(['GET /profile', 'PUT /profile', 'PUT /goals', 'PUT /gym', 'DELETE /me'])(
     '%s without a sub → 401',
     async (route) => {
       const res = await handler(event(route, { body }))
@@ -204,5 +204,60 @@ describe('PUT /gym', () => {
     expect(
       (await handler(event('PUT /gym', { sub: 'u1', body: { ...gym, lng: 181 } }))).statusCode,
     ).toBe(400)
+  })
+})
+
+describe('consent withdrawal and DELETE /me (F17)', () => {
+  const deleted: string[] = []
+  const withFaces = () =>
+    makeProfileHandler(repo, () => NOW, { deleteFace: async (id) => void deleted.push(id) })
+  beforeEach(() => void deleted.splice(0))
+
+  it('revoking face consent deletes the enrolled face', async () => {
+    repo.profiles.set('u1', profile('u1', { faceId: 'face-1' }))
+    const res = await withFaces()(event('PUT /profile', { sub: 'u1', body }))
+    expect(deleted).toEqual(['face-1'])
+    expect(parse(res).profile.faceEnrolled).toBe(false)
+    expect(repo.profiles.get('u1')).not.toHaveProperty('faceId')
+  })
+
+  it('DELETE /me removes the face and every record of the caller only', async () => {
+    repo.profiles.set('u1', profile('u1', { faceId: 'face-1' }))
+    repo.profiles.set('u2', profile('u2', { faceId: 'face-2' }))
+    repo.goals.push({
+      userId: 'u1',
+      effectiveFrom: '2026-12-01',
+      weeklyGoal: 1,
+      dailyGoal: 1,
+      trainingDays: [1],
+    })
+    repo.goals.push({
+      userId: 'u2',
+      effectiveFrom: '2026-12-01',
+      weeklyGoal: 1,
+      dailyGoal: 1,
+      trainingDays: [1],
+    })
+    const res = await withFaces()(event('DELETE /me', { sub: 'u1' }))
+    expect(res.statusCode).toBe(204)
+    expect(deleted).toEqual(['face-1'])
+    expect(repo.profiles.has('u1')).toBe(false)
+    expect(repo.profiles.has('u2')).toBe(true)
+    expect(repo.goals.map((g) => g.userId)).toEqual(['u2'])
+  })
+
+  it('if the face delete fails, no records are deleted (retry is possible)', async () => {
+    repo.profiles.set('u1', profile('u1', { faceId: 'face-1' }))
+    const failing = makeProfileHandler(repo, () => NOW, {
+      deleteFace: async () => {
+        throw new Error('rk down')
+      },
+    })
+    expect((await failing(event('DELETE /me', { sub: 'u1' }))).statusCode).toBe(500)
+    expect(repo.profiles.has('u1')).toBe(true)
+  })
+
+  it('DELETE /me with no profile is still 204', async () => {
+    expect((await withFaces()(event('DELETE /me', { sub: 'ghost' }))).statusCode).toBe(204)
   })
 })

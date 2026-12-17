@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   LocalDate,
   SessionInput,
+  type FaceCheck,
   type Profile,
   type Session,
   type SetInput,
@@ -11,7 +12,15 @@ import {
 } from '../../../shared/types'
 import { addDays, daysBetween, localDate } from '../../../shared/rules/dates'
 import { decideSetVerification } from '../../../shared/rules/verification'
-import { HttpError, json, parseBody, profileRequired, router, validate } from '../_lib/http'
+import {
+  HttpError,
+  json,
+  notFound,
+  parseBody,
+  profileRequired,
+  router,
+  validate,
+} from '../_lib/http'
 import type { SessionRepo } from '../_lib/repos'
 
 const RangeQuery = z.strictObject({ from: LocalDate.optional(), to: LocalDate.optional() })
@@ -22,13 +31,23 @@ const DEFAULT_RANGE_DAYS = 42 // six weeks for the progress screen (F7)
 
 const sessionView = ({ userId: _owner, ...rest }: Session) => rest
 
-const toSet = (s: SetInput, sessionId: string, profile: Profile): WorkoutSet => {
+const toSet = (
+  s: SetInput,
+  sessionId: string,
+  profile: Profile,
+  faceCheck: FaceCheck | undefined,
+): WorkoutSet => {
   const { faceCheckId, trackingIssue, ...fields } = s
-  // shortcut: face checks are resolved on Day 4; until then a faceCheckId yields check_error.
   const verification = decideSetVerification({
     method: s.method,
     ...(trackingIssue && { trackingIssue }),
     ...(faceCheckId && { faceCheckId }),
+    ...(faceCheck && {
+      faceCheck: {
+        passed: faceCheck.passed,
+        ...(faceCheck.reason && { reason: faceCheck.reason }),
+      },
+    }),
     faceConsent: profile.faceConsent,
     faceEnrolled: profile.faceId !== undefined,
   })
@@ -44,18 +63,30 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
       if (fields.date > localDate(profile.timezone, now()))
         throw new HttpError(400, 'validation_failed', 'date: cannot be in the future')
 
-      // shortcut: checkInId ownership is checked once check-ins exist (Day 2).
+      if (fields.checkInId && !(await repo.getCheckIn(userId, fields.checkInId))) throw notFound()
       const existing = await repo.getSession(userId, fields.date)
       if ((existing?.sets.length ?? 0) + sets.length > MAX_SETS)
         throw new HttpError(400, 'validation_failed', `sets: at most ${MAX_SETS} per session`)
 
+      // A face check counts only if it is the caller's own, from the same day, and a real check.
+      const resolve = async (id: string | undefined) => {
+        const c = id ? await repo.getFaceCheck(userId, id) : undefined
+        return c && c.localDate === fields.date && c.kind !== 'liveness_session' ? c : undefined
+      }
+      const checks = await Promise.all(sets.map((s) => resolve(s.faceCheckId)))
+      const livenessToday = (await repo.listFaceChecks(userId, fields.date)).some(
+        (c) => c.kind === 'liveness' && c.passed,
+      )
       const sessionId = existing?.sessionId ?? randomUUID()
       const session: Session = {
         ...fields,
         sessionId,
         userId,
-        livenessPassed: existing?.livenessPassed ?? false,
-        sets: [...(existing?.sets ?? []), ...sets.map((s) => toSet(s, sessionId, profile))],
+        livenessPassed: (existing?.livenessPassed ?? false) || livenessToday,
+        sets: [
+          ...(existing?.sets ?? []),
+          ...sets.map((s, i) => toSet(s, sessionId, profile, checks[i])),
+        ],
       }
       await repo.putSession(session)
       return json(existing ? 200 : 201, { session: sessionView(session) })

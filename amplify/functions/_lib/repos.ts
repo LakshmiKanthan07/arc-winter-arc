@@ -1,19 +1,32 @@
 // The slice of data-dynamo's repositories (amplify/functions/_lib/db/) each handler uses.
 // Handlers take these by injection so tests can mock them; the entry files pass the real module.
-import type { CheckIn, Goal, Profile, Session, Suggestion } from '../../../shared/types'
+import type { CheckIn, Goal, Profile, Session, Suggestion, FaceCheck } from '../../../shared/types'
 
 export interface ProfileRepo {
   getProfile(userId: string): Promise<Profile | undefined>
   putProfile(profile: Profile): Promise<void>
   addGoal(goal: Goal): Promise<void>
   getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
+  deleteAllForUser(userId: string): Promise<void>
 }
 
-export interface SessionRepo {
+export interface FaceCheckRepo {
+  putFaceCheck(c: FaceCheck): Promise<void>
+  getFaceCheck(userId: string, checkId: string): Promise<FaceCheck | undefined>
+  listFaceChecks(userId: string, localDate: string): Promise<FaceCheck[]>
+}
+
+export interface FaceRepo extends FaceCheckRepo {
+  getProfile(userId: string): Promise<Profile | undefined>
+  putProfile(profile: Profile): Promise<void>
+}
+
+export interface SessionRepo extends Omit<FaceCheckRepo, 'putFaceCheck'> {
   getProfile(userId: string): Promise<Profile | undefined>
   getSession(userId: string, date: string): Promise<Session | undefined>
   putSession(session: Session): Promise<void>
   listSessions(userId: string, range: { from: string; to: string }): Promise<Session[]>
+  getCheckIn(userId: string, checkInId: string): Promise<CheckIn | undefined>
 }
 
 export interface CheckInRepo {

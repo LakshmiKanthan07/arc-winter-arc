@@ -2,7 +2,7 @@
 
 Owner: backend-api. Source: spec §11 (`docs/ARC_Final_Project.md`). If this file and the spec disagree, the spec wins — tell backend-api.
 
-Status column: **Day 1** = implemented in Phase 1; others are the agreed shape, built on the day in brackets.
+Each route says **Day 1** / **Implemented** when built on `agent/backend`; a day in brackets means the shape is agreed and the handler is still to come.
 
 ## Conventions
 
@@ -116,7 +116,7 @@ Response `200`:
 ```
 
 Server-computed: `gymSaved`, `gymRadiusM`, `faceEnrolled`, `createdAt` (kept from first write). Raw gym coordinates and `faceId` are never returned.
-Side effects: setting `locationConsent: false` clears the saved gym. Setting `faceConsent: false` while enrolled deletes the face from the collection (Day 4; until then it only clears the flag).
+Side effects: setting `locationConsent: false` clears the saved gym. Setting `faceConsent: false` while enrolled deletes the face from the collection.
 
 ### `GET /profile` — Day 1
 
@@ -153,7 +153,7 @@ Response `200`:
 
 Errors: `409 profile_required` (needs the timezone).
 
-### `PUT /gym` — [Day 2] (F8)
+### `PUT /gym` — Implemented (F8)
 
 Save the gym at the current position ("I'm at my gym now"). Needs `locationConsent`.
 
@@ -161,7 +161,7 @@ Request: `{ "lat": 13.0827, "lng": 80.2707, "accuracyM": 18 }` — lat −90..90
 Response `200`: `{ "gymSaved": true, "gymRadiusM": 150 }`.
 Errors: `403 consent_required`, `409 profile_required`, `422 low_accuracy` (accuracy ≥ 100 m).
 
-### `DELETE /me` — [Day 4] (F17)
+### `DELETE /me` — Implemented (F17)
 
 Deletes the face from the Rekognition collection, every group membership (deleting groups left empty), and all Profile/Goal/Session/Set/CheckIn/Suggestion records. Response `204`, no body. The Cognito account is then deleted by the client with Amplify `deleteUser()`.
 
@@ -209,7 +209,7 @@ Request:
 | `reason`                               | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text |
 | `durationSec`                          | integer 0–86 400                                                                                                      |
 | `method`                               | `camera \| timer \| manual`                                                                                           |
-| `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise) [checked from Day 2]                          |
+| `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise)                                               |
 | `sets`                                 | optional, 0–100 items (default `[]`)                                                                                  |
 | `sets[].exercise`                      | `squat \| pushup \| curl`                                                                                             |
 | `sets[].reps`                          | integer 0–500                                                                                                         |
@@ -261,7 +261,7 @@ Set verification (spec §6.6), first match wins:
 3. No `faceConsent` → `no_consent`.
 4. No face enrolled → `no_face_enrolled`.
 5. No `faceCheckId` → `check_error`.
-6. `faceCheckId` must be the caller's own passed check from today → `verified: true`; a failed check → its reason (`face_mismatch` / `liveness_failed`). [Day 4 — until then step 6 returns `check_error`.]
+6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
 
 A failed verification never rejects the request.
 
@@ -275,7 +275,7 @@ Response `200`: `{ "sessions": [Session, …] }` — the caller's sessions only,
 
 ## Check-ins (function `checkins`)
 
-### `POST /checkins` — [Day 2] (F8, F9)
+### `POST /checkins` — Implemented (F8, F9)
 
 Request: `{ "lat": 13.0829, "lng": 80.2709, "accuracyM": 22 }` (same ranges as `PUT /gym`). Coordinates are used for the distance and the weather lookup, then discarded — never stored.
 
@@ -307,7 +307,7 @@ Errors: `403 consent_required`, `409 profile_required`, `409 gym_not_set`.
 
 ## Insights (function `insights`)
 
-### `GET /insights` — [Day 2] (F4, F5, F6, F7, F9)
+### `GET /insights` — Implemented (F4, F5, F6, F7, F9)
 
 Response `200`:
 
@@ -364,7 +364,7 @@ Response `200`:
 - `progress`: last 6 weeks, oldest first.
 - All values are rule outputs (spec §6), not AI.
 
-### `POST /suggestions/{id}/response` — [Day 2] (F6)
+### `POST /suggestions/{id}/response` — Implemented (F6)
 
 Request: `{ "response": "accepted" }` (`accepted | rejected`).
 Response `200`: `{ "suggestion": { …, "response": "accepted" }, "goal": Goal | null }` — `goal` is the new goal written when a `lower_target` suggestion is accepted (effective today).
@@ -372,18 +372,18 @@ Errors: `404 not_found` (missing or another user's), `409 already_answered`.
 
 ---
 
-## Face (function `face`) — all need `faceConsent` (`403 consent_required` otherwise)
+## Face (function `face`) — all except `DELETE /face` need `faceConsent` (`403 consent_required` otherwise)
 
-### `POST /face/liveness-session` — [Day 4] (F14)
+### `POST /face/liveness-session` — Implemented (F14)
 
 Request: `{}`. Response `200`: `{ "sessionId": "…", "region": "us-east-1" }` → pass to `FaceLivenessDetector`. The component streams with identity-pool credentials limited to `rekognition:StartFaceLivenessSession`.
 
-### `POST /face/enroll` — [Day 4] (F14)
+### `POST /face/enroll` — Implemented (F14)
 
 Request: `{ "sessionId": "…" }`. The server reads the liveness result, indexes the reference image (ExternalImageId = userId), stores only the `faceId`, keeps no image. Re-enrolling replaces the old face.
 Response `200`: `{ "faceEnrolled": true }`. Errors: `422 liveness_failed`, `404 not_found` (unknown session).
 
-### `POST /face/verify` — [Day 4] (F14)
+### `POST /face/verify` — Implemented (F14)
 
 Request, one of:
 
@@ -395,15 +395,15 @@ Request, one of:
 Response `200` **even when the check fails** (a failed check never blocks the workout):
 
 ```json
-{ "faceCheckId": "f9a1…", "passed": false, "reason": "face_mismatch", "expiresAt": "…" }
+{ "faceCheckId": "f9a1…", "passed": false, "reason": "face_mismatch", "validOn": "2026-12-17" }
 ```
 
-`reason ∈ liveness_failed | face_mismatch | no_face_enrolled | check_error`. Pass = top match is the caller's `faceId` with similarity ≥ 95. A liveness pass also marks today's session `livenessPassed`. The `faceCheckId` is valid until the end of the local day; put it on the set in `POST /sessions`.
-Errors: `413 payload_too_large`.
+`reason ∈ liveness_failed | face_mismatch | no_face_enrolled | check_error`. Pass = top match is the caller's `faceId` with similarity ≥ 95. `reason` is `null` when passed. A passed liveness check makes the session for that day `livenessPassed: true` (set by `POST /sessions`). The `faceCheckId` only counts for a set on the same local date (`validOn`); put it on the set in `POST /sessions`. The liveness `sessionId` must be one the caller created (`404 not_found` otherwise).
+Errors: `413 payload_too_large`, `400 validation_failed` (not a JPEG), `404 not_found` (someone else's liveness session).
 
-### `DELETE /face` — [Day 4] (F17)
+### `DELETE /face` — Implemented (F17)
 
-Removes the face from the collection and clears `faceEnrolled`. Response `204`. Idempotent.
+Removes the face from the collection and clears `faceEnrolled`. Response `204`. Idempotent. Works without consent, so withdrawing consent can always remove the face.
 
 ---
 
@@ -458,6 +458,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-17 — v1.5: `POST /face/verify` returns `validOn` (local date) instead of `expiresAt`; `DELETE /face` needs no consent; liveness pass sets `livenessPassed` via `POST /sessions`.
 - 2026-12-17 — v1.4: suggestion uses flat `proposedWeeklyGoal` / `weekday` (matches `shared/types.ts`).
 - 2026-12-17 — v1.3: added `GET /groups` (frontend request).
 - 2026-12-17 — v1.2: `GET /insights` gains `week` (frontend request).
