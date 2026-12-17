@@ -257,6 +257,16 @@ describe('suggestion priority', () => {
       })?.type,
     ).toBe('lower_target')
   })
+  it('one-weekday plan: move_day still fires (QA bug 3)', () => {
+    const one = { ...base, weeklyGoal: 1, lowCompletion: true, completedDaysLast14: 1 }
+    expect(
+      pickSuggestion({
+        ...one,
+        missedPlannedDates: ['2026-11-30', '2026-12-14'],
+        completedPlannedDates: ['2026-12-07'],
+      }),
+    ).toMatchObject({ type: 'move_day', weekday: 1 })
+  })
   it('sleep under 6 h → lighter_or_rest; exactly 6 h → not', () => {
     expect(pickSuggestion({ ...base, latestSleep: 5.5 })?.type).toBe('lighter_or_rest')
     expect(pickSuggestion({ ...base, latestSleep: 6 })).toBeNull()

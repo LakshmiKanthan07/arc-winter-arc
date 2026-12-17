@@ -64,7 +64,7 @@ export const pickSuggestion = (s: SuggestionInput): SuggestionPick | null => {
     if (!s.completedPlannedDates) return true
     const done = s.completedPlannedDates.filter((d) => weekdayOf(d) !== day).length
     const missed = s.missedPlannedDates.filter((d) => weekdayOf(d) !== day).length
-    return done + missed > 0 && done / (done + missed) >= 0.5
+    return done + missed === 0 || done / (done + missed) >= 0.5 // a one-day plan has no others
   }
   if (repeat && othersKept(repeat[0]))
     return {
