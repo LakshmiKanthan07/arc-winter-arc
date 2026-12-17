@@ -1,0 +1,373 @@
+# ARC API contract
+
+Owner: backend-api. Source: spec §11 (`docs/ARC_Final_Project.md`). If this file and the spec disagree, the spec wins — tell backend-api.
+
+Status column: **Day 1** = implemented in Phase 1; others are the agreed shape, built on the day in brackets.
+
+## Conventions
+
+- **Base URL:** the HTTP API URL from `amplify_outputs.json` → `custom.API.arcApi.endpoint` (no trailing slash).
+- **Auth:** every route needs `Authorization: Bearer <Cognito ID token>`. API Gateway's JWT authoriser rejects missing/invalid tokens with `401` *before* the Lambda runs (that body is API Gateway's `{"message":"Unauthorized"}`, not our error shape). The user ID is always the token `sub`; it is never read from the body, path or query.
+- **JSON:** request and response bodies are `application/json`. Bodies are validated with Zod; **unknown keys are rejected** (`400 validation_failed`). That includes server-computed fields: sending `userId`, `verified`, `unverifiedReason`, `confirmed`, `points`, `riskLevel`, `faceId` or `livenessPassed` is a `400`.
+- **Dates:** `YYYY-MM-DD` in the user's own timezone (from the profile). Timestamps: ISO 8601 UTC (`2026-12-17T06:41:00.000Z`).
+- **CORS:** allowed origins are the Amplify Hosting domain and `https://localhost:5173` / `http://localhost:5173` in dev.
+- **Errors:** always
+
+  ```json
+  { "error": { "code": "validation_failed", "message": "energy: Too big: expected number to be <=5" } }
+  ```
+
+  No stack traces, no internal detail.
+
+### Error codes
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `invalid_json` | Body isn't valid JSON |
+| 400 | `validation_failed` | Body/query fails the schema (message names the first bad field) |
+| 401 | `unauthorized` | No `sub` claim reached the Lambda (defence in depth; normally API Gateway answers first) |
+| 403 | `consent_required` | Location or face route without the matching consent flag |
+| 404 | `not_found` | Record doesn't exist **or belongs to someone else** (we never say which) |
+| 404 | `route_not_found` | Unknown method/path in a function |
+| 409 | `profile_required` | Route needs a profile (`PUT /profile` first) |
+| 409 | `gym_not_set` | Check-in before `PUT /gym` |
+| 409 | `already_answered` | Suggestion already accepted/rejected |
+| 409 | `group_full` | Group already has 20 members |
+| 413 | `payload_too_large` | Still frame over 1 MB |
+| 422 | `low_accuracy` | `PUT /gym` with accuracy ≥ 100 m |
+| 422 | `liveness_failed` | Enrolment liveness didn't pass |
+| 500 | `internal_error` | Anything unexpected (logged without PII) |
+
+### Shared shapes
+
+```ts
+type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6            // 0 = Sunday
+type SessionStatus = 'done' | 'shorter' | 'skipped' // done + shorter = completed
+type Method = 'camera' | 'timer' | 'manual'
+type Exercise = 'squat' | 'pushup' | 'curl'
+type ReasonCode = 'no_time' | 'tired' | 'sick' | 'pain_injury' | 'other'
+type UnverifiedReason = 'no_face_enrolled' | 'liveness_failed' | 'face_mismatch'
+  | 'tracking_lost' | 'second_person' | 'check_error' | 'no_consent'
+type RiskLevel = 'insufficient_data' | 'low' | 'moderate' | 'high'
+type SuggestionType = 'restart_gradually' | 'lighter_or_rest' | 'shorter_workout'
+  | 'move_day' | 'lower_target' | 'see_professional'
+```
+
+---
+
+## Profile & goals (function `profile`)
+
+### `PUT /profile` — Day 1 (F2)
+
+Create or update the caller's profile. Idempotent.
+
+Request:
+
+```json
+{
+  "name": "Priya",
+  "trainingDays": [1, 3, 5],
+  "timezone": "Asia/Kolkata",
+  "locationConsent": true,
+  "faceConsent": false
+}
+```
+
+| Field | Rule |
+|---|---|
+| `name` | string, trimmed, 1–50 chars |
+| `trainingDays` | 1–7 unique integers 0–6 |
+| `timezone` | valid IANA zone |
+| `locationConsent`, `faceConsent` | boolean, required (explicit opt-in, DPDP) |
+
+Response `200`:
+
+```json
+{
+  "profile": {
+    "name": "Priya", "trainingDays": [1, 3, 5], "timezone": "Asia/Kolkata",
+    "locationConsent": true, "faceConsent": false,
+    "gymSaved": false, "gymRadiusM": 150, "faceEnrolled": false,
+    "createdAt": "2026-12-17T06:41:00.000Z"
+  }
+}
+```
+
+Server-computed: `gymSaved`, `gymRadiusM`, `faceEnrolled`, `createdAt` (kept from first write). Raw gym coordinates and `faceId` are never returned.
+Side effects: setting `locationConsent: false` clears the saved gym. Setting `faceConsent: false` while enrolled deletes the face from the collection (Day 4; until then it only clears the flag).
+
+### `GET /profile` — Day 1
+
+Not in spec §11, added so the app can load onboarding state. Response `200` same shape as above plus `"goal"` (the active goal, or `null`). `404 not_found` if no profile yet.
+
+### `PUT /goals` — Day 1 (F2)
+
+Add a new goal effective **today** (user's timezone). Past weeks keep their old goal (append-only history). A second change on the same day replaces that day's entry.
+
+Request:
+
+```json
+{ "weeklyGoal": 3, "dailyGoal": 4, "trainingDays": [1, 3, 5] }
+```
+
+| Field | Rule |
+|---|---|
+| `weeklyGoal` | integer 1–7, ≤ `trainingDays.length` |
+| `dailyGoal` | integer 1–30 (sets per training day) |
+| `trainingDays` | 1–7 unique integers 0–6 — the goal's planned days are authoritative for risk/streak |
+
+Response `200`:
+
+```json
+{ "goal": { "effectiveFrom": "2026-12-17", "weeklyGoal": 3, "dailyGoal": 4, "trainingDays": [1, 3, 5] } }
+```
+
+Errors: `409 profile_required` (needs the timezone).
+
+### `PUT /gym` — [Day 2] (F8)
+
+Save the gym at the current position ("I'm at my gym now"). Needs `locationConsent`.
+
+Request: `{ "lat": 13.0827, "lng": 80.2707, "accuracyM": 18 }` — lat −90..90, lng −180..180, accuracyM > 0.
+Response `200`: `{ "gymSaved": true, "gymRadiusM": 150 }`.
+Errors: `403 consent_required`, `409 profile_required`, `422 low_accuracy` (accuracy ≥ 100 m).
+
+### `DELETE /me` — [Day 4] (F17)
+
+Deletes the face from the Rekognition collection, every group membership (deleting groups left empty), and all Profile/Goal/Session/Set/CheckIn/Suggestion records. Response `204`, no body. The Cognito account is then deleted by the client with Amplify `deleteUser()`.
+
+---
+
+## Sessions (function `sessions`)
+
+### `POST /sessions` — Day 1 (F3, F13, F16)
+
+Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `energy`, `motivation`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own).
+
+Request:
+
+```json
+{
+  "date": "2026-12-17",
+  "status": "done",
+  "energy": 4,
+  "motivation": 3,
+  "sleep": 7.5,
+  "reason": { "code": "no_time", "note": "Late meeting" },
+  "durationSec": 2400,
+  "method": "camera",
+  "checkInId": "c1f0…",
+  "sets": [
+    {
+      "exercise": "squat", "reps": 12, "durationSec": 45, "restSec": 90,
+      "corrected": false, "method": "camera",
+      "faceCheckId": "f9a1…", "trackingIssue": null
+    }
+  ]
+}
+```
+
+| Field | Rule |
+|---|---|
+| `date` | `YYYY-MM-DD`, not after today (user's timezone) |
+| `status` | `done \| shorter \| skipped` |
+| `energy`, `motivation` | integer 1–5 |
+| `sleep` | 0–14, steps of 0.5 |
+| `reason` | optional `{ code: ReasonCode, note?: string ≤ 200 }` |
+| `durationSec` | optional integer 0–14 400 |
+| `method` | `camera \| timer \| manual` |
+| `checkInId` | optional; must be the caller's own check-in (`404 not_found` otherwise) [checked from Day 2] |
+| `sets` | optional, 0–50 items |
+| `sets[].exercise` | `squat \| pushup \| curl` |
+| `sets[].reps` | integer 0–500 |
+| `sets[].durationSec`, `sets[].restSec` | optional integer 0–3 600 |
+| `sets[].corrected` | boolean — user edited the camera count |
+| `sets[].method` | `camera \| timer \| manual` |
+| `sets[].faceCheckId` | optional, from `POST /face/verify` |
+| `sets[].trackingIssue` | optional `tracking_lost \| second_person \| null` — what the on-device tracker saw |
+
+Response `201` (new session) or `200` (existing session updated):
+
+```json
+{
+  "session": {
+    "sessionId": "8b2c…", "date": "2026-12-17", "status": "done",
+    "energy": 4, "motivation": 3, "sleep": 7.5,
+    "reason": { "code": "no_time", "note": "Late meeting" },
+    "durationSec": 2400, "method": "camera", "checkInId": "c1f0…",
+    "livenessPassed": false,
+    "createdAt": "…", "updatedAt": "…",
+    "sets": [
+      {
+        "setId": "a71d…", "exercise": "squat", "reps": 12, "durationSec": 45, "restSec": 90,
+        "corrected": false, "method": "camera",
+        "verified": false, "unverifiedReason": "no_face_enrolled", "createdAt": "…"
+      }
+    ]
+  }
+}
+```
+
+Server-computed: `sessionId`, `setId`, `livenessPassed`, `verified`, `unverifiedReason`, timestamps.
+Set verification (spec §6.6), first match wins:
+
+1. `sets[].method` isn't `camera` → `verified: false`, `unverifiedReason: null` (not applicable; never penalised).
+2. `trackingIssue` set → unverified with that reason.
+3. No `faceConsent` → `no_consent`.
+4. No face enrolled → `no_face_enrolled`.
+5. No `faceCheckId` → `check_error`.
+6. `faceCheckId` must be the caller's own passed check from today → `verified: true`; a failed check → its reason (`face_mismatch` / `liveness_failed`). [Day 4 — until then step 6 returns `check_error`.]
+
+A failed verification never rejects the request.
+
+### `GET /sessions` — Day 1 (F4, F7)
+
+Query: `from`, `to` (both `YYYY-MM-DD`, optional). Defaults: `to` = today, `from` = `to` − 41 days (six weeks). Max range 92 days.
+
+Response `200`: `{ "sessions": [Session, …] }` — the caller's sessions only, newest date first, each with its `sets` (same shape as above). Empty list when none.
+
+---
+
+## Check-ins (function `checkins`)
+
+### `POST /checkins` — [Day 2] (F8, F9)
+
+Request: `{ "lat": 13.0829, "lng": 80.2709, "accuracyM": 22 }` (same ranges as `PUT /gym`). Coordinates are used for the distance and the weather lookup, then discarded — never stored.
+
+Response `201` (always, even when not confirmed):
+
+```json
+{
+  "checkIn": {
+    "checkInId": "c1f0…", "timestamp": "…", "date": "2026-12-17",
+    "distanceM": 31, "accuracyM": 22,
+    "confirmed": true, "notConfirmedReason": null,
+    "weather": { "status": "ok", "feelsLikeC": 12.4, "rain": false },
+    "points": 25,
+    "breakdown": { "base": 10, "cold": 10, "early": 5, "rain": 0, "cappedOut": false }
+  }
+}
+```
+
+Server-computed: everything. `notConfirmedReason ∈ outside_radius | low_accuracy | already_checked_in_today`; then `points: 0`, `weather.status: "skipped"`.
+`weather.status: "unknown"` when Open-Meteo fails → base points only, `feelsLikeC`/`rain` `null`.
+Weekly cap: after `weeklyGoal` confirmed check-ins this week, `points: 0` and `cappedOut: true`.
+Errors: `403 consent_required`, `409 profile_required`, `409 gym_not_set`.
+
+---
+
+## Insights (function `insights`)
+
+### `GET /insights` — [Day 2] (F4, F5, F6, F7, F9)
+
+Response `200`:
+
+```json
+{
+  "risk": {
+    "level": "high",
+    "reasons": ["Only 1 of 8 planned sessions done in the last 14 days", "3 planned sessions missed in a row"],
+    "completionPct": 12.5, "plannedDays": 8, "completedDays": 1, "missedInARow": 3
+  },
+  "suggestion": {
+    "suggestionId": "s77…", "type": "lower_target", "riskLevel": "high",
+    "reasons": ["…"], "response": "pending", "date": "2026-12-17",
+    "proposedGoal": { "weeklyGoal": 2 }
+  },
+  "streak": 0,
+  "consistencyPct": 12.5,
+  "determination": { "weekPoints": 25, "weekVerifiedPoints": 0, "weeklyCap": 3, "checkInsCounted": 1 },
+  "progress": [
+    { "weekStart": "2026-11-09", "plannedDays": 4, "completedDays": 4, "reps": 240, "bestSet": { "exercise": "squat", "reps": 20 } }
+  ]
+}
+```
+
+- `risk.level: "insufficient_data"` with `reasons: []` for under 14 days of history.
+- `suggestion` is `null` when no rule fires. One suggestion per day: the same pending one is returned until answered.
+- `progress`: last 6 weeks, oldest first.
+- All values are rule outputs (spec §6), not AI.
+
+### `POST /suggestions/{id}/response` — [Day 2] (F6)
+
+Request: `{ "response": "accepted" }` (`accepted | rejected`).
+Response `200`: `{ "suggestion": { …, "response": "accepted" }, "goal": Goal | null }` — `goal` is the new goal written when a `lower_target` suggestion is accepted (effective today).
+Errors: `404 not_found` (missing or another user's), `409 already_answered`.
+
+---
+
+## Face (function `face`) — all need `faceConsent` (`403 consent_required` otherwise)
+
+### `POST /face/liveness-session` — [Day 4] (F14)
+
+Request: `{}`. Response `200`: `{ "sessionId": "…", "region": "us-east-1" }` → pass to `FaceLivenessDetector`. The component streams with identity-pool credentials limited to `rekognition:StartFaceLivenessSession`.
+
+### `POST /face/enroll` — [Day 4] (F14)
+
+Request: `{ "sessionId": "…" }`. The server reads the liveness result, indexes the reference image (ExternalImageId = userId), stores only the `faceId`, keeps no image. Re-enrolling replaces the old face.
+Response `200`: `{ "faceEnrolled": true }`. Errors: `422 liveness_failed`, `404 not_found` (unknown session).
+
+### `POST /face/verify` — [Day 4] (F14)
+
+Request, one of:
+
+```json
+{ "kind": "liveness", "sessionId": "…" }
+{ "kind": "still", "imageBase64": "<JPEG, ≤ 1 MB>" }
+```
+
+Response `200` **even when the check fails** (a failed check never blocks the workout):
+
+```json
+{ "faceCheckId": "f9a1…", "passed": false, "reason": "face_mismatch", "expiresAt": "…" }
+```
+
+`reason ∈ liveness_failed | face_mismatch | no_face_enrolled | check_error`. Pass = top match is the caller's `faceId` with similarity ≥ 95. A liveness pass also marks today's session `livenessPassed`. The `faceCheckId` is valid until the end of the local day; put it on the set in `POST /sessions`.
+Errors: `413 payload_too_large`.
+
+### `DELETE /face` — [Day 4] (F17)
+
+Removes the face from the collection and clears `faceEnrolled`. Response `204`. Idempotent.
+
+---
+
+## Groups (function `groups`)
+
+### `POST /groups` — [Day 4] (F15)
+
+Request: `{ "name": "Morning crew", "displayName": "Priya" }` — name 1–40, displayName 1–30.
+Response `201`: `{ "group": { "groupId": "…", "name": "Morning crew", "inviteCode": "K7M2QX", "memberCount": 1 } }`. The creator is the first member.
+
+### `POST /groups/join` — [Day 4] (F15)
+
+Request: `{ "inviteCode": "K7M2QX", "displayName": "Priya" }` — 6 chars A–Z/2–9 without lookalikes, case-insensitive.
+Response `200`: same `group` shape. Already a member → `200`, display name updated.
+Errors: `404 not_found` (bad code), `409 group_full`.
+
+### `GET /groups/{id}/leaderboard` — [Day 4] (F15)
+
+Query: `metric = streak | consistency | determination` (default `streak`).
+Response `200`:
+
+```json
+{
+  "group": { "groupId": "…", "name": "Morning crew", "memberCount": 4 },
+  "metric": "streak",
+  "entries": [
+    { "rank": 1, "displayName": "Priya", "streak": 6, "consistencyPct": 92.9, "determinationScore": 75, "isMe": true }
+  ]
+}
+```
+
+Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day.
+Errors: `404 not_found` (no such group **or** caller isn't a member).
+
+### `DELETE /groups/{id}/me` — [Day 4] (F15)
+
+Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not_found` (not a member).
+
+---
+
+## Changelog
+
+- 2026-12-17 — v1: all spec §11 routes. Added `GET /profile` (onboarding state). Day 1 routes implemented.
