@@ -75,6 +75,6 @@ export interface Insights {
     weeklyCap: number
     checkInsCounted: number
   }
-  /** Not in the contract yet (asked backend-api); the weekly arc renders only when present. */
-  week?: { date: string; outcome: DayOutcome }[]
+  /** Current week Mon→Sun in the user's timezone (contract v1.2). */
+  week: { date: string; outcome: DayOutcome }[]
 }

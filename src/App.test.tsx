@@ -75,7 +75,6 @@ test('home shows an error with retry, and the insufficient-data empty state', as
         ...sampleInsights(),
         risk: { level: 'insufficient_data', reasons: [] },
         suggestion: null,
-        week: undefined,
       }
     },
   })
