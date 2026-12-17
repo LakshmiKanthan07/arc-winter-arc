@@ -35,3 +35,4 @@ test-results
 coverage
 # Worktrees
 .claude/worktrees
+.serena/
