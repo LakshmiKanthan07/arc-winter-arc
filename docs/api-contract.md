@@ -45,7 +45,7 @@ type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6            // 0 = Sunday
 type SessionStatus = 'done' | 'shorter' | 'skipped' // done + shorter = completed
 type Method = 'camera' | 'timer' | 'manual'
 type Exercise = 'squat' | 'pushup' | 'curl'
-type ReasonCode = 'no_time' | 'tired' | 'sick' | 'pain_injury' | 'other'
+type ReasonCode   /* presets for the free-text `reason` */ = 'no_time' | 'tired' | 'sick' | 'pain_injury' | 'other'
 type UnverifiedReason = 'no_face_enrolled' | 'liveness_failed' | 'face_mismatch'
   | 'tracking_lost' | 'second_person' | 'check_error' | 'no_consent'
 type RiskLevel = 'insufficient_data' | 'low' | 'moderate' | 'high'
@@ -75,7 +75,7 @@ Request:
 
 | Field | Rule |
 |---|---|
-| `name` | string, trimmed, 1–50 chars |
+| `name` | string, trimmed, 1–60 chars |
 | `trainingDays` | 1–7 unique integers 0–6 |
 | `timezone` | valid IANA zone |
 | `locationConsent`, `faceConsent` | boolean, required (explicit opt-in, DPDP) |
@@ -153,7 +153,7 @@ Request:
   "energy": 4,
   "motivation": 3,
   "sleep": 7.5,
-  "reason": { "code": "no_time", "note": "Late meeting" },
+  "reason": "no_time",
   "durationSec": 2400,
   "method": "camera",
   "checkInId": "c1f0…",
@@ -161,7 +161,7 @@ Request:
     {
       "exercise": "squat", "reps": 12, "durationSec": 45, "restSec": 90,
       "corrected": false, "method": "camera",
-      "faceCheckId": "f9a1…", "trackingIssue": null
+      "faceCheckId": "f9a1…"
     }
   ]
 }
@@ -173,18 +173,18 @@ Request:
 | `status` | `done \| shorter \| skipped` |
 | `energy`, `motivation` | integer 1–5 |
 | `sleep` | 0–14, steps of 0.5 |
-| `reason` | optional `{ code: ReasonCode, note?: string ≤ 200 }` |
-| `durationSec` | optional integer 0–14 400 |
+| `reason` | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text |
+| `durationSec` | integer 0–86 400 |
 | `method` | `camera \| timer \| manual` |
 | `checkInId` | optional; must be the caller's own check-in (`404 not_found` otherwise) [checked from Day 2] |
-| `sets` | optional, 0–50 items |
+| `sets` | optional, 0–100 items (default `[]`) |
 | `sets[].exercise` | `squat \| pushup \| curl` |
 | `sets[].reps` | integer 0–500 |
-| `sets[].durationSec`, `sets[].restSec` | optional integer 0–3 600 |
+| `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown) |
 | `sets[].corrected` | boolean — user edited the camera count |
 | `sets[].method` | `camera \| timer \| manual` |
 | `sets[].faceCheckId` | optional, from `POST /face/verify` |
-| `sets[].trackingIssue` | optional `tracking_lost \| second_person \| null` — what the on-device tracker saw |
+| `sets[].trackingIssue` | optional `tracking_lost \| second_person` — what the on-device tracker saw (omit when tracking was fine) |
 
 Response `201` (new session) or `200` (existing session updated):
 
@@ -193,25 +193,24 @@ Response `201` (new session) or `200` (existing session updated):
   "session": {
     "sessionId": "8b2c…", "date": "2026-12-17", "status": "done",
     "energy": 4, "motivation": 3, "sleep": 7.5,
-    "reason": { "code": "no_time", "note": "Late meeting" },
+    "reason": "no_time",
     "durationSec": 2400, "method": "camera", "checkInId": "c1f0…",
     "livenessPassed": false,
-    "createdAt": "…", "updatedAt": "…",
     "sets": [
       {
-        "setId": "a71d…", "exercise": "squat", "reps": 12, "durationSec": 45, "restSec": 90,
+        "setId": "a71d…", "sessionId": "8b2c…", "exercise": "squat", "reps": 12, "durationSec": 45, "restSec": 90,
         "corrected": false, "method": "camera",
-        "verified": false, "unverifiedReason": "no_face_enrolled", "createdAt": "…"
+        "verified": false, "unverifiedReason": "no_face_enrolled"
       }
     ]
   }
 }
 ```
 
-Server-computed: `sessionId`, `setId`, `livenessPassed`, `verified`, `unverifiedReason`, timestamps.
+Server-computed: `sessionId`, `setId`, `livenessPassed`, `verified`, `unverifiedReason`. Request/stored shapes are `SessionInput` / `Session` in `shared/types.ts`.
 Set verification (spec §6.6), first match wins:
 
-1. `sets[].method` isn't `camera` → `verified: false`, `unverifiedReason: null` (not applicable; never penalised).
+1. `sets[].method` isn't `camera` → `verified: false`, no `unverifiedReason` (not applicable; never penalised).
 2. `trackingIssue` set → unverified with that reason.
 3. No `faceConsent` → `no_consent`.
 4. No face enrolled → `no_face_enrolled`.
@@ -370,4 +369,5 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-17 — v1.1: aligned `POST /sessions` with `shared/types.ts` (`reason` is a string, set durations required, `trackingIssue` added).
 - 2026-12-17 — v1: all spec §11 routes. Added `GET /profile` (onboarding state). Day 1 routes implemented.
