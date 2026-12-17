@@ -202,14 +202,13 @@ export function mockClient(opts: { delayMs?: number; insights?: () => Insights }
     async verifyFace() {
       await wait()
       needConsent(profile.faceConsent)
-      return profile.faceEnrolled
-        ? { faceCheckId: 'mock-face', passed: true, expiresAt: '2026-12-17T23:59:59.000Z' }
-        : {
-            faceCheckId: 'mock-face',
-            passed: false,
-            reason: 'no_face_enrolled',
-            expiresAt: '2026-12-17T23:59:59.000Z',
-          }
+      const passed = profile.faceEnrolled
+      return {
+        faceCheckId: 'mock-face',
+        passed,
+        reason: passed ? null : 'no_face_enrolled',
+        validOn: new Date().toLocaleDateString('en-CA'),
+      }
     },
     async deleteFace() {
       await wait()

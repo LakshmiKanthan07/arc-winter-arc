@@ -156,8 +156,9 @@ export interface Session extends Omit<SessionInput, 'sets'> {
 export interface FaceCheck {
   faceCheckId: string
   passed: boolean
-  reason?: 'liveness_failed' | 'face_mismatch' | 'no_face_enrolled' | 'check_error'
-  expiresAt: string
+  reason: 'liveness_failed' | 'face_mismatch' | 'no_face_enrolled' | 'check_error' | null
+  /** Local date the check counts for: only on sets of that day's session (contract v1.5). */
+  validOn: string
 }
 
 export interface GroupSummary {

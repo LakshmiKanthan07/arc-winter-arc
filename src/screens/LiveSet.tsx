@@ -125,7 +125,7 @@ export function LiveSet() {
           faceCheckId: '',
           passed: false,
           reason: 'check_error',
-          expiresAt: '',
+          validOn: '',
         })
       }
     }
