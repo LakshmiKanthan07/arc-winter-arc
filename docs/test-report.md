@@ -1,5 +1,31 @@
 # ARC test report
 
+## Run 2 — 2026-12-17 (rebased on `main` @0185dc5, frontend phase 1 merged)
+
+| Command                          | Result                                                                                                                                                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`                         | exit 0 (main added `react-router`)                                                                                                                                                                                |
+| `npm run lint`                   | pass (exit 0); 3 warnings, all in frontend code: `react(only-export-components)` in `src/auth/auth.tsx:17` and `src/components/AsyncView.tsx:6`, `react(set-state-in-effect)` in `src/components/AsyncView.tsx:9` |
+| `npm run typecheck`              | pass (exit 0)                                                                                                                                                                                                     |
+| `npx tsc -p tests/tsconfig.json` | pass (exit 0)                                                                                                                                                                                                     |
+| `npm test`                       | 3 files passed, 4 skipped · **14 passed, 51 todo, 0 failed**                                                                                                                                                      |
+| `npm run test:e2e`               | **56 passed, 6 skipped, 0 failed** (28 / 3 per project)                                                                                                                                                           |
+
+- Onboarding and manual-log specs now run on main without edits: `requireScreens()` lifted the skip by itself.
+- New `tests/e2e/home.spec.ts` (9 tests × 2 projects, all pass):
+  - loading resolves to a risk level with reasons
+  - the "simple rules … not AI" label
+  - streak and score are whole numbers
+  - sample data is labelled
+  - sample user is high risk with the misses named and one suggestion
+  - accept and reject each give a final answer (buttons gone)
+  - Home links to log and check-in
+  - no sideways scroll
+- The first run of the accept/reject tests skipped silently: the test counted the suggestion before the 300 ms mock load had finished. It now waits for the loaded content, and all 4 runs pass. It was a test bug, not a product bug.
+- Still skipped, for the same reasons as Run 1: consent skip ×2, face-consent-denied log ×2, request-body field check ×2 (mock adapter).
+- Bugs filed: none. The lint warnings are noted for frontend-ui (low priority, no user-visible effect).
+- The weather-down + before-8 am score question is still open with the human.
+
 ## Run 1 — 2026-12-17 (QA phase 1)
 
 Branch `agent/qa`, base `main` @28f0c0d (shell only: `src/App.tsx` placeholder). Windows 11, Node via npm scripts. All results below are from commands run in this phase.
