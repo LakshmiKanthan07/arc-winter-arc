@@ -275,6 +275,11 @@ Response `200`:
   },
   "streak": 0,
   "consistencyPct": 12.5,
+  "week": [
+    { "date": "2026-12-14", "outcome": "missed" },
+    { "date": "2026-12-15", "outcome": "rest" },
+    { "date": "2026-12-17", "outcome": "pending" }
+  ],
   "determination": { "weekPoints": 25, "weekVerifiedPoints": 0, "weeklyCap": 3, "checkInsCounted": 1 },
   "progress": [
     { "weekStart": "2026-11-09", "plannedDays": 4, "completedDays": 4, "reps": 240, "bestSet": { "exercise": "squat", "reps": 20 } }
@@ -284,6 +289,7 @@ Response `200`:
 
 - `risk.level: "insufficient_data"` with `reasons: []` for under 14 days of history.
 - `suggestion` is `null` when no rule fires. One suggestion per day: the same pending one is returned until answered.
+- `week`: the current week Mon→Sun in the user's timezone, all 7 days, `outcome ∈ completed | missed | pending | rest` (`DayOutcome`). Future planned days are `pending`; unplanned days are `rest` even if a session was logged.
 - `progress`: last 6 weeks, oldest first.
 - All values are rule outputs (spec §6), not AI.
 
@@ -369,5 +375,6 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-17 — v1.2: `GET /insights` gains `week` (frontend request).
 - 2026-12-17 — v1.1: aligned `POST /sessions` with `shared/types.ts` (`reason` is a string, set durations required, `trackingIssue` added).
 - 2026-12-17 — v1: all spec §11 routes. Added `GET /profile` (onboarding state). Day 1 routes implemented.
