@@ -52,3 +52,23 @@ export const localDate = (d = new Date()) => d.toLocaleDateString('en-CA')
 /** API takes one `reason`: a preset, free text, or both joined (keeps the preset so pain_injury is always seen). */
 export const combineReason = (preset?: string, text?: string) =>
   (preset && text ? `${preset}: ${text}` : preset || text)?.slice(0, 200)
+
+const displayName = z
+  .string()
+  .trim()
+  .min(1, 'Enter a display name')
+  .max(30, 'Display name is 30 characters max')
+
+export const groupCreateSchema = z.object({
+  name: z.string().trim().min(1, 'Enter a group name').max(40, 'Group name is 40 characters max'),
+  displayName,
+})
+
+export const groupJoinSchema = z.object({
+  inviteCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/, 'Invite codes are 6 letters or numbers'),
+  displayName,
+})
