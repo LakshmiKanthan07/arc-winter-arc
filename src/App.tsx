@@ -11,6 +11,7 @@ import { LogWorkout } from './screens/LogWorkout'
 import { Onboarding } from './screens/Onboarding'
 import { Setup } from './screens/Setup'
 import { CheckIn } from './screens/CheckIn'
+import { Settings } from './screens/Settings'
 
 function RequireUser({ onboarded, children }: { onboarded: boolean; children: ReactNode }) {
   const { user } = useAuth()
@@ -44,7 +45,7 @@ export function AppRoutes() {
         <Route path="checkin" element={<CheckIn />} />
         <Route path="progress" element={<Placeholder title="Progress" />} />
         <Route path="groups" element={<Placeholder title="Groups" />} />
-        <Route path="settings" element={<Placeholder title="Settings" />} />
+        <Route path="settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

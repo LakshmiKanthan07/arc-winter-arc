@@ -8,6 +8,8 @@ export interface AuthService {
   signUp(email: string, password: string): Promise<User>
   signIn(email: string, password: string): Promise<User>
   signOut(): Promise<void>
+  /** Deletes the Cognito account (Amplify deleteUser) after DELETE /me. */
+  deleteAccount(): Promise<void>
   getToken(): Promise<string | null>
 }
 
@@ -17,6 +19,7 @@ export function mockAuth(): AuthService {
     signUp: async (email) => ({ email, onboarded: false }),
     signIn: async (email) => ({ email, onboarded: true }),
     signOut: async () => {},
+    deleteAccount: async () => {},
     getToken: async () => 'mock-token',
   }
 }

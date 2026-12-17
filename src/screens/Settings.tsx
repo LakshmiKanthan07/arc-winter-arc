@@ -1,0 +1,146 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { useApi } from '../api/context'
+import { useAuth } from '../auth/auth'
+import { errorText } from '../lib/geo'
+
+/** Settings (spec §8, F17): setup, remove face, delete all data, sign out. */
+export function Settings() {
+  const api = useApi()
+  const { service, setUser } = useAuth()
+  const navigate = useNavigate()
+  const [confirm, setConfirm] = useState<'face' | 'all' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  async function act(fn: () => Promise<void>, done: string) {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await fn()
+      setMsg(done)
+    } catch (e) {
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
+      setConfirm(null)
+    }
+  }
+
+  const removeFace = () =>
+    act(() => api.deleteFace(), 'Your face was removed. Sets will now show as unverified.')
+
+  const deleteAll = () =>
+    act(async () => {
+      await api.deleteMe()
+      await service.deleteAccount()
+      setUser(null)
+      navigate('/auth', { replace: true })
+    }, 'All your data was deleted.')
+
+  const signOut = async () => {
+    await service.signOut()
+    setUser(null)
+    navigate('/auth', { replace: true })
+  }
+
+  return (
+    <section className="flex flex-col gap-4 p-4">
+      <h1 className="font-heading text-4xl font-bold uppercase">Settings</h1>
+
+      <Link
+        to="/setup"
+        data-testid="settings-setup"
+        className="rounded-xl bg-white p-4 font-semibold"
+      >
+        Location and face setup
+        <span className="block text-sm font-normal text-navy/60">
+          Reset your gym location, or turn either opt-in on or off
+        </span>
+      </Link>
+
+      <Danger
+        title="Remove my face"
+        body="Deletes your face data from Amazon Rekognition. You can enrol again later."
+        confirmText="Yes, remove my face"
+        open={confirm === 'face'}
+        busy={busy}
+        onAsk={() => setConfirm('face')}
+        onCancel={() => setConfirm(null)}
+        onConfirm={removeFace}
+        testId="remove-face"
+      />
+
+      <Danger
+        title="Delete all my data"
+        body="Deletes your profile, goals, workouts, check-ins, suggestions, group memberships, enrolled face and account. This can’t be undone."
+        confirmText="Yes, delete everything"
+        open={confirm === 'all'}
+        busy={busy}
+        onAsk={() => setConfirm('all')}
+        onCancel={() => setConfirm(null)}
+        onConfirm={deleteAll}
+        testId="delete-all"
+      />
+
+      {msg && (
+        <p role="status" data-testid="settings-message">
+          {msg}
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={signOut}
+        data-testid="sign-out"
+        className="font-semibold text-action"
+      >
+        Sign out
+      </button>
+    </section>
+  )
+}
+
+function Danger(p: {
+  title: string
+  body: string
+  confirmText: string
+  open: boolean
+  busy: boolean
+  onAsk(): void
+  onCancel(): void
+  onConfirm(): void
+  testId: string
+}) {
+  return (
+    <article className="rounded-xl bg-white p-4">
+      <h2 className="font-semibold">{p.title}</h2>
+      <p className="mt-1 text-sm text-navy/70">{p.body}</p>
+      {p.open ? (
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            disabled={p.busy}
+            onClick={p.onConfirm}
+            data-testid={`${p.testId}-confirm`}
+            className="min-h-11 flex-1 rounded-lg bg-fire font-semibold text-white disabled:opacity-60"
+          >
+            {p.busy ? 'Working…' : p.confirmText}
+          </button>
+          <button type="button" onClick={p.onCancel} className="min-h-11 px-3 font-semibold">
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={p.onAsk}
+          data-testid={p.testId}
+          className="mt-3 min-h-11 rounded-lg border border-fire px-4 font-semibold text-fire"
+        >
+          {p.title}
+        </button>
+      )}
+    </article>
+  )
+}
