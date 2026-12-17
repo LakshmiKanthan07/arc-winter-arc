@@ -5,7 +5,8 @@ import type { Goal, Group, Profile, Session } from '../../../../shared/types'
 import { batchWriteAll, doc, queryAll, strip, tableName } from './client'
 import { keys, userPk } from './keys'
 
-export { keys } from './keys'
+export { keys, newDatedId } from './keys'
+export * from './checkins'
 
 // ---------- Profile ----------
 
