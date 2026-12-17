@@ -25,6 +25,13 @@ export function Home() {
     <section data-testid="home-screen" className="flex flex-col gap-4 p-4">
       <h1 className="font-heading text-4xl font-bold uppercase">Your arc</h1>
       <AsyncView load={api.getInsights}>{(data) => <HomeContent data={data} />}</AsyncView>
+      <Link
+        to="/live"
+        data-testid="start-button"
+        className="rounded-xl bg-fire p-4 text-center font-heading text-2xl font-bold uppercase text-white"
+      >
+        Start workout
+      </Link>
       <div className="grid grid-cols-2 gap-3">
         <Link
           to="/checkin"
