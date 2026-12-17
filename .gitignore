@@ -36,3 +36,4 @@ coverage
 # Worktrees
 .claude/worktrees
 .serena/
+*.tsbuildinfo
