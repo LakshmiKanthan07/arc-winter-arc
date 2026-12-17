@@ -1,4 +1,6 @@
 // Key builders for the single ARC table (docs/data-model.md §2). Pure.
+/** Sparse GSI on GroupMember items ("my groups"). */
+export const ARC_GSI_BY_USER = 'byUser'
 export const userPk = (userId: string) => `USER#${userId}`
 export const groupPk = (groupId: string) => `GROUP#${groupId}`
 
