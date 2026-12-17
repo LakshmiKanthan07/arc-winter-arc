@@ -13,7 +13,7 @@ export function toItems(d: DemoData): Record<string, unknown>[] {
     ...d.profiles.map((p) => ({ ...p, ...keys.profile(p.userId) })),
     ...d.goals.map((g) => ({ ...g, ...keys.goal(g.userId, g.effectiveFrom) })),
     ...d.sessions.map((s) => ({ ...s, ...keys.session(s.userId, s.date) })),
-    ...d.checkIns.map((c) => ({ ...c, ...keys.checkIn(c.userId, c.localDate, c.timestamp) })),
+    ...d.checkIns.map((c) => ({ ...c, ...keys.checkIn(c.userId, c.checkInId) })),
     ...d.checkIns
       .filter((c) => c.confirmed)
       .map((c) => ({ ...keys.checkInDay(c.userId, c.localDate), checkInId: c.checkInId })),

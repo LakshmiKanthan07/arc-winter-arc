@@ -1,4 +1,6 @@
 // Key builders for the single ARC table (docs/data-model.md §2). Pure.
+/** Sparse GSI on GroupMember items ("my groups"). */
+export const ARC_GSI_BY_USER = 'byUser'
 export const userPk = (userId: string) => `USER#${userId}`
 export const groupPk = (groupId: string) => `GROUP#${groupId}`
 
@@ -9,9 +11,10 @@ export const keys = {
     sk: `GOAL#${effectiveFrom}`,
   }),
   session: (userId: string, date: string) => ({ pk: userPk(userId), sk: `SESSION#${date}` }),
-  checkIn: (userId: string, localDate: string, timestamp: string) => ({
+  /** checkInId starts with the local date (newDatedId), so the sk sorts by day. */
+  checkIn: (userId: string, checkInId: string) => ({
     pk: userPk(userId),
-    sk: `CHECKIN#${localDate}#${timestamp}`,
+    sk: `CHECKIN#${checkInId}`,
   }),
   checkInDay: (userId: string, localDate: string) => ({
     pk: userPk(userId),
@@ -30,3 +33,6 @@ export const keys = {
   }),
   invite: (code: string) => ({ pk: `INVITE#${code}`, sk: 'INVITE' }),
 }
+
+/** `<YYYY-MM-DD>_<uuid>`: date-prefixed ids sort by day and are directly addressable (check-ins, suggestions). */
+export const newDatedId = (localDate: string) => `${localDate}_${crypto.randomUUID()}`

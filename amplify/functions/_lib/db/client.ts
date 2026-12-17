@@ -43,6 +43,15 @@ export async function batchWriteAll(requests: WriteRequest[]): Promise<void> {
   }
 }
 
+/** True when a TransactWrite was cancelled because the condition on item `index` failed. */
+export function isTxConditionFailure(err: unknown, index: number): boolean {
+  const e = err as { name?: string; CancellationReasons?: { Code?: string }[] }
+  return (
+    e?.name === 'TransactionCanceledException' &&
+    e.CancellationReasons?.[index]?.Code === 'ConditionalCheckFailed'
+  )
+}
+
 /** Query every page (partitions here are small and user-scoped). */
 export async function queryAll(
   input: Omit<QueryCommandInput, 'TableName' | 'ExclusiveStartKey'>,

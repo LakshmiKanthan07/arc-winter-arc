@@ -129,7 +129,7 @@ export function buildDemoData(today: string): DemoData {
       if (p.skip(planned++, date)) continue
       const week = Math.floor(day / 7)
       const sessionId = `sample-session-${p.userId}-${date}`
-      const checkInId = isDemoUser ? undefined : `sample-checkin-${p.userId}-${date}`
+      const checkInId = isDemoUser ? undefined : `${date}_sample-${p.userId}`
       // Demo user's motivation drifts down over the last weeks; friends hold steady.
       const motivation = isDemoUser ? Math.max(1, 5 - Math.max(0, week - 2)) : 4
       const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, s) => ({

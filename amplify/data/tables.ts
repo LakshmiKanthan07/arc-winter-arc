@@ -3,7 +3,9 @@
 import { RemovalPolicy, type Stack } from 'aws-cdk-lib'
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb'
 
-export const ARC_GSI_BY_USER = 'byUser'
+import { ARC_GSI_BY_USER } from '../functions/_lib/db/keys'
+
+export { ARC_GSI_BY_USER }
 
 export function defineArcTable(stack: Stack): { table: Table } {
   const table = new Table(stack, 'ArcTable', {

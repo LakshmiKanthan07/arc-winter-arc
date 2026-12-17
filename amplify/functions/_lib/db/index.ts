@@ -1,11 +1,15 @@
 // Repositories for ARC (docs/data-model.md). Every function is keyed by userId from the token.
 // Reads return `undefined` when an item is missing.
-import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb'
-import type { Goal, Group, Profile, Session } from '../../../../shared/types'
+import { GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb'
+import type { Goal, Profile, Session } from '../../../../shared/types'
 import { batchWriteAll, doc, queryAll, strip, tableName } from './client'
-import { keys, userPk } from './keys'
+import { removeGroupMember } from './groups'
+import { ARC_GSI_BY_USER, keys, userPk } from './keys'
 
-export { keys } from './keys'
+export { keys, newDatedId } from './keys'
+export * from './checkins'
+export * from './suggestions'
+export * from './groups'
 
 // ---------- Profile ----------
 
@@ -95,54 +99,6 @@ export async function listSessions(
   return items.map((i) => strip<Session>(i))
 }
 
-// ---------- Groups (membership removal; used by DELETE /groups/{id}/me and DELETE /me) ----------
-
-/** Removes the member and decrements memberCount; deletes the group + invite when it becomes empty. */
-export async function removeGroupMember(groupId: string, userId: string): Promise<void> {
-  const member = keys.member(groupId, userId)
-  await doc.send(
-    new TransactWriteCommand({
-      TransactItems: [
-        {
-          Delete: {
-            TableName: tableName(),
-            Key: { pk: member.pk, sk: member.sk },
-            ConditionExpression: 'attribute_exists(pk)',
-          },
-        },
-        {
-          Update: {
-            TableName: tableName(),
-            Key: keys.group(groupId),
-            UpdateExpression: 'SET memberCount = memberCount - :one',
-            ConditionExpression: 'memberCount > :zero',
-            ExpressionAttributeValues: { ':one': 1, ':zero': 0 },
-          },
-        },
-      ],
-    }),
-  )
-  const out = await doc.send(new GetCommand({ TableName: tableName(), Key: keys.group(groupId) }))
-  const group = out.Item as Group | undefined
-  if (group && group.memberCount === 0) {
-    await doc.send(
-      new TransactWriteCommand({
-        TransactItems: [
-          {
-            Delete: {
-              TableName: tableName(),
-              Key: keys.group(groupId),
-              ConditionExpression: 'memberCount = :zero',
-              ExpressionAttributeValues: { ':zero': 0 },
-            },
-          },
-          { Delete: { TableName: tableName(), Key: keys.invite(group.inviteCode) } },
-        ],
-      }),
-    )
-  }
-}
-
 // ---------- DELETE /me ----------
 
 /**
@@ -151,7 +107,7 @@ export async function removeGroupMember(groupId: string, userId: string): Promis
  */
 export async function deleteAllForUser(userId: string): Promise<void> {
   const memberships = await queryAll({
-    IndexName: 'byUser',
+    IndexName: ARC_GSI_BY_USER,
     KeyConditionExpression: 'gsi1pk = :pk',
     ExpressionAttributeValues: { ':pk': userPk(userId) },
   })
