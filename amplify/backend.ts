@@ -10,11 +10,20 @@ import { auth } from './auth/resource'
 import { defineArcTable } from './data/tables'
 import { checkinsFn } from './functions/checkins/resource'
 import { faceFn } from './functions/face/resource'
+import { groupsFn } from './functions/groups/resource'
 import { insightsFn } from './functions/insights/resource'
 import { profileFn } from './functions/profile/resource'
 import { sessionsFn } from './functions/sessions/resource'
 
-const backend = defineBackend({ auth, profileFn, sessionsFn, checkinsFn, insightsFn, faceFn })
+const backend = defineBackend({
+  auth,
+  profileFn,
+  sessionsFn,
+  checkinsFn,
+  insightsFn,
+  faceFn,
+  groupsFn,
+})
 
 // ---------- HTTP API + Cognito JWT authoriser ----------
 
@@ -59,6 +68,7 @@ const sessions = integration('SessionsIntegration', backend.sessionsFn)
 const checkins = integration('CheckinsIntegration', backend.checkinsFn)
 const insights = integration('InsightsIntegration', backend.insightsFn)
 const face = integration('FaceIntegration', backend.faceFn)
+const groups = integration('GroupsIntegration', backend.groupsFn)
 
 const routes: [HttpMethod, string, HttpLambdaIntegration][] = [
   [HttpMethod.GET, '/profile', profile],
@@ -75,6 +85,11 @@ const routes: [HttpMethod, string, HttpLambdaIntegration][] = [
   [HttpMethod.POST, '/face/enroll', face],
   [HttpMethod.POST, '/face/verify', face],
   [HttpMethod.DELETE, '/face', face],
+  [HttpMethod.POST, '/groups', groups],
+  [HttpMethod.GET, '/groups', groups],
+  [HttpMethod.POST, '/groups/join', groups],
+  [HttpMethod.GET, '/groups/{id}/leaderboard', groups],
+  [HttpMethod.DELETE, '/groups/{id}/me', groups],
 ]
 for (const [method, path, target] of routes) {
   api.addRoutes({ path, methods: [method], integration: target, authorizer })
@@ -90,6 +105,7 @@ for (const fn of [
   backend.checkinsFn,
   backend.insightsFn,
   backend.faceFn,
+  backend.groupsFn,
 ]) {
   fn.addEnvironment('ARC_TABLE', table.tableName)
   table.grantReadWriteData(fn.resources.lambda)

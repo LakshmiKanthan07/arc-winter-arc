@@ -1,6 +1,15 @@
 // The slice of data-dynamo's repositories (amplify/functions/_lib/db/) each handler uses.
 // Handlers take these by injection so tests can mock them; the entry files pass the real module.
-import type { CheckIn, Goal, Profile, Session, Suggestion, FaceCheck } from '../../../shared/types'
+import type {
+  CheckIn,
+  FaceCheck,
+  Goal,
+  Group,
+  GroupMember,
+  Profile,
+  Session,
+  Suggestion,
+} from '../../../shared/types'
 
 export interface ProfileRepo {
   getProfile(userId: string): Promise<Profile | undefined>
@@ -59,4 +68,15 @@ export interface InsightsRepo extends SummaryRepo {
     id: string,
     response: 'accepted' | 'rejected',
   ): Promise<RespondResult>
+}
+
+export interface GroupRepo extends SummaryRepo {
+  createGroup(group: Group, owner: GroupMember): Promise<boolean>
+  getGroupIdByInvite(code: string): Promise<string | undefined>
+  getGroup(groupId: string): Promise<Group | undefined>
+  getMember(groupId: string, userId: string): Promise<GroupMember | undefined>
+  listMembers(groupId: string): Promise<GroupMember[]>
+  joinGroup(member: GroupMember): Promise<'joined' | 'already_member' | 'full'>
+  listMyGroups(userId: string): Promise<{ group: Group; member: GroupMember }[]>
+  removeGroupMember(groupId: string, userId: string): Promise<boolean>
 }

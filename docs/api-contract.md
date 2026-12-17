@@ -409,23 +409,23 @@ Removes the face from the collection and clears `faceEnrolled`. Response `204`. 
 
 ## Groups (function `groups`)
 
-### `POST /groups` — [Day 4] (F15)
+### `POST /groups` — Implemented (F15)
 
 Request: `{ "name": "Morning crew", "displayName": "Priya" }` — name 1–40, displayName 1–30.
 Response `201`: `{ "group": { "groupId": "…", "name": "Morning crew", "inviteCode": "K7M2QX", "memberCount": 1 } }`. The creator is the first member.
 
-### `GET /groups` — [Day 4] (F15)
+### `GET /groups` — Implemented (F15)
 
 Not in spec §11; added so the app remembers the caller's groups after a reload. Queried by membership (`byUser` GSI), no scan.
 Response `200`: `{ "groups": [{ "groupId": "…", "name": "Morning crew", "inviteCode": "K7M2QX", "memberCount": 4, "myDisplayName": "Priya" }] }` — only groups the caller belongs to; `[]` when none.
 
-### `POST /groups/join` — [Day 4] (F15)
+### `POST /groups/join` — Implemented (F15)
 
 Request: `{ "inviteCode": "K7M2QX", "displayName": "Priya" }` — 6 chars A–Z/2–9 without lookalikes, case-insensitive.
 Response `200`: same `group` shape. Already a member → `200`, display name updated.
 Errors: `404 not_found` (bad code), `409 group_full`.
 
-### `GET /groups/{id}/leaderboard` — [Day 4] (F15)
+### `GET /groups/{id}/leaderboard` — Implemented (F15)
 
 Query: `metric = streak | consistency | determination` (default `streak`).
 Response `200`:
@@ -450,7 +450,7 @@ Response `200`:
 Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day.
 Errors: `404 not_found` (no such group **or** caller isn't a member).
 
-### `DELETE /groups/{id}/me` — [Day 4] (F15)
+### `DELETE /groups/{id}/me` — Implemented (F15)
 
 Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not_found` (not a member).
 
@@ -458,6 +458,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-17 — v1.6: groups and leaderboard implemented; every §11 route is now built.
 - 2026-12-17 — v1.5: `POST /face/verify` returns `validOn` (local date) instead of `expiresAt`; `DELETE /face` needs no consent; liveness pass sets `livenessPassed` via `POST /sessions`.
 - 2026-12-17 — v1.4: suggestion uses flat `proposedWeeklyGoal` / `weekday` (matches `shared/types.ts`).
 - 2026-12-17 — v1.3: added `GET /groups` (frontend request).

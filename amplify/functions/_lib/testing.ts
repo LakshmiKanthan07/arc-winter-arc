@@ -1,5 +1,14 @@
 // Test helpers: build HTTP API v2 events and in-memory fakes of the repositories.
-import type { CheckIn, FaceCheck, Goal, Profile, Session, Suggestion } from '../../../shared/types'
+import type {
+  CheckIn,
+  FaceCheck,
+  Goal,
+  Group,
+  GroupMember,
+  Profile,
+  Session,
+  Suggestion,
+} from '../../../shared/types'
 import type { HttpEvent, HttpResult } from './http'
 
 export const event = (
@@ -37,7 +46,50 @@ export const memoryRepo = () => {
   const checkIns: CheckIn[] = []
   const suggestions: Suggestion[] = []
   const faceChecks: FaceCheck[] = []
+  const groups = new Map<string, Group>()
+  const invites = new Map<string, string>()
+  const members: GroupMember[] = []
   return {
+    groups,
+    members,
+    createGroup: async (g: Group, owner: GroupMember) => {
+      if (invites.has(g.inviteCode)) return false
+      invites.set(g.inviteCode, g.groupId)
+      groups.set(g.groupId, g)
+      members.push(owner)
+      return true
+    },
+    getGroupIdByInvite: async (code: string) => invites.get(code),
+    getGroup: async (id: string) => groups.get(id),
+    getMember: async (groupId: string, userId: string) =>
+      members.find((m) => m.groupId === groupId && m.userId === userId),
+    listMembers: async (groupId: string) => members.filter((m) => m.groupId === groupId),
+    joinGroup: async (m: GroupMember): Promise<'joined' | 'already_member' | 'full'> => {
+      const g = groups.get(m.groupId)
+      if (!g) throw new Error('no group')
+      const existing = members.find((x) => x.groupId === m.groupId && x.userId === m.userId)
+      if (existing) {
+        existing.displayName = m.displayName
+        return 'already_member'
+      }
+      if (g.memberCount >= 20) return 'full'
+      g.memberCount++
+      members.push(m)
+      return 'joined'
+    },
+    listMyGroups: async (userId: string) =>
+      members
+        .filter((m) => m.userId === userId)
+        .map((member) => ({ group: groups.get(member.groupId)!, member })),
+    removeGroupMember: async (groupId: string, userId: string) => {
+      const i = members.findIndex((m) => m.groupId === groupId && m.userId === userId)
+      if (i < 0) return false
+      members.splice(i, 1)
+      const g = groups.get(groupId)!
+      g.memberCount--
+      if (g.memberCount === 0) groups.delete(groupId)
+      return true
+    },
     faceChecks,
     deleteAllForUser: async (userId: string) => {
       profiles.delete(userId)
