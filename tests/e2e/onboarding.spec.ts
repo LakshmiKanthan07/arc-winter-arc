@@ -1,0 +1,54 @@
+import { expect, test } from '@playwright/test'
+import { requireScreens, signUpToOnboarding } from '../fixtures/app'
+
+// F2 — onboarding. Mon/Wed/Fri (1, 3, 5) are preselected by the screen.
+test.describe('onboarding (F2)', () => {
+  test.beforeEach(async ({ page }) => {
+    await requireScreens(page)
+    await signUpToOnboarding(page)
+    await page.getByTestId('onboarding-name').fill('Sample User')
+  })
+
+  test('saves name, training days, weekly and daily goal and lands on Home', async ({ page }) => {
+    await expect(page.getByTestId('training-day-1')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('weekly-goal').fill('3')
+    await page.getByTestId('daily-goal').fill('4')
+    await page.getByTestId('onboarding-submit').click()
+    await expect(page.getByTestId('home-screen')).toBeVisible()
+  })
+
+  test('rejects a weekly goal larger than the number of training days', async ({ page }) => {
+    await page.getByTestId('training-day-5').click() // now Mon + Wed only
+    await expect(page.getByTestId('training-day-5')).toHaveAttribute('aria-pressed', 'false')
+    await page.getByTestId('weekly-goal').fill('3')
+    await page.getByTestId('onboarding-submit').click()
+    await expect(page.getByTestId('onboarding-error-weeklyGoal')).toBeVisible()
+    await expect(page.getByTestId('home-screen')).toHaveCount(0)
+  })
+
+  for (const daily of ['0', '31']) {
+    test(`rejects daily goal ${daily} (allowed 1–30)`, async ({ page }) => {
+      await page.getByTestId('weekly-goal').fill('1')
+      await page.getByTestId('daily-goal').fill(daily)
+      await page.getByTestId('onboarding-submit').click()
+      await expect(page.getByTestId('onboarding-error-dailyGoal')).toBeVisible()
+      await expect(page.getByTestId('home-screen')).toHaveCount(0)
+    })
+  }
+
+  for (const daily of ['1', '30']) {
+    test(`accepts daily goal ${daily}`, async ({ page }) => {
+      await page.getByTestId('weekly-goal').fill('1')
+      await page.getByTestId('daily-goal').fill(daily)
+      await page.getByTestId('onboarding-submit').click()
+      await expect(page.getByTestId('home-screen')).toBeVisible()
+    })
+  }
+
+  test('location and face consent can both be skipped', async ({ page }) => {
+    test.fixme(true, 'consent screen (consent-*) not built yet; frontend-ui says later phase')
+    await page.getByTestId('consent-location-skip').click()
+    await page.getByTestId('consent-face-skip').click()
+    await expect(page.getByTestId('home-screen')).toBeVisible()
+  })
+})

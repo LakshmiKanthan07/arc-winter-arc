@@ -1,0 +1,86 @@
+# ARC test report
+
+## Run 2 — 2026-12-17 (rebased on `main` @0185dc5, frontend phase 1 merged)
+
+| Command                          | Result                                                                                                                                                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`                         | exit 0 (main added `react-router`)                                                                                                                                                                                |
+| `npm run lint`                   | pass (exit 0); 3 warnings, all in frontend code: `react(only-export-components)` in `src/auth/auth.tsx:17` and `src/components/AsyncView.tsx:6`, `react(set-state-in-effect)` in `src/components/AsyncView.tsx:9` |
+| `npm run typecheck`              | pass (exit 0)                                                                                                                                                                                                     |
+| `npx tsc -p tests/tsconfig.json` | pass (exit 0)                                                                                                                                                                                                     |
+| `npm test`                       | 3 files passed, 4 skipped · **14 passed, 51 todo, 0 failed**                                                                                                                                                      |
+| `npm run test:e2e`               | **56 passed, 6 skipped, 0 failed** (28 / 3 per project)                                                                                                                                                           |
+
+- Onboarding and manual-log specs now run on main without edits: `requireScreens()` lifted the skip by itself.
+- New `tests/e2e/home.spec.ts` (9 tests × 2 projects, all pass):
+  - loading resolves to a risk level with reasons
+  - the "simple rules … not AI" label
+  - streak and score are whole numbers
+  - sample data is labelled
+  - sample user is high risk with the misses named and one suggestion
+  - accept and reject each give a final answer (buttons gone)
+  - Home links to log and check-in
+  - no sideways scroll
+- The first run of the accept/reject tests skipped silently: the test counted the suggestion before the 300 ms mock load had finished. It now waits for the loaded content, and all 4 runs pass. It was a test bug, not a product bug.
+- Still skipped, for the same reasons as Run 1: consent skip ×2, face-consent-denied log ×2, request-body field check ×2 (mock adapter).
+- Bugs filed: none. The lint warnings are noted for frontend-ui (low priority, no user-visible effect).
+- The weather-down + before-8 am score question is still open with the human.
+
+## Run 1 — 2026-12-17 (QA phase 1)
+
+Branch `agent/qa`, base `main` @28f0c0d (shell only: `src/App.tsx` placeholder). Windows 11, Node via npm scripts. All results below are from commands run in this phase.
+
+### Setup
+
+| Step                                     | Result                                                                                                                                                                                                                                                |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npx playwright install chromium webkit` | OK (exit 0). Both browsers installed.                                                                                                                                                                                                                 |
+| `npm ci` in this worktree                | Needed: the shared `node_modules` was missing `whatwg-url`, so `src/App.test.tsx` (jsdom) failed to start with `Cannot find module 'whatwg-url/webidl2js-wrapper'`. A clean `npm ci` fixed it; no lockfile change. Environment issue, not a code bug. |
+
+### Results on `agent/qa`
+
+| Command                          | Result                                                                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`                   | pass (exit 0, no findings)                                                                                                               |
+| `npm run typecheck`              | pass (exit 0)                                                                                                                            |
+| `npx tsc -p tests/tsconfig.json` | pass (exit 0) — tests aren't in the root `tsc -b` yet, see Limitations                                                                   |
+| `npm test`                       | 2 files passed, 4 skipped · **6 passed, 51 todo, 0 failed**                                                                              |
+| `npm run test:e2e`               | **2 passed, 42 skipped, 0 failed** (smoke on mobile-chromium + mobile-webkit; the rest self-skip because this branch has only the shell) |
+
+The 6 passing unit tests: `src/App.test.tsx` (1, pre-existing) and `tests/unit/fixtures.test.ts` (5: geolocation fixtures are 149 / 151 / 0 / 0 m from the gym by an independent haversine; weather fixtures cover each band edge).
+
+The 51 todos are the §13 rule boundaries in `tests/unit/rules/{risk,streak,checkin,score}.test.ts`, written with the exact expected values. They wait on `shared/rules/*` (backend-api, Day 2; signatures agreed by message).
+
+### Same e2e specs against `origin/agent/frontend` @195285b
+
+Run in a throwaway worktree with this branch's `tests/` + `playwright.config.ts` copied in.
+
+| Project                               | Passed | Skipped (fixme) | Failed |
+| ------------------------------------- | ------ | --------------- | ------ |
+| mobile-chromium (375×812)             | 19     | 3               | 0      |
+| mobile-webkit (iPhone 12 UA, 375×812) | 19     | 3               | 0      |
+| **Total**                             | **38** | **6**           | **0**  |
+
+Covered: smoke; onboarding happy path, weekly goal > training days rejected, daily goal 0/31 rejected and 1/30 accepted; manual log done/shorter/skipped saved, no status → error, sleep 14.5 / −1 / 7.3 rejected and 0 / 14 accepted, pain/injury shows see-a-professional advice; manual log with camera denied and with location denied.
+
+Skipped, with reasons:
+
+- consent skip + face-consent-denied log (×2 projects): consent screen not built yet.
+- request body never carries `verified/confirmed/points/riskLevel/faceId/userId` (×2): the app runs on the mock API adapter, which makes no network calls. Runs once `VITE_API_URL` points at a backend.
+
+First WebKit run failed 10 tests at `locator.check({ force: true })` on the sr-only status radios ("Clicking the checkbox did not change its state"). That was the test forcing a click on a 1-px hidden input; the specs now tap the visible label (what a user does) and assert the radio is checked. Not a product bug.
+
+### Bugs filed
+
+None this run. No product defects found in the screens tested.
+
+### Open questions (sent to organizer)
+
+- §6.5: with the weather service down, is a 7 am check-in worth 10 (spec: "award the base 10 points") or 15 (backend plan: +5 before 8 am still applies)? `score.test.ts` has this as an OPEN QUESTION todo.
+
+### Limitations
+
+- `tests/**` and `playwright.config.ts` aren't in the root `tsc -b` (tsconfig.app.json includes only `src`, `shared`). `tests/tsconfig.json` exists; the organizer needs to add `{ "path": "./tests" }` to the root `tsconfig.json` references so `npm run typecheck` covers them.
+- 49 % and 74 % can't be produced exactly from ≤ 14 planned days; the window cases use the nearest ratios (6/14, 7/14, 7/10, 3/4), plus exact 0.49/0.50/0.74/0.75 if backend exposes a percentage-level helper.
+- No handler tests yet (handlers not merged). No AWS, so F1 real auth, F9 live weather, F14 Rekognition are untested.
+- Manual checks (rep accuracy, face spoofing, real iPhone Safari) not done; they need the camera and face features.
