@@ -7,6 +7,7 @@ import { keys, userPk } from './keys'
 
 export { keys, newDatedId } from './keys'
 export * from './checkins'
+export * from './suggestions'
 
 // ---------- Profile ----------
 
