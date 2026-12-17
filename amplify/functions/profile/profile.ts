@@ -2,12 +2,14 @@
 import {
   GoalInput,
   GYM_RADIUS_M,
+  GymInput,
   ProfileInput,
   type Goal,
   type Profile,
 } from '../../../shared/types'
+import { MAX_ACCURACY_M } from '../../../shared/rules/checkin'
 import { localDate } from '../../../shared/rules/dates'
-import { json, notFound, parseBody, profileRequired, router } from '../_lib/http'
+import { HttpError, json, notFound, parseBody, profileRequired, router } from '../_lib/http'
 import type { ProfileRepo } from '../_lib/repos'
 
 const profileView = (p: Profile) => ({
@@ -55,6 +57,27 @@ export const makeProfileHandler = (repo: ProfileRepo, now: () => Date = () => ne
       }
       await repo.putProfile(merged)
       return json(200, { profile: profileView(merged) })
+    },
+
+    'PUT /gym': async ({ userId, event }) => {
+      const input = parseBody(event, GymInput)
+      const profile = await repo.getProfile(userId)
+      if (!profile) throw profileRequired()
+      if (!profile.locationConsent)
+        throw new HttpError(403, 'consent_required', 'Location consent is off')
+      if (input.accuracyM >= MAX_ACCURACY_M)
+        throw new HttpError(
+          422,
+          'low_accuracy',
+          'Location is not accurate enough; try again outdoors',
+        )
+      await repo.putProfile({
+        ...profile,
+        gymLat: input.lat,
+        gymLng: input.lng,
+        gymRadiusM: GYM_RADIUS_M,
+      })
+      return json(200, { gymSaved: true, gymRadiusM: GYM_RADIUS_M })
     },
 
     'PUT /goals': async ({ userId, event }) => {

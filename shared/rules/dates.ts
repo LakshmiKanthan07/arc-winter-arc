@@ -18,3 +18,18 @@ export const addDays = (date: string, days: number): string => {
 
 export const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+
+/** Hour of day 0–23 in `timeZone`. */
+export const localHour = (timeZone: string, at: Date = new Date()): number =>
+  Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(at),
+  )
+
+/** Monday of the week containing `date` (weeks run Mon–Sun). */
+export const weekStart = (date: string): string => {
+  const dow = new Date(`${date}T00:00:00Z`).getUTCDay() // 0 = Sunday
+  return addDays(date, -((dow + 6) % 7))
+}
+
+/** 0 = Sunday … 6 = Saturday for a YYYY-MM-DD date. */
+export const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay()

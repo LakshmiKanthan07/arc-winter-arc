@@ -1,5 +1,5 @@
 // Test helpers: build HTTP API v2 events and in-memory fakes of the repositories.
-import type { Goal, Profile, Session } from '../../../shared/types'
+import type { CheckIn, Goal, Profile, Session, Suggestion } from '../../../shared/types'
 import type { HttpEvent, HttpResult } from './http'
 
 export const event = (
@@ -34,13 +34,49 @@ export const memoryRepo = () => {
   const profiles = new Map<string, Profile>()
   const goals: Goal[] = []
   const sessions: Session[] = []
+  const checkIns: CheckIn[] = []
+  const suggestions: Suggestion[] = []
   return {
     profiles,
     goals,
     sessions,
+    checkIns,
+    suggestions,
+    listGoals: async (userId: string) => goals.filter((g) => g.userId === userId),
+    putCheckIn: async (c: CheckIn): Promise<'saved' | 'already_checked_in_today'> => {
+      if (
+        c.confirmed &&
+        checkIns.some((x) => x.userId === c.userId && x.confirmed && x.localDate === c.localDate)
+      )
+        return 'already_checked_in_today'
+      checkIns.push(c)
+      return 'saved'
+    },
+    getCheckIn: async (userId: string, id: string) =>
+      checkIns.find((c) => c.userId === userId && c.checkInId === id),
+    listCheckIns: async (userId: string, r: { from: string; to: string }) =>
+      checkIns.filter((c) => c.userId === userId && c.localDate >= r.from && c.localDate <= r.to),
+    putSuggestion: async (x: Suggestion) => void suggestions.push(x),
+    getSuggestion: async (userId: string, id: string) =>
+      suggestions.find((x) => x.userId === userId && x.suggestionId === id),
+    getLatestSuggestion: async (userId: string) =>
+      suggestions
+        .filter((x) => x.userId === userId)
+        .sort((a, b) => b.suggestionId.localeCompare(a.suggestionId))[0],
+    respondToSuggestion: async (userId: string, id: string, response: 'accepted' | 'rejected') => {
+      const x = suggestions.find((y) => y.userId === userId && y.suggestionId === id)
+      if (!x) return { status: 'not_found' as const }
+      if (x.response !== 'pending') return { status: 'already_answered' as const }
+      x.response = response
+      return { status: 'ok' as const, suggestion: x }
+    },
     getProfile: async (userId: string) => profiles.get(userId),
     putProfile: async (p: Profile) => void profiles.set(p.userId, p),
-    addGoal: async (g: Goal) => void goals.push(g),
+    addGoal: async (g: Goal) => {
+      const i = goals.findIndex((x) => x.userId === g.userId && x.effectiveFrom === g.effectiveFrom)
+      if (i >= 0) goals[i] = g
+      else goals.push(g)
+    },
     getActiveGoal: async (userId: string, date: string) =>
       goals
         .filter((g) => g.userId === userId && g.effectiveFrom <= date)

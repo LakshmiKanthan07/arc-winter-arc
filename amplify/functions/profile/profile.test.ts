@@ -173,3 +173,36 @@ describe('errors', () => {
     expect(res.body).not.toMatch(/secret|exploded|stack/)
   })
 })
+
+describe('PUT /gym', () => {
+  const gym = { lat: 13.0827, lng: 80.2707, accuracyM: 18 }
+  it('saves the gym with a 150 m radius and never echoes coordinates', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    const res = await handler(event('PUT /gym', { sub: 'u1', body: gym }))
+    expect(parse(res)).toEqual({ gymSaved: true, gymRadiusM: 150 })
+    expect(repo.profiles.get('u1')).toMatchObject({
+      gymLat: 13.0827,
+      gymLng: 80.2707,
+      gymRadiusM: 150,
+    })
+  })
+  it('403 without location consent, 422 at accuracy 100 m, 409 without profile', async () => {
+    expect((await handler(event('PUT /gym', { sub: 'u1', body: gym }))).statusCode).toBe(409)
+    repo.profiles.set('u1', profile('u1', { locationConsent: false }))
+    expect(parse(await handler(event('PUT /gym', { sub: 'u1', body: gym }))).error.code).toBe(
+      'consent_required',
+    )
+    repo.profiles.set('u1', profile('u1'))
+    expect(
+      parse(await handler(event('PUT /gym', { sub: 'u1', body: { ...gym, accuracyM: 100 } }))).error
+        .code,
+    ).toBe('low_accuracy')
+    expect(repo.profiles.get('u1')).not.toHaveProperty('gymLat')
+  })
+  it('400 on bad coordinates', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    expect(
+      (await handler(event('PUT /gym', { sub: 'u1', body: { ...gym, lng: 181 } }))).statusCode,
+    ).toBe(400)
+  })
+})

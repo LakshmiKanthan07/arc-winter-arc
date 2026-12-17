@@ -331,7 +331,7 @@ Response `200`:
     "reasons": ["…"],
     "response": "pending",
     "date": "2026-12-17",
-    "proposedGoal": { "weeklyGoal": 2 }
+    "proposedWeeklyGoal": 2
   },
   "streak": 0,
   "consistencyPct": 12.5,
@@ -359,7 +359,7 @@ Response `200`:
 ```
 
 - `risk.level: "insufficient_data"` with `reasons: []` for under 14 days of history.
-- `suggestion` is `null` when no rule fires. One suggestion per day: the same pending one is returned until answered.
+- `suggestion` is the stored `Suggestion` from `shared/types.ts` minus `userId`. `proposedWeeklyGoal` is set only for `lower_target`, and `weekday` (0 = Sunday) only for `move_day`. It is `null` when no rule fires. One suggestion per day: the same pending one is returned until answered.
 - `week`: the current week Mon→Sun in the user's timezone, all 7 days, `outcome ∈ completed | missed | pending | rest` (`DayOutcome`). Future planned days are `pending`; unplanned days are `rest` even if a session was logged.
 - `progress`: last 6 weeks, oldest first.
 - All values are rule outputs (spec §6), not AI.
@@ -458,6 +458,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-17 — v1.4: suggestion uses flat `proposedWeeklyGoal` / `weekday` (matches `shared/types.ts`).
 - 2026-12-17 — v1.3: added `GET /groups` (frontend request).
 - 2026-12-17 — v1.2: `GET /insights` gains `week` (frontend request).
 - 2026-12-17 — v1.1: aligned `POST /sessions` with `shared/types.ts` (`reason` is a string, set durations required, `trackingIssue` added).
