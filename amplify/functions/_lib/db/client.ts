@@ -21,7 +21,7 @@ type Item = Record<string, unknown>
 
 /** Drop storage keys before returning an entity. */
 export function strip<T>(item: Item): T {
-  const { pk: _pk, sk: _sk, gsi1pk: _g1, gsi1sk: _g2, ...rest } = item
+  const { pk: _pk, sk: _sk, gsi1pk: _g1, gsi1sk: _g2, ttl: _ttl, ...rest } = item
   return rest as T
 }
 

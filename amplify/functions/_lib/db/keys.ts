@@ -24,6 +24,10 @@ export const keys = {
     pk: userPk(userId),
     sk: `SUGGESTION#${suggestionId}`,
   }),
+  faceCheck: (userId: string, checkId: string) => ({
+    pk: userPk(userId),
+    sk: `FACECHECK#${checkId}`,
+  }),
   group: (groupId: string) => ({ pk: groupPk(groupId), sk: 'META' }),
   member: (groupId: string, userId: string) => ({
     pk: groupPk(groupId),

@@ -15,6 +15,8 @@ export function defineArcTable(stack: Stack): { table: Table } {
     pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
     // RETAIN so deleting a stack never drops user data; empty sandbox tables cost nothing on-demand.
     removalPolicy: RemovalPolicy.RETAIN,
+    // Items with a `ttl` (epoch seconds) expire automatically: short-lived FaceCheck records.
+    timeToLiveAttribute: 'ttl',
   })
   // Sparse: only GroupMember items carry gsi1pk/gsi1sk ("my groups", deleteAllForUser).
   table.addGlobalSecondaryIndex({
