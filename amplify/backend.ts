@@ -8,8 +8,9 @@ import { defineArcTable } from './data/tables'
 import { profileFn } from './functions/profile/resource'
 import { sessionsFn } from './functions/sessions/resource'
 import { checkinsFn } from './functions/checkins/resource'
+import { insightsFn } from './functions/insights/resource'
 
-const backend = defineBackend({ auth, profileFn, sessionsFn, checkinsFn })
+const backend = defineBackend({ auth, profileFn, sessionsFn, checkinsFn, insightsFn })
 
 // ---------- HTTP API + Cognito JWT authoriser ----------
 
@@ -63,12 +64,19 @@ const checkinsIntegration = new HttpLambdaIntegration(
   backend.checkinsFn.resources.lambda,
 )
 
+const insightsIntegration = new HttpLambdaIntegration(
+  'InsightsIntegration',
+  backend.insightsFn.resources.lambda,
+)
+
 const routes: [HttpMethod, string, HttpLambdaIntegration][] = [
   [HttpMethod.GET, '/profile', profileIntegration],
   [HttpMethod.PUT, '/profile', profileIntegration],
   [HttpMethod.PUT, '/goals', profileIntegration],
   [HttpMethod.PUT, '/gym', profileIntegration],
   [HttpMethod.POST, '/checkins', checkinsIntegration],
+  [HttpMethod.GET, '/insights', insightsIntegration],
+  [HttpMethod.POST, '/suggestions/{id}/response', insightsIntegration],
   [HttpMethod.POST, '/sessions', sessionsIntegration],
   [HttpMethod.GET, '/sessions', sessionsIntegration],
 ]
@@ -80,7 +88,7 @@ for (const [method, path, integration] of routes) {
 
 const { table } = defineArcTable(backend.createStack('data'))
 // Least privilege: each function gets only this table, nothing else.
-for (const fn of [backend.profileFn, backend.sessionsFn, backend.checkinsFn]) {
+for (const fn of [backend.profileFn, backend.sessionsFn, backend.checkinsFn, backend.insightsFn]) {
   fn.addEnvironment('ARC_TABLE', table.tableName)
   table.grantReadWriteData(fn.resources.lambda)
 }
