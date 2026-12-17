@@ -46,7 +46,7 @@ Need a change in someone else's area? Message that agent's session (or the organ
 
 ## Principles
 
-1. **Plan before coding.** Write a short plan, get it reviewed, then build.
+1. **Plan before coding.** Write a short plan in your report, then build. Agents move through the phases continuously **without waiting for approval**; the human reviews via reports and GitHub.
 2. **Small, reviewable phases.** One feature or slice at a time. Never generate the whole app in one go.
 3. **AI writes code; the human reviews it.**
 4. **After every phase**, report:
@@ -62,7 +62,8 @@ Need a change in someone else's area? Message that agent's session (or the organ
 
 - Remote: GitHub `LakshmiKanthan07/arc-winter-arc` (private). `main` is always green.
 - Each agent works on its own branch (`agent/frontend`, `agent/backend`, `agent/data`, `agent/qa`) in its own worktree.
-- Commit and **push your branch** after every finished phase or feature, **only after** lint, typecheck and tests pass. Use Conventional Commits (`feat(frontend): …`).
+- **Commit small and often.** Commit and push your branch after every finished feature, screen, endpoint, rule set or fix, not only at the end of a phase. Each push happens **only after** lint, typecheck and tests pass. Use Conventional Commits (`feat(frontend): …`).
+- **AWS deployment comes last** (after Testing and Security). Until then, build against mocks and unit tests; don't block on AWS credentials.
 - The organizer verifies, merges into `main`, pushes, and tells the human what landed.
 - Never force-push `main`. Never commit `.env*`, `amplify_outputs.json`, credentials or face images.
 
