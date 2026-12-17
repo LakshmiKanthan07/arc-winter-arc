@@ -21,7 +21,7 @@ Every request path uses `GetItem`, `Query`, `PutItem`, `UpdateItem`, `TransactWr
 | A5  | risk over 14 days                                           | All goals (to resolve the goal for each day)                            | `Query pk=USER#u, begins_with(sk,'GOAL#')` (tiny, append-only)                                                                                                                                                     |
 | A6  | `PUT /gym`                                                  | Save gym lat/lng and the 150 m radius on the profile                    | `UpdateItem USER#u / PROFILE`                                                                                                                                                                                      |
 | A7  | `POST /checkins`                                            | Today's confirmed check-in exists?                                      | `PutItem USER#u / CHECKIN_DAY#<localDate>` with `attribute_not_exists(pk)` inside the same transaction as A8 (one confirmed check-in per local day)                                                                |
-| A8  | `POST /checkins`                                            | Save the check-in                                                       | `PutItem USER#u / CHECKIN#<localDate>#<timestamp>`                                                                                                                                                                 |
+| A8  | `POST /checkins`                                            | Save the check-in                                                       | `PutItem USER#u / CHECKIN#<checkInId>` (`checkInId = <localDate>_<uuid>`, so it sorts by day and `getCheckIn` is a GetItem)                                                                                        |
 | A9  | `POST /checkins` (weekly cap), `GET /insights`, leaderboard | Check-ins in a date range (this week)                                   | `Query pk=USER#u, sk BETWEEN 'CHECKIN#<from>' AND 'CHECKIN#<to>~'`                                                                                                                                                 |
 | A10 | `POST /sessions`                                            | Save the session and its sets (one per user per date)                   | `PutItem USER#u / SESSION#<date>`; the sets are embedded in the item                                                                                                                                               |
 | A11 | `GET /sessions`                                             | History for a date range                                                | `Query pk=USER#u, sk BETWEEN 'SESSION#<from>' AND 'SESSION#<to>'`                                                                                                                                                  |
@@ -42,17 +42,17 @@ Every request path uses `GetItem`, `Query`, `PutItem`, `UpdateItem`, `TransactWr
 
 ## 2. Item layout
 
-| Entity           | pk                | sk                                | GSI `byUser`                                     | Notes                                                                                                                                      |
-| ---------------- | ----------------- | --------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Profile          | `USER#<userId>`   | `PROFILE`                         | —                                                | `gymRadiusM` = 150. No location history: only the saved gym point the user chose                                                           |
-| Goal             | `USER#<userId>`   | `GOAL#<effectiveFrom>`            | —                                                | Append-only. A same-day re-save replaces that day's entry; past days are never touched because handlers only write `effectiveFrom = today` |
-| Session (+ Sets) | `USER#<userId>`   | `SESSION#<date>`                  | —                                                | The key enforces one per user per local date. **Last write wins**: re-posting a date replaces the whole session including `sets[]`         |
-| CheckIn          | `USER#<userId>`   | `CHECKIN#<localDate>#<timestamp>` | —                                                | Stores `distanceM`, `accuracyM`, `confirmed`, weather and points. **No raw lat/lng**                                                       |
-| CheckIn day lock | `USER#<userId>`   | `CHECKIN_DAY#<localDate>`         | —                                                | Written only for a confirmed check-in, in the same transaction; it holds `checkInId`                                                       |
-| Suggestion       | `USER#<userId>`   | `SUGGESTION#<suggestionId>`       | —                                                | `suggestionId = <date>_<random>`, so the ids sort by date (A12) and are directly addressable (A14)                                         |
-| Group            | `GROUP#<groupId>` | `META`                            | —                                                | `memberCount` (0–20) is guarded by a condition                                                                                             |
-| GroupMember      | `GROUP#<groupId>` | `MEMBER#<userId>`                 | `gsi1pk=USER#<userId>`, `gsi1sk=GROUP#<groupId>` | `displayName` is per group                                                                                                                 |
-| Invite           | `INVITE#<code>`   | `INVITE`                          | —                                                | `groupId`; uniqueness comes from `attribute_not_exists`                                                                                    |
+| Entity           | pk                | sk                          | GSI `byUser`                                     | Notes                                                                                                                                      |
+| ---------------- | ----------------- | --------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Profile          | `USER#<userId>`   | `PROFILE`                   | —                                                | `gymRadiusM` = 150. No location history: only the saved gym point the user chose                                                           |
+| Goal             | `USER#<userId>`   | `GOAL#<effectiveFrom>`      | —                                                | Append-only. A same-day re-save replaces that day's entry; past days are never touched because handlers only write `effectiveFrom = today` |
+| Session (+ Sets) | `USER#<userId>`   | `SESSION#<date>`            | —                                                | The key enforces one per user per local date. **Last write wins**: re-posting a date replaces the whole session including `sets[]`         |
+| CheckIn          | `USER#<userId>`   | `CHECKIN#<checkInId>`       | —                                                | `checkInId = <localDate>_<uuid>` (`newDatedId`). Stores `distanceM`, `accuracyM`, `confirmed`, weather and points. **No raw lat/lng**      |
+| CheckIn day lock | `USER#<userId>`   | `CHECKIN_DAY#<localDate>`   | —                                                | Written only for a confirmed check-in, in the same transaction; it holds `checkInId`                                                       |
+| Suggestion       | `USER#<userId>`   | `SUGGESTION#<suggestionId>` | —                                                | `suggestionId = <date>_<random>`, so the ids sort by date (A12) and are directly addressable (A14)                                         |
+| Group            | `GROUP#<groupId>` | `META`                      | —                                                | `memberCount` (0–20) is guarded by a condition                                                                                             |
+| GroupMember      | `GROUP#<groupId>` | `MEMBER#<userId>`           | `gsi1pk=USER#<userId>`, `gsi1sk=GROUP#<groupId>` | `displayName` is per group                                                                                                                 |
+| Invite           | `INVITE#<code>`   | `INVITE`                    | —                                                | `groupId`; uniqueness comes from `attribute_not_exists`                                                                                    |
 
 The entity attributes are stored flat next to the key attributes. Repositories strip `pk`, `sk`, `gsi1pk` and `gsi1sk` before they return anything.
 
@@ -62,6 +62,7 @@ All additions are in `shared/types.ts`:
 
 - `CheckIn.localDate`: used for the one-per-day rule and the weekly cap.
 - `CheckIn.notConfirmedReason`
+- `Suggestion.proposedWeeklyGoal` (lower_target) and `Suggestion.weekday` (move_day)
 - `Group.memberCount`: used for the 20-member cap.
 - `Session.sets[]`: the embedded `Set` records.
 - `sample: true` on seeded Profile and Group items.
@@ -77,3 +78,20 @@ All additions are in `shared/types.ts`:
 
 - A22 runs up to 60 small Queries per leaderboard request at 20 members. That is fine for the demo. If it gets slow, denormalise per-member stats onto the `MEMBER#` items when a session or check-in is saved.
 - Deleting a group owner (A25) leaves the group for the remaining members, with `ownerId` pointing to the deleted user. v1 has no owner-only actions, so this is harmless.
+
+## 5. Repository functions (`amplify/functions/_lib/db`)
+
+Reads return `undefined` when an item is missing. Import everything from `_lib/db` (`index.ts`).
+
+| Area       | Functions                                                                                                                                                                                                                                    | Access pattern  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Profile    | `getProfile`, `putProfile` (full replace; merge first)                                                                                                                                                                                       | A1, A2, A6, A15 |
+| Goal       | `addGoal` (same-day overwrite), `getActiveGoal(userId, date)`, `listGoals`                                                                                                                                                                   | A3–A5           |
+| Session    | `putSession` (last write wins, sets included), `getSession`, `listSessions(userId, {from, to})`                                                                                                                                              | A10, A11        |
+| CheckIn    | `putCheckIn` → `'saved' \| 'already_checked_in_today'`, `getCheckIn`, `listCheckIns(userId, {from, to})`                                                                                                                                     | A7–A9           |
+| Suggestion | `putSuggestion`, `getSuggestion`, `getLatestSuggestion`, `respondToSuggestion` → `ok \| not_found \| already_answered`                                                                                                                       | A12–A14         |
+| Group      | `createGroup(group, owner)` → `false` on invite clash, `getGroupIdByInvite`, `getGroup`, `getMember`, `listMembers`, `joinGroup(member)` → `joined \| already_member \| full`, `listMyGroups`, `removeGroupMember` → `false` if not a member | A17–A24         |
+| Account    | `deleteAllForUser` (leaves every group, then deletes the whole `USER#` partition; safe to re-run)                                                                                                                                            | A25             |
+| Ids        | `newDatedId(date)` for `checkInId` and `suggestionId`                                                                                                                                                                                        | —               |
+
+The leaderboard (A22) has no dedicated function. The handler calls `getMember` (gate), then `listMembers`, then `listGoals`, `listSessions` and `listCheckIns` for each member, and returns only `LeaderboardEntry` fields.
