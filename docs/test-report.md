@@ -1,5 +1,42 @@
 # ARC test report
 
+## Run 3 — 2026-12-17 (rule boundary suites vs `agent/backend` @0be118e)
+
+The `it.todo` rule tests are now real tests:
+
+- `tests/unit/rules/{risk,streak,checkin,score}.test.ts`
+- new `suggestion.test.ts` (§6.2 priority order)
+- `days.ts` pattern helper
+
+They import `shared/rules/*`, which is only on `agent/backend`, so they live on branch **`agent/qa-rules`** (on top of `agent/qa`). Merge it after `agent/backend`. `agent/qa` itself stays green on main.
+
+Run in a throwaway worktree of `origin/agent/backend` with `tests/` copied in:
+
+| Command                                      | Result                                                                                                                                  |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`                                     | **fails**: `EUSAGE`, "lock file's zod@3.24.2 does not satisfy zod@3.25.17", "Missing: @opentelemetry/core@2.0.0 from lock file" → bug 2 |
+| `npm install` (scratch copy only, discarded) | exit 0                                                                                                                                  |
+| `npx tsc -p tests/tsconfig.json`             | pass                                                                                                                                    |
+| `npx vitest run tests/unit`                  | 6 files · **78 passed, 1 failed, 1 todo**                                                                                               |
+
+Failure, `tests/unit/rules/suggestion.test.ts:72`:
+`pickSuggestion({ latestReason: 'no time, was painting the flat', … })` → expected `shorter_workout`, got `see_professional`.
+
+### Bugs filed (to backend-api)
+
+1. `shared/rules/suggestion.ts`, `PAIN = /pain|injur/i`, matches any word containing "pain" (painting, Spain), which overrides the real suggestion. Spec §6.2 overrides only for a pain/injury reason.
+2. `npm ci` fails on `agent/backend`: `package.json` and `package-lock.json` are out of sync. Also flagged to the organizer, who owns deps.
+
+### Open questions (sent to organizer)
+
+- §6.1 "3 planned sessions missed in a row": backend counts only the most recent run. `risk.test.ts` pins that behaviour ("older run of 3 … does not fire") until the human decides.
+- §6.5 weather down at 7 am: 10 or 15. Backend isolated it in `earlyBonusWhenWeatherUnknown` (default true = 15). Both flag values are tested; the default stays a todo.
+
+### Coverage notes
+
+- §13 risk boundaries 49/50/74/75 %: covered by 6/14, 7/14, 7/10 and 3/4, each with its stats pinned. Exact 49 % / 74 % can't be made from ≤ 14 planned days.
+- "Done and shorter both count" is not testable at the rule layer (input is a `completed` boolean). It moves to the `POST /sessions` → insights handler tests.
+
 ## Run 2 — 2026-12-17 (rebased on `main` @0185dc5, frontend phase 1 merged)
 
 | Command                          | Result                                                                                                                                                                                                            |
