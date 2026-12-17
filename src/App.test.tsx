@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AppRoutes, Providers } from './App'
 import { mockClient, sampleInsights, type ApiClient } from './api/client'
-import { mockAuth, type User } from './auth/auth'
+import { mockAuth, type User } from './auth/service'
 
 afterEach(cleanup)
 
