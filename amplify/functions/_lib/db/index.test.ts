@@ -10,8 +10,12 @@ import { mockClient } from 'aws-sdk-client-mock'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Session } from '../../../../shared/types'
 import {
+  addGoal,
   deleteAllForUser,
   getActiveGoal,
+  getGroup,
+  listGoals,
+  putProfile,
   getProfile,
   getSession,
   listSessions,
@@ -175,5 +179,115 @@ describe('deleteAllForUser', () => {
     expect(batches.map((b) => b?.length)).toEqual([25, 1, 5])
     const deleted = batches.flat().map((r) => r?.DeleteRequest?.Key?.pk)
     expect(new Set(deleted)).toEqual(new Set(['USER#u1']))
+  })
+})
+
+describe('profile and goal writes', () => {
+  it('putProfile keys by userId', async () => {
+    ddb.on(PutCommand).resolves({})
+    await putProfile({
+      userId: 'u1',
+      name: 'A',
+      trainingDays: [1],
+      timezone: 'Asia/Kolkata',
+      gymRadiusM: 150,
+      locationConsent: false,
+      faceConsent: false,
+      createdAt: '2026-12-17T00:00:00.000Z',
+    })
+    expect(ddb.commandCalls(PutCommand)[0].args[0].input.Item).toMatchObject({
+      pk: 'USER#u1',
+      sk: 'PROFILE',
+      userId: 'u1',
+    })
+  })
+
+  it('addGoal is an unconditional put keyed by effectiveFrom (same-day overwrite)', async () => {
+    ddb.on(PutCommand).resolves({})
+    await addGoal({
+      userId: 'u1',
+      effectiveFrom: '2026-12-17',
+      weeklyGoal: 2,
+      dailyGoal: 3,
+      trainingDays: [1, 4],
+    })
+    const input = ddb.commandCalls(PutCommand)[0].args[0].input
+    expect(input.Item).toMatchObject({ pk: 'USER#u1', sk: 'GOAL#2026-12-17', weeklyGoal: 2 })
+    expect(input.ConditionExpression).toBeUndefined()
+  })
+
+  it('listGoals queries the GOAL# prefix, oldest first, keys stripped', async () => {
+    ddb.on(QueryCommand).resolves({
+      Items: [{ pk: 'USER#u1', sk: 'GOAL#2026-11-01', effectiveFrom: '2026-11-01' }],
+    })
+    expect(await listGoals('u1')).toEqual([{ effectiveFrom: '2026-11-01' }])
+    const input = ddb.commandCalls(QueryCommand)[0].args[0].input
+    expect(input.ExpressionAttributeValues).toEqual({ ':pk': 'USER#u1', ':p': 'GOAL#' })
+    expect(input.ScanIndexForward).toBeUndefined()
+  })
+
+  it('getGroup returns undefined when missing', async () => {
+    ddb.on(GetCommand).resolves({})
+    expect(await getGroup('g1')).toBeUndefined()
+    expect(ddb.commandCalls(GetCommand)[0].args[0].input.Key).toEqual({
+      pk: 'GROUP#g1',
+      sk: 'META',
+    })
+  })
+})
+
+describe('deleteAllForUser covers every user record type', () => {
+  it('deletes profile, goals, sessions, check-ins, day locks, suggestions and face checks, and leaves groups', async () => {
+    const own = [
+      'PROFILE',
+      'GOAL#2026-11-01',
+      'SESSION#2026-12-16',
+      'CHECKIN#2026-12-16_a',
+      'CHECKIN_DAY#2026-12-16',
+      'SUGGESTION#2026-12-17_b',
+      'FACECHECK#2026-12-17_c',
+    ].map((sk) => ({ pk: 'USER#u1', sk }))
+    ddb
+      .on(QueryCommand, { IndexName: 'byUser' })
+      .resolves({ Items: [{ groupId: 'g1', userId: 'u1' }] })
+      .on(QueryCommand, { KeyConditionExpression: 'pk = :pk' })
+      .resolves({ Items: own })
+    ddb.on(TransactWriteCommand).resolves({})
+    ddb.on(GetCommand).resolves({ Item: { memberCount: 1, inviteCode: 'WNTR26' } })
+    ddb.on(BatchWriteCommand).resolves({})
+
+    await deleteAllForUser('u1')
+
+    const deleted = ddb
+      .commandCalls(BatchWriteCommand)
+      .flatMap((c) => c.args[0].input.RequestItems?.['ArcTable-test'] ?? [])
+      .map((r) => r.DeleteRequest?.Key?.sk)
+    expect(deleted).toEqual(own.map((o) => o.sk))
+    expect(
+      ddb.commandCalls(TransactWriteCommand)[0].args[0].input.TransactItems?.[0].Delete?.Key,
+    ).toEqual({
+      pk: 'GROUP#g1',
+      sk: 'MEMBER#u1',
+    })
+    // The whole partition is queried, with no sk filter, so future record types are covered too.
+    const q = ddb.commandCalls(QueryCommand, { KeyConditionExpression: 'pk = :pk' })[0].args[0]
+      .input
+    expect(q.ExpressionAttributeValues).toEqual({ ':pk': 'USER#u1' })
+  })
+
+  it('is safe to re-run after a partial failure (membership already gone)', async () => {
+    ddb
+      .on(QueryCommand, { IndexName: 'byUser' })
+      .resolves({ Items: [{ groupId: 'g1', userId: 'u1' }] })
+      .on(QueryCommand, { KeyConditionExpression: 'pk = :pk' })
+      .resolves({ Items: [] })
+    ddb.on(TransactWriteCommand).rejects(
+      Object.assign(new Error('x'), {
+        name: 'TransactionCanceledException',
+        CancellationReasons: [{ Code: 'ConditionalCheckFailed' }, { Code: 'None' }],
+      }),
+    )
+    await expect(deleteAllForUser('u1')).resolves.toBeUndefined()
+    expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(0)
   })
 })
