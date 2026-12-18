@@ -77,45 +77,95 @@ export function CheckIn() {
 
 function Result({ r }: { r: CheckInResult }) {
   const w = r.weather
+  const b = r.breakdown
+  const feels = w.status === 'ok' && w.feelsLikeC !== null ? Math.round(w.feelsLikeC) : null
+  const rows = [
+    { label: 'Gym visit', pts: b.base },
+    { label: feels !== null ? `Cold: feels like ${feels} °C` : 'Cold', pts: b.cold },
+    { label: 'Early: before 8 am', pts: b.early },
+    { label: 'Rain', pts: b.rain },
+  ].filter((row) => row.pts > 0)
+  const earned = r.confirmed && r.points > 0
+
   return (
     <article
       data-testid="checkin-result"
       data-confirmed={r.confirmed}
-      className={`rounded-xl bg-white p-4 ${r.confirmed ? '' : 'border-l-4 border-fire'}`}
+      className={`overflow-hidden rounded-xl bg-white ${r.confirmed ? '' : 'border-l-4 border-fire'}`}
     >
-      <h2 className="font-heading text-2xl font-bold uppercase">
-        {r.confirmed ? 'Visit confirmed' : 'Not confirmed'}
-      </h2>
-      {r.notConfirmedReason && <p className="mt-1">{NOT_CONFIRMED[r.notConfirmedReason]}</p>}
-      <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-        <dt className="text-navy/60">Distance</dt>
-        <dd data-testid="checkin-distance">{Math.round(r.distanceM)} m</dd>
-        <dt className="text-navy/60">Weather</dt>
-        <dd data-testid="checkin-weather">
-          {w.status === 'ok' && w.feelsLikeC !== null
-            ? `Feels like ${Math.round(w.feelsLikeC)} °C${w.rain ? ', raining' : ''}`
-            : w.status === 'unknown'
-              ? 'Unknown (weather service unavailable)'
-              : 'Not checked'}
-        </dd>
-        <dt className="text-navy/60">Determination</dt>
-        <dd data-testid="checkin-points" className="font-heading text-2xl font-bold text-fire">
-          +{r.points}
-        </dd>
-      </dl>
-      {r.points > 0 && (
-        <p className="mt-2 text-sm text-navy/70" data-testid="checkin-breakdown">
-          Base {r.breakdown.base}
-          {r.breakdown.cold > 0 && ` + cold ${r.breakdown.cold}`}
-          {r.breakdown.early > 0 && ` + early ${r.breakdown.early}`}
-          {r.breakdown.rain > 0 && ` + rain ${r.breakdown.rain}`}
-        </p>
+      {earned && (
+        <div className="bg-gradient-to-br from-navy to-action p-5 text-center text-white">
+          <p className="font-semibold uppercase tracking-wide text-white/80">Visit confirmed</p>
+          <p
+            data-testid="checkin-points"
+            className="font-heading text-7xl font-bold text-orange-300 motion-safe:animate-rise"
+          >
+            +{r.points}
+          </p>
+          <p className="font-semibold">Determination points</p>
+          {b.cold > 0 && feels !== null && (
+            <p className="mt-2 text-sm text-white/90" data-testid="checkin-cheer">
+              You showed up at {feels} °C. That’s what a Winter Arc is about.
+            </p>
+          )}
+        </div>
       )}
-      {r.breakdown.cappedOut && (
-        <p className="mt-2 text-sm text-navy/70">
-          You’ve hit this week’s goal, so extra visits don’t add points. Rest counts too.
+      <div className="p-4">
+        {!earned && (
+          <>
+            <h2 className="font-heading text-2xl font-bold uppercase">
+              {r.confirmed ? 'Visit confirmed' : 'Not confirmed'}
+            </h2>
+            {r.notConfirmedReason && <p className="mt-1">{NOT_CONFIRMED[r.notConfirmedReason]}</p>}
+          </>
+        )}
+        {earned && (
+          <dl data-testid="checkin-breakdown" className="text-sm">
+            {rows.map((row, i) => (
+              <div
+                key={row.label}
+                className="flex justify-between border-b border-navy/10 py-2 motion-safe:animate-rise"
+                style={{ animationDelay: `${150 + i * 120}ms` }}
+              >
+                <dt>{row.label}</dt>
+                <dd className="font-semibold">+{row.pts}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between py-2 font-heading text-xl font-bold">
+              <dt>Total</dt>
+              <dd className="text-fire">+{r.points}</dd>
+            </div>
+          </dl>
+        )}
+        <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
+          <dt className="text-navy/60">Distance</dt>
+          <dd data-testid="checkin-distance">{Math.round(r.distanceM)} m</dd>
+          <dt className="text-navy/60">Weather</dt>
+          <dd data-testid="checkin-weather">
+            {feels !== null
+              ? `Feels like ${feels} °C${w.rain ? ', raining' : ''}`
+              : w.status === 'unknown'
+                ? 'Unknown (weather service unavailable)'
+                : 'Not checked'}
+          </dd>
+          {!earned && (
+            <>
+              <dt className="text-navy/60">Determination</dt>
+              <dd data-testid="checkin-points" className="font-heading text-2xl font-bold">
+                +{r.points}
+              </dd>
+            </>
+          )}
+        </dl>
+        {b.cappedOut && (
+          <p className="mt-2 text-sm text-navy/70">
+            You’ve hit this week’s goal, so extra visits don’t add points. Rest counts too.
+          </p>
+        )}
+        <p className="mt-2 text-xs text-navy/50">
+          Points follow fixed rules (base, cold, early, rain), capped at your weekly goal.
         </p>
-      )}
+      </div>
     </article>
   )
 }

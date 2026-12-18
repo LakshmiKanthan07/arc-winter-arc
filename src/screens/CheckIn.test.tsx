@@ -16,8 +16,12 @@ test('confirmed check-in shows distance, weather and server points', async () =>
   const result = await screen.findByTestId('checkin-result')
   expect(result.dataset.confirmed).toBe('true')
   expect(screen.getByTestId('checkin-distance').textContent).toBe('31 m')
-  expect(screen.getByTestId('checkin-weather').textContent).toMatch(/Feels like 9 °C/)
+  expect(screen.getByTestId('checkin-weather').textContent).toMatch(/Feels like 4 °C/)
   expect(screen.getByTestId('checkin-points').textContent).toBe('+30')
+  const rows = screen.getByTestId('checkin-breakdown').textContent
+  expect(rows).toMatch(/Gym visit\+10.*feels like 4 °C\+15.*before 8 am\+5.*Total\+30/)
+  expect(rows).not.toMatch(/Rain/)
+  expect(screen.getByTestId('checkin-cheer').textContent).toMatch(/4 °C/)
 })
 
 test('not confirmed shows the reason and zero points', async () => {

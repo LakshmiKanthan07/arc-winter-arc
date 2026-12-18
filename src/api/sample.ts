@@ -140,7 +140,7 @@ export function sampleCheckIn(): CheckIn {
     accuracyM: 22,
     confirmed: true,
     notConfirmedReason: null,
-    weather: { status: 'ok', feelsLikeC: 8.5, rain: false },
+    weather: { status: 'ok', feelsLikeC: 4, rain: false },
     points: 30,
     breakdown: { base: 10, cold: 15, early: 5, rain: 0, cappedOut: false },
   }

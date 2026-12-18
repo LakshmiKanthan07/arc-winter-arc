@@ -9,6 +9,14 @@
   --color-fire: #f97316;
   --font-heading: 'Barlow Condensed', sans-serif;
   --font-sans: 'Barlow', system-ui, sans-serif;
+  /* One gentle fade-up on reveal; no loop, no flash. Use with motion-safe: only. */
+  --animate-rise: rise 450ms ease-out both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
 }
 
 body {
