@@ -14,10 +14,13 @@ export function onRep(run: Run, now: number): Run {
   return { length: unbroken ? run.length + 1 : 1, lastRepAt: now }
 }
 
-/** Fire intensity 0–1 at time `now`: grows with run length, fades out after a pause. */
-export function intensity(run: Run, now: number): number {
+/**
+ * Fire intensity 0–1 at time `now`: grows with run length, fades out after a pause.
+ * It reaches full at `target` reps (default 8 = +0.1 a rep), so a low demo target still builds.
+ */
+export function intensity(run: Run, now: number, target = 8): number {
   if (run.lastRepAt === null) return 0
-  const base = Math.min(1, 0.2 + run.length * 0.1)
+  const base = Math.min(1, 0.2 + (0.8 * run.length) / Math.max(1, target))
   const idle = now - run.lastRepAt
   if (idle < RUN_GAP_MS) return base
   return Math.max(0, base * (1 - (idle - RUN_GAP_MS) / FADE_MS))

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { localDate } from '../forms/schemas'
 import { pendingSets } from '../lib/todaySets'
@@ -45,12 +45,15 @@ function faceApi(verify: () => Promise<FaceCheck>) {
   return api
 }
 
+let faceResult: string | null = null
+
 async function cameraSet(api: ReturnType<typeof mockClient>) {
   cam.on = true
   renderAt('/live', api)
   fireEvent.click(await screen.findByTestId('start-camera'))
   await screen.findByTestId('face-badge')
   fireEvent.click(await screen.findByTestId('finish-set'))
+  faceResult = screen.queryByTestId('face-result')?.textContent ?? null
   fireEvent.click(await screen.findByTestId('save-set'))
   await screen.findByText(/sent when you save/)
   return pendingSets(localDate())[0]
@@ -90,6 +93,7 @@ test('each camera set runs a face still check and carries its faceCheckId', asyn
   const set = await cameraSet(api)
   expect(api.verifyFace).toHaveBeenCalledWith({ kind: 'still', imageBase64: 'c3RpbGw=' })
   expect(set).toMatchObject({ method: 'camera', faceCheckId: 'fc-1' })
+  expect(faceResult).toMatch(/Face verified/)
   // The client never sends verified/points; the server decides them.
   expect(set).not.toHaveProperty('verified')
 })
@@ -98,6 +102,7 @@ test('a failed face check never blocks the set; it is saved without a faceCheckI
   const api = faceApi(() => Promise.reject(new Error('network')))
   const set = await cameraSet(api)
   expect(set).toMatchObject({ method: 'camera', reps: 0 })
+  expect(faceResult).toMatch(/unverified\. It still counts in this log/)
   expect(set).not.toHaveProperty('faceCheckId')
 })
 
@@ -157,4 +162,60 @@ test('a liveness error never blocks the workout: skip goes straight to the set',
   fireEvent.click(screen.getByTestId('liveness-cancel'))
   await screen.findByTestId('finish-set')
   expect(vi.mocked(api.verifyFace).mock.calls.map(([b]) => b.kind)).toEqual(['still'])
+})
+
+test('§14 steps 5–6: owner set shows Verified in the log, teammate set Unverified with the reason', async () => {
+  let teammate = false
+  const api = mockClient({ delayMs: 0, faceMismatch: () => teammate })
+  const p = await api.getProfile()
+  await api.putProfile({ ...p, faceConsent: true })
+  await api.enrollFace('ls-enrol')
+  // Step 5: owner's set, queued, then the log is saved.
+  await cameraSet(api)
+  expect(faceResult).toMatch(/Face verified/)
+  cleanup()
+  renderAt('/log', api)
+  fireEvent.click(await screen.findByTestId('log-status-done'))
+  fireEvent.click(screen.getByTestId('log-submit'))
+  await screen.findByTestId('log-saved')
+  expect(screen.getAllByTestId('set-row').map((r) => r.dataset.verified)).toEqual(['true'])
+  // Step 6: teammate's set is posted straight to the saved session, unverified.
+  cleanup()
+  teammate = true
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  fireEvent.click(await screen.findByTestId('finish-set'))
+  expect(screen.getByTestId('face-result').textContent).toMatch(/didn’t match/)
+  fireEvent.click(screen.getByTestId('save-set'))
+  await screen.findByText(/added to today’s log/)
+  cleanup()
+  renderAt('/log', api)
+  await waitFor(() => expect(screen.getAllByTestId('set-row')).toHaveLength(2))
+  const rows = screen.getAllByTestId('set-row')
+  expect(rows[1]!.dataset.verified).toBe('false')
+  expect(rows[1]!.textContent).toMatch(/Unverified: the face didn’t match/)
+})
+
+test('demo mode: R counts reps to a low target, and the teammate toggle shows', async () => {
+  sessionStorage.setItem('arc:demo', '1')
+  cam.on = true
+  renderAt('/live')
+  expect(await screen.findByTestId('demo-teammate')).toBeTruthy()
+  fireEvent.change(screen.getByTestId('target-reps'), { target: { value: '3' } })
+  fireEvent.click(screen.getByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
+  for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: 'r' })
+  expect(screen.getByTestId('rep-count').textContent).toBe('3')
+  expect(screen.getByTestId('target-reached')).toBeTruthy()
+  sessionStorage.clear()
+})
+
+test('outside demo mode R does nothing and there is no teammate toggle', async () => {
+  cam.on = true
+  renderAt('/live')
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
+  fireEvent.keyDown(window, { key: 'r' })
+  expect(screen.getByTestId('rep-count').textContent).toBe('0')
+  expect(screen.queryByTestId('demo-teammate')).toBeNull()
 })

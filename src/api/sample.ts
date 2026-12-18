@@ -37,7 +37,7 @@ export function sampleInsights(): Insights {
     },
     streak: 0,
     consistencyPct: 12.5,
-    determination: { weekPoints: 25, weekVerifiedPoints: 0, weeklyCap: 3, checkInsCounted: 1 },
+    determination: { weekPoints: 25, weekVerifiedPoints: 0, weeklyCap: 4, checkInsCounted: 1 },
     progress: [
       {
         weekStart: '2026-11-09',
@@ -140,7 +140,7 @@ export function sampleCheckIn(): CheckIn {
     accuracyM: 22,
     confirmed: true,
     notConfirmedReason: null,
-    weather: { status: 'ok', feelsLikeC: 8.5, rain: false },
+    weather: { status: 'ok', feelsLikeC: 4, rain: false },
     points: 30,
     breakdown: { base: 10, cold: 15, early: 5, rain: 0, cappedOut: false },
   }

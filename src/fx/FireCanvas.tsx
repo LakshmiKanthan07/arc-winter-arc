@@ -26,14 +26,26 @@ const canDraw = () => {
  * unbroken run and fade after a 4 s pause. `flare` gives a gentle extra burst on the target rep.
  * No sound, no flashing, no shake. Reduced motion or no canvas → static edge glow that follows the run.
  */
-export function FireCanvas({ run, flare, now }: { run: Run; flare: boolean; now: number }) {
+export function FireCanvas({
+  run,
+  flare,
+  now,
+  target = 8,
+}: {
+  run: Run
+  flare: boolean
+  now: number
+  target?: number
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const runRef = useRef(run)
   const flareRef = useRef(flare)
+  const targetRef = useRef(target)
   useEffect(() => {
     runRef.current = run
     flareRef.current = flare
-  }, [run, flare])
+    targetRef.current = target
+  }, [run, flare, target])
 
   const [still] = useState(() => reducedMotion() || !canDraw())
 
@@ -44,16 +56,25 @@ export function FireCanvas({ run, flare, now }: { run: Run; flare: boolean; now:
     if (!canvas || !ctx) return
     const parts: Particle[] = []
     let raf = 0
+    let flared = false
     const frame = () => {
       const { width, height } = canvas.getBoundingClientRect()
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width
         canvas.height = height
       }
-      const level = Math.min(
-        1,
-        intensity(runRef.current, Date.now()) + (flareRef.current ? 0.3 : 0),
-      )
+      const level = Math.min(1, intensity(runRef.current, Date.now(), targetRef.current))
+      // Target rep: one gentle burst of taller flames (once), not a flash.
+      if (flareRef.current && !flared)
+        for (let i = 0; i < 40; i++)
+          parts.push({
+            x: Math.random() * width,
+            y: height,
+            vy: 2.5 + Math.random() * 3,
+            life: 1,
+            size: 12 + Math.random() * 18,
+          })
+      flared = flareRef.current
       for (let i = 0; i < Math.round(level * 6); i++)
         parts.push({
           x: Math.random() * width,
@@ -87,7 +108,7 @@ export function FireCanvas({ run, flare, now }: { run: Run; flare: boolean; now:
   }, [still])
 
   if (still) {
-    const level = intensity(run, now)
+    const level = Math.min(1, intensity(run, now, target) + (flare ? 0.2 : 0))
     return (
       <div
         aria-hidden

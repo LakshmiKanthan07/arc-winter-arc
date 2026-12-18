@@ -1,7 +1,8 @@
 import type { PoseLandmarker } from '@mediapipe/tasks-vision'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
+import { demoControls, isDemo } from '../demo'
 import type { Exercise, FaceCheck, Profile, SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { FireCanvas } from '../fx/FireCanvas'
@@ -96,6 +97,26 @@ export function LiveSet() {
     setPhase('timer')
   }
 
+  function showRep(total: number) {
+    setReps(total)
+    setCounted(total)
+    setRun((r) => onRep(r, Date.now()))
+  }
+
+  // Demo mode only: R counts a rep, for scripted e2e runs (a fake camera shows no person).
+  const demo = isDemo()
+  const [teammate, setTeammate] = useState(demoControls.teammate)
+  const scriptedRep = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== 'r' && e.key !== 'R') return
+    trackRef.current = { ...trackRef.current, reps: trackRef.current.reps + 1 }
+    showRep(trackRef.current.reps)
+  })
+  useEffect(() => {
+    if (!demo || phase !== 'live') return
+    window.addEventListener('keydown', scriptedRep)
+    return () => window.removeEventListener('keydown', scriptedRep)
+  }, [demo, phase])
+
   // Workout start (spec §6.6): a full liveness check once a day before the first camera set.
   // The server marks the day's session livenessPassed from it. Skipping or failing never blocks.
   async function startCameraSet() {
@@ -155,11 +176,7 @@ export function LiveSet() {
         const res = landmarker.detectForVideo(video, performance.now())
         const t = track(trackRef.current, exercise, res.landmarks, Date.now())
         trackRef.current = t
-        if (t.repNow) {
-          setReps(t.reps)
-          setCounted(t.reps)
-          setRun((r) => onRep(r, Date.now()))
-        }
+        if (t.repNow) showRep(t.reps)
         if (t.issue) setIssue(t.issue)
       }
       rafRef.current = requestAnimationFrame(loop)
@@ -207,7 +224,7 @@ export function LiveSet() {
       ? 'Checking face…'
       : face.status === 'done'
         ? face.passed
-          ? 'Face matched'
+          ? '✓ Verified'
           : UNVERIFIED_TEXT[face.reason ?? 'check_error']
         : null
 
@@ -267,6 +284,21 @@ export function LiveSet() {
             />
           </label>
           <p className="text-sm text-navy/70">{ex.tip}</p>
+          {demo && (
+            <label className="flex items-center gap-2 rounded-lg bg-white p-3 text-sm">
+              <input
+                type="checkbox"
+                checked={teammate}
+                onChange={(e) => {
+                  demoControls.teammate = e.target.checked
+                  setTeammate(e.target.checked)
+                }}
+                data-testid="demo-teammate"
+                className="size-5"
+              />
+              Demo: a teammate is holding the phone (the sample face check won’t match)
+            </label>
+          )}
           <button
             type="button"
             onClick={startCameraSet}
@@ -305,11 +337,17 @@ export function LiveSet() {
           muted
           className="aspect-[3/4] w-full -scale-x-100 object-cover"
         />
-        {phase === 'live' && <FireCanvas run={run} flare={reps === target} now={now} />}
+        {phase === 'live' && (
+          <FireCanvas run={run} flare={reps >= target} now={now} target={target} />
+        )}
         <div className="absolute inset-x-0 top-0 flex justify-between p-3 text-white">
           <span data-testid="live-timer-camera">{mmss(elapsed)}</span>
           {faceBadge && (
-            <span data-testid="face-badge" className="rounded bg-navy/70 px-2 text-sm">
+            <span
+              data-testid="face-badge"
+              data-passed={face.status === 'done' && face.passed}
+              className={`max-w-[70%] rounded-full px-3 py-1 text-sm font-semibold ${face.status === 'done' && face.passed ? 'bg-action' : 'bg-navy/80'}`}
+            >
               {faceBadge}
             </span>
           )}
@@ -379,6 +417,16 @@ export function LiveSet() {
 
       {phase === 'review' && (
         <>
+          {method === 'camera' && face.status === 'done' && (
+            <p
+              data-testid="face-result"
+              className={`rounded-lg p-3 ${face.passed ? 'bg-action/10' : 'bg-white'}`}
+            >
+              {face.passed
+                ? '✓ Face verified. This set can count on the leaderboard.'
+                : `${UNVERIFIED_TEXT[face.reason ?? 'check_error']} It still counts in this log; only the leaderboard needs verified sets.`}
+            </p>
+          )}
           <p>
             {ex.label}, {mmss(duration)}.{' '}
             {method === 'camera' ? 'Fix the count if the camera missed any.' : ''}
