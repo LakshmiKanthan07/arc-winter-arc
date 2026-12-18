@@ -1,5 +1,39 @@
 # ARC test report
 
+## Run 10 — 2026-12-18 (main @1cd49db + §14 demo walk on `?demo=1`)
+
+`demo.spec.ts` now walks all of §14 in demo mode, using frontend's hooks (now on main):
+
+- R key reps
+- a `demo-teammate` face mismatch
+- `set-row[data-verified]` in the log
+
+It self-fixmes on a build without demo mode. Steps 5 and 6 run only on Chromium. This was rebased onto the organizer's 1cd49db and keeps its stricter check-in breakdown regex.
+
+| Command (main @1cd49db + this branch)      | Result                                                                                                                                                          |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| lint / typecheck                           | pass / pass                                                                                                                                                     |
+| `npm test`                                 | 47 files · **499 passed, 0 failed, 2 todo**                                                                                                                     |
+| `npm run test:e2e`, 5 full runs            | Runs 3–5 (after the fix below): each **92 passed, 4 skipped, 0 failed**. Run 1: 90 passed, 2 failed (the demo step 2 wording below). Run 2: 84 passed, 8 failed |
+| `npx playwright test --project=demo-video` | Before the fix: 1 passed, 1 failed (step 2). After: **2 passed**. The backup video is 2.4 MB                                                                    |
+
+The 4 skips are the same as in Run 9: the request-body check ×2 on the mock adapter, and the WebKit fake camera ×2.
+
+**Run 2's 8 failures:**
+
+- 2 were the demo step 2 wording.
+- The other 6 were spread across files: smoke ×2, onboarding ×2, settings ×2. They didn't recur in 3 isolated runs of those files (26 of 26 passed each time) or in 3 more full runs. The run's report was overwritten before I could read the errors, so this is an **unexplained flake cluster**, most likely machine load from other sessions.
+
+**Demo step 2 wording:** main's demo mode now uses data-dynamo's dataset. Its reason reads "Only 2 of 8 planned sessions done in the last 14 days". That's the 14-day rule window: the latest week has 1 session, the week before has 1. The assertion is now `N of M planned` plus high risk and "in a row". This isn't a bug, but the on-screen number differs from §14's "falling to 1 session" wording.
+
+### Fixes found while making the walk pass
+
+- **Pose model timeouts.** Before the fix, one full run and one later run timed out on step 5: the page sat on "Starting camera and pose model…" for 90 s. Each camera test downloads about 21 MB (wasm and model) from the CDNs, and two workers did it at once.
+  - New `tests/fixtures/pose-cache.ts` fetches each file once and serves it from `node_modules/.cache/arc-e2e-pose/`. After that: 3 of 3 runs were clean.
+  - The `demo-video` project is now built only when named (`--project=demo-video`), using the env var `ARC_DEMO_VIDEO`, which worker processes inherit. Gating on the CLI args alone broke the workers ("project not found").
+- **Scripted reps.** The R key listener attaches just after the live phase renders, so the first R press could be lost (seen on the teammate set). The first rep now retries until the count reads 1.
+- **Verification shows on save.** The verified set appears in the log only after the day's log is saved: before that it's `pending` (on the phone). Step 5 saves the log as Done and asserts on the Logged screen. Step 6's set posts at once, because the session exists by then.
+
 ## Run 9 — 2026-12-18 (main @d95ad48 + §14 demo spec and `demo-video` project)
 
 | Command                                     | Result                                                                                                                                  |

@@ -8,6 +8,11 @@ const PORT = Number(process.env.E2E_PORT ?? 5199)
 const baseURL = `http://localhost:${PORT}`
 
 const MOBILE = { width: 375, height: 812 }
+// The demo-video project runs only when named (`--project=demo-video`). In the full suite it loaded the
+// pose model from the CDN at the same time as mobile-chromium's demo walk and timed out once.
+// Set as an env var so worker processes (which don't get the CLI args) build the same project list.
+if (process.argv.some((a) => a.includes('demo-video'))) process.env.ARC_DEMO_VIDEO = '1'
+const DEMO_VIDEO = process.env.ARC_DEMO_VIDEO === '1'
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -41,22 +46,26 @@ export default defineConfig({
       name: 'mobile-webkit',
       use: { ...devices['iPhone 12'], viewport: MOBILE },
     },
-    {
-      // Backup demo video (spec §14 step 8): `npx playwright test --project=demo-video`.
-      // The video lands in test-results/demo-video/<test folder>/video.webm (gitignored).
-      name: 'demo-video',
-      testMatch: /demo\.spec\.ts$/,
-      outputDir: 'test-results/demo-video',
-      use: {
-        ...devices['Pixel 5'],
-        viewport: MOBILE,
-        video: { mode: 'on', size: MOBILE },
-        launchOptions: {
-          slowMo: 400, // readable on screen
-          args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-        },
-      },
-    },
+    ...(DEMO_VIDEO
+      ? [
+          {
+            // Backup demo video (spec §14 step 8): `npx playwright test --project=demo-video`.
+            // The video lands in test-results/demo-video/<test folder>/video.webm (gitignored).
+            name: 'demo-video',
+            testMatch: /demo\.spec\.ts$/,
+            outputDir: 'test-results/demo-video',
+            use: {
+              ...devices['Pixel 5'],
+              viewport: MOBILE,
+              video: { mode: 'on' as const, size: MOBILE },
+              launchOptions: {
+                slowMo: 400, // readable on screen
+                args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+              },
+            },
+          },
+        ]
+      : []),
   ],
   webServer: {
     command: `npm run dev -- --port ${PORT} --strictPort`,

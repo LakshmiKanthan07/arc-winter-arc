@@ -59,18 +59,23 @@ Test types: **unit** = Vitest on `shared/rules/` · **handler** = Vitest on Lamb
 
 ## §14 demo and backup video
 
-`tests/e2e/demo.spec.ts` walks spec §14. It runs in every project, so `npm run test:e2e` also runs it as a regression check.
+`tests/e2e/demo.spec.ts` walks spec §14 in two tests. Both run in `npm run test:e2e` as regression checks.
 
-| §14 step                                                                                             | Covered by                           | Status                                                                                         |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| 1–4, 7: sample user, high risk + reasons, accept 2-session target, cold check-in points, leaderboard | `steps 1–4 and 7` test, mock adapter | passing                                                                                        |
-| 5: face check passes, live squats reach a low target, set logged as verified                         | `step 5` test                        | fixme until frontend's `?demo=1` (scripted reps, passing face check, verified flag in the log) |
-| 6: teammate → face check fails, set unverified                                                       | `step 6` test                        | fixme until `?demo=1` has a teammate/mismatch path                                             |
-| 8: backup video                                                                                      | `demo-video` project                 | recording steps 1–4, 7                                                                         |
+| Test                                           | Steps                                                                                                                                                                                                                                                                                                                                                                                              | Status                                                                                                                              |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `demo mode walk, steps 1–7 (the backup video)` | Uses `/?demo=1` ("Sample: Arjun"): 1 sample label · 2 high risk + reasons · 3 accept "Try 2 a week" · 4 cold check-in, +30 with a cold bonus · 5 liveness auto-passes, R key ×3 to reach the target, save the log → set `data-verified="true"` · 6 tick `demo-teammate` → face badge fails, the set row is unverified with "didn’t match" · 7 sample group leaderboard (4 rows, no private fields) | Passes on main + `agent/frontend` (f772ed2). Self-fixmes on a build without demo mode. Steps 5–6 run only on Chromium (fake camera) |
+| `mock adapter (no demo mode), steps 1–4 and 7` | Normal mock sign-in, location opt-in, gym save, join WNTR26                                                                                                                                                                                                                                                                                                                                        | Passes                                                                                                                              |
 
-**Record the backup video:** `npx playwright test --project=demo-video`. This uses Pixel 5 Chromium at 375×812, with slowMo 400 ms and the fake camera.
+**Record the backup video (§14 step 8):** run `npx playwright test --project=demo-video`.
 
-**Where it lands:** `test-results/demo-video/<test folder>/video.webm`. One folder per test; the walk's folder name contains `steps-1-`. The folder is gitignored and wiped on every Playwright run, so copy the file somewhere safe before running the suite again. The fixme tests leave empty ~1 KB videos; ignore them.
+- The `demo-video` project exists only when named this way. The full suite leaves it out: it took 2 CDN pose-model loads at once and timed out once.
+- It uses Pixel 5 Chromium at 375×812, with video on, slowMo 400 ms and the fake camera.
+- It needs network access the first time, to fetch the pose model. `tests/fixtures/pose-cache.ts` then keeps the model and wasm in `node_modules/.cache/arc-e2e-pose/`.
+
+**Where it lands:** `test-results/demo-video/<test folder>/video.webm`.
+
+- The backup video is the folder whose name contains `demo-mo…steps-1–7-the-backup-video`. It's about 3 MB and around 45 s long.
+- `test-results/` is gitignored and wiped on every Playwright run, so copy the file somewhere safe first.
 
 ## Manual real-device scripts
 
