@@ -92,19 +92,13 @@ test('leaderboard tabs match the dataset’s cached member stats (backend member
   expect((await api.listGroups())[0]).toMatchObject({ groupId: DEMO_GROUP_ID })
 })
 
-// shortcut: needs agent/data 1ebfe8d (Arjun's data yields lower_target 2) in main; until then the
-// current dataset suggests lighter_or_rest. Swap STEP3 to `test` once it lands.
-const STEP3 = test.skip
-STEP3(
-  '§14 step 3: the sample user is offered lower_target 2 and accepting lowers the goal',
-  async () => {
-    const api = demoClient({ delayMs: 0, today: () => DAY })
-    const sg = (await api.getInsights()).suggestion!
-    expect(sg).toMatchObject({ type: 'lower_target', proposedWeeklyGoal: 2 })
-    await api.respondSuggestion(sg.suggestionId, 'accepted')
-    expect((await api.getInsights()).determination.weeklyCap).toBe(2)
-  },
-)
+test('§14 step 3: the sample user is offered lower_target 2 and accepting lowers the goal', async () => {
+  const api = demoClient({ delayMs: 0, today: () => DAY })
+  const sg = (await api.getInsights()).suggestion!
+  expect(sg).toMatchObject({ type: 'lower_target', proposedWeeklyGoal: 2 })
+  await api.respondSuggestion(sg.suggestionId, 'accepted')
+  expect((await api.getInsights()).determination.weeklyCap).toBe(2)
+})
 
 test('accepting a lower target appends a goal and lowers weeklyCap', async () => {
   // Arjun's latest session with normal energy and sleep, so the completion rule decides.
