@@ -48,10 +48,6 @@ test.describe('Run 11 findings', () => {
   test('R11-1: a screen chunk that fails to load shows an error with a way back, not a blank app', async ({
     page,
   }) => {
-    test.fail(
-      true,
-      'R11-1 open (frontend-ui): no error boundary around lazy routes; #root goes empty',
-    )
     await demoHome(page)
     await page.route(LIVESET_MODULE, (r) => r.abort())
     await page.getByTestId('start-button').click()
@@ -62,10 +58,6 @@ test.describe('Run 11 findings', () => {
   test('R11-2: tapping a lazy screen shows loading feedback while it downloads', async ({
     page,
   }) => {
-    test.fail(
-      true,
-      'R11-2 open (frontend-ui): the old screen stays up with no indicator until the chunk loads',
-    )
     await demoHome(page)
     // Home's own loading states must be gone first, so only the navigation can show one.
     await expect(page.getByTestId('risk-level')).toBeVisible()
