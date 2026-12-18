@@ -68,7 +68,7 @@ export default defineConfig({
       : []),
   ],
   webServer: {
-    command: `npm run dev -- --port ${PORT} --strictPort`,
+    command: `npm run dev -- --mode test --port ${PORT} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,

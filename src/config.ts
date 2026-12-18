@@ -6,10 +6,14 @@ const found = Object.values(
   import.meta.glob<Outputs>('../amplify_outputs.json', { eager: true, import: 'default' }),
 )[0]
 
-export const amplifyOutputs: Outputs | null = found ?? null
+// Tests (Vitest, and Playwright via `--mode test`) always use the mocks, even when a sandbox wrote the file.
+export const amplifyOutputs: Outputs | null =
+  import.meta.env.MODE === 'test' ? null : (found ?? null)
 
 /** API base URL without a trailing slash; undefined → mock adapter. */
 export const apiUrl: string | undefined = (
-  (import.meta.env.VITE_API_URL as string | undefined) ??
+  (import.meta.env.MODE === 'test'
+    ? undefined
+    : (import.meta.env.VITE_API_URL as string | undefined)) ??
   amplifyOutputs?.custom?.API?.arcApi?.endpoint
 )?.replace(/\/$/, '')

@@ -56,6 +56,7 @@ describe('HTTP API (CDK synth)', () => {
         AllowOrigins: [
           'https://localhost:5173',
           'http://localhost:5173',
+          'https://main.d14n6ijqbqn35a.amplifyapp.com',
           'https://main.example.amplifyapp.com',
         ],
         AllowHeaders: ['authorization', 'content-type'],
@@ -78,9 +79,10 @@ describe('HTTP API (CDK synth)', () => {
     expect(allowedOrigins(' https://a.com, ,https://b.com ')).toEqual([
       'https://localhost:5173',
       'http://localhost:5173',
+      'https://main.d14n6ijqbqn35a.amplifyapp.com',
       'https://a.com',
       'https://b.com',
     ])
-    expect(allowedOrigins(undefined)).toHaveLength(2)
+    expect(allowedOrigins(undefined)).toHaveLength(3)
   })
 })

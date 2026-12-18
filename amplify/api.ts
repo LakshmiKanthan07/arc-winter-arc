@@ -39,6 +39,8 @@ export const THROTTLE = { rateLimit: 20, burstLimit: 40 }
 export const allowedOrigins = (env: string | undefined): string[] => [
   'https://localhost:5173',
   'http://localhost:5173',
+  // Amplify Hosting app d14n6ijqbqn35a (manual deploy against the dev sandbox backend).
+  'https://main.d14n6ijqbqn35a.amplifyapp.com',
   ...(env ?? '')
     .split(',')
     .map((o) => o.trim())
