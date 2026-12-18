@@ -67,7 +67,7 @@ Manual logging must always work. Nobody is marked inactive, or loses a streak, f
 - **Privacy:**
   - Workout video is processed on the phone and never uploaded. Saved clips stay on the device.
   - Face checks send only a short liveness capture or a single still frame to Amazon Rekognition. ARC stores a face feature vector in a Rekognition collection, never the face image.
-  - Location is read only when the user taps check-in. There is no background tracking. ARC stores the distance and the inside/outside result, not a location history.
+  - Location is read only when the user taps Check in or starts a workout (the start tap also checks the gym visit, without blocking the workout). There is no background tracking. ARC stores the distance and the inside/outside result, not a location history.
   - Face enrolment and location use need a separate, clear opt-in (biometric and location data; consent required under India's DPDP Act 2023).
 - **Leaderboard privacy:** friends see only display name, streak, consistency % and Determination Score. Risk level, reasons, sleep, motivation and logs are never shared.
 - **Comfort:** the animation has no sound, flashing or screen shake, and respects the reduced motion setting.
