@@ -18,7 +18,7 @@ export function Progress() {
   const load = useCallback(() => Promise.all([api.getInsights(), api.getSessions()]), [api])
   return (
     <section className="flex flex-col gap-4 p-4">
-      <h1 className="font-heading text-4xl font-bold uppercase">Progress</h1>
+      <h1 className="stat text-5xl">Progress</h1>
       <AsyncView
         load={load}
         isEmpty={([, sessions]) => sessions.length === 0}

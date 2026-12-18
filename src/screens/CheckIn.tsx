@@ -42,7 +42,7 @@ export function CheckIn() {
 
   return (
     <section className="flex flex-col gap-4 p-4">
-      <h1 className="font-heading text-4xl font-bold uppercase">Check in</h1>
+      <h1 className="stat text-5xl">Check in</h1>
       {!result && (
         <>
           <p className="text-navy/70">
@@ -93,7 +93,7 @@ function Result({ r }: { r: CheckInResult }) {
     >
       {earned && (
         <div className="bg-gradient-to-br from-navy to-action p-5 text-center text-white">
-          <p className="font-semibold uppercase tracking-wide text-white/80">Visit confirmed</p>
+          <p className="font-semibold text-white/80">Visit confirmed</p>
           <p
             data-testid="checkin-points"
             className="font-heading text-7xl font-bold text-orange-300 motion-safe:animate-rise"
@@ -111,7 +111,7 @@ function Result({ r }: { r: CheckInResult }) {
       <div className="p-4">
         {!earned && (
           <>
-            <h2 className="font-heading text-2xl font-bold uppercase">
+            <h2 className="font-heading text-2xl font-bold">
               {r.confirmed ? 'Visit confirmed' : 'Not confirmed'}
             </h2>
             {r.notConfirmedReason && <p className="mt-1">{NOT_CONFIRMED[r.notConfirmedReason]}</p>}

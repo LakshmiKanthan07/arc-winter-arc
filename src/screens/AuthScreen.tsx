@@ -67,7 +67,7 @@ export function AuthScreen() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
       <header>
-        <h1 className="font-heading text-5xl font-bold uppercase">ARC</h1>
+        <h1 className="stat text-6xl">ARC</h1>
         <p>Don&apos;t just start your Winter Arc. Finish it.</p>
       </header>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">

@@ -12,7 +12,7 @@ export function Setup() {
   const navigate = useNavigate()
   return (
     <section className="flex flex-col gap-4 p-4" data-testid="setup-screen">
-      <h1 className="font-heading text-4xl font-bold uppercase">Setup</h1>
+      <h1 className="stat text-5xl">Setup</h1>
       <p className="text-navy/70">
         Both are optional. Manual logging always works, and skipping never costs you a streak.
       </p>
@@ -91,7 +91,7 @@ function SetupContent({ initial }: { initial: Profile }) {
   return (
     <>
       <article className="rounded-xl bg-white p-4" data-testid="consent-location">
-        <h2 className="font-heading text-2xl font-bold uppercase">Gym check-in</h2>
+        <h2 className="font-heading text-2xl font-bold">Gym check-in</h2>
         <p className="mt-1 text-sm">
           ARC reads your location only when you tap Check in. It stores the distance to your gym and
           whether you were inside, never a location history.
@@ -146,7 +146,7 @@ function SetupContent({ initial }: { initial: Profile }) {
       </article>
 
       <article className="rounded-xl bg-white p-4" data-testid="consent-face">
-        <h2 className="font-heading text-2xl font-bold uppercase">Face check</h2>
+        <h2 className="font-heading text-2xl font-bold">Face check</h2>
         <p className="mt-1 text-sm">
           So only your own reps count on the leaderboard. A short liveness capture goes to Amazon
           Rekognition, which keeps a face feature vector, never your photo. You can remove it any

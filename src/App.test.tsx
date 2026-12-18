@@ -55,7 +55,8 @@ test('home shows loading, then risk, reasons, streak and suggestion; accept is s
   const api = mockClient({ delayMs: 0 })
   const respond = vi.spyOn(api, 'respondSuggestion')
   renderAt('/', api)
-  expect(screen.getByTestId('loading')).toBeTruthy()
+  // Insights and the session feed load separately.
+  expect(screen.getAllByTestId('loading').length).toBeGreaterThan(0)
   expect((await screen.findByTestId('risk-level')).textContent).toBe('High risk')
   expect(screen.getByTestId('risk-reasons').textContent).toMatch(/in a row/)
   expect(screen.getByTestId('streak').textContent).toBe('0')

@@ -49,7 +49,7 @@ export function Settings() {
 
   return (
     <section className="flex flex-col gap-4 p-4">
-      <h1 className="font-heading text-4xl font-bold uppercase">Settings</h1>
+      <h1 className="stat text-5xl">Settings</h1>
 
       <Link
         to="/setup"

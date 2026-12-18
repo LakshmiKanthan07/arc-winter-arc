@@ -285,7 +285,7 @@ export function LiveSet() {
 
   return (
     <section className="flex flex-col gap-4 p-4">
-      <h1 className="font-heading text-4xl font-bold uppercase">Live set</h1>
+      <h1 className="stat text-5xl">Live set</h1>
 
       {gym?.status === 'setup' && (
         <Link
@@ -382,7 +382,7 @@ export function LiveSet() {
             type="button"
             onClick={startCameraSet}
             data-testid="start-camera"
-            className="rounded-xl bg-action p-4 font-semibold text-white"
+            className="rounded-xl bg-fire p-4 font-heading text-2xl font-bold italic text-white"
           >
             Start with camera
           </button>
