@@ -1,7 +1,7 @@
 // SAMPLE DATA for the spec §14 demo. Pure and deterministic: no SDK, no I/O, no randomness.
 // One source for both the frontend mock adapter and scripts/seed-demo.ts, so they can't drift.
 // Numbers (points, streak, consistency, Determination) come from shared/rules, never hand-typed.
-import { addDays, weekStart, weekdayOf } from './rules/dates'
+import { addDays, daysBetween, weekStart, weekdayOf } from './rules/dates'
 import { summarise } from './rules/insights'
 import { determinationPoints } from './rules/score'
 import type {
@@ -28,7 +28,13 @@ export const DEMO_USER_ID = 'sample-user-arjun'
 export const DEMO_GROUP_ID = 'sample-group-winter'
 export const DEMO_INVITE_CODE = 'WNTR26'
 export const DEMO_TIMEZONE = 'Asia/Kolkata'
-const WEEKS = 6
+const WEEKS = 7
+/**
+ * Arjun's sessions per week, oldest first: usual 4, then falling to 1. The last two weeks give
+ * ≤ 2 completed in the 14-day risk window, so pickSuggestion proposes lower_target = 2 (§14 step 3)
+ * and the misses are too broad for move_day.
+ */
+const ARJUN_WEEKS = [4, 4, 4, 4, 2, 1, 1]
 
 const at = (date: string, hhmm: string): string => `${date}T${hhmm}:00.000+05:30`
 
@@ -43,15 +49,20 @@ interface Person {
 }
 
 const people = (today: string, demoUserId: string): Person[] => {
-  const lastWeekStart = addDays(today, -7)
-  let lastWeekCount = 0
+  const start = addDays(today, -WEEKS * 7)
+  const done = ARJUN_WEEKS.map(() => 0)
   return [
     {
-      // Usual 4/week, then only the first planned day of the latest week → HIGH risk (3 misses in a row).
+      // Does the first N planned days of each week (ARJUN_WEEKS) → HIGH risk, 3 misses in a row.
       userId: demoUserId,
       name: 'Sample: Arjun',
       trainingDays: [1, 2, 4, 6],
-      skip: (_i, date) => date >= lastWeekStart && lastWeekCount++ > 0,
+      skip: (_i, date) => {
+        const w = Math.floor(daysBetween(start, date) / 7)
+        if (done[w]! >= ARJUN_WEEKS[w]!) return true
+        done[w]!++
+        return false
+      },
       // §14 step 4: cold morning, before 8 am.
       checkIn: { hhmm: '06:45', feelsLikeC: 8 },
     },
@@ -144,7 +155,8 @@ export function buildDemoData(
       const verifiedRun = !isDemoUser || showcase
       const checkInId = verifiedRun ? `${date}_sample-${p.userId}` : undefined
       // Arjun's motivation drifts down over the last weeks; friends hold steady.
-      const motivation = isDemoUser ? Math.max(1, 5 - Math.max(0, week - 2)) : 4
+      // Energy and sleep stay OK, so lighter_or_rest doesn't outrank lower_target.
+      const motivation = isDemoUser ? Math.max(1, 5 - Math.max(0, week - 3)) : 4
       // §14 step 6: a teammate's latest-week set failed the face check and stays unverified.
       const teammateMismatch = p.userId === 'sample-friend-1' && week === WEEKS - 1
       const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, s) => {
@@ -168,9 +180,9 @@ export function buildDemoData(
         userId: p.userId,
         date,
         status: day % 9 === 4 ? 'shorter' : 'done',
-        energy: isDemoUser && week >= WEEKS - 1 ? 2 : 4,
+        energy: isDemoUser && week >= WEEKS - 2 ? 3 : 4,
         motivation,
-        sleep: isDemoUser && week >= WEEKS - 1 ? 5.5 : 7.5,
+        sleep: isDemoUser && week >= WEEKS - 2 ? 6.5 : 7.5,
         durationSec: 2400,
         method: verifiedRun ? 'camera' : 'manual',
         checkInId,
