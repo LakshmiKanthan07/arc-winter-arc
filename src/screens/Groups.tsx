@@ -154,10 +154,38 @@ function GroupForms({ onChange }: { onChange(): void }) {
   )
 }
 
-const TABS: { metric: LeaderboardMetric; label: string; value(e: LeaderboardEntry): string }[] = [
-  { metric: 'streak', label: 'Streak', value: (e) => `${e.streak}` },
-  { metric: 'consistency', label: 'Consistency', value: (e) => `${Math.round(e.consistencyPct)}%` },
-  { metric: 'determination', label: 'Determination', value: (e) => `${e.determinationScore}` },
+const TABS: {
+  metric: LeaderboardMetric
+  label: string
+  num(e: LeaderboardEntry): number
+  value(e: LeaderboardEntry): string
+  unit: string
+  rule: string
+}[] = [
+  {
+    metric: 'streak',
+    label: 'Streak',
+    num: (e) => e.streak,
+    value: (e) => `${e.streak}`,
+    unit: 'days',
+    rule: 'Planned sessions done in a row. Planned rest days never break it.',
+  },
+  {
+    metric: 'consistency',
+    label: 'Consistency',
+    num: (e) => e.consistencyPct,
+    value: (e) => `${Math.round(e.consistencyPct)}%`,
+    unit: '',
+    rule: 'Share of planned sessions done in the last 14 days.',
+  },
+  {
+    metric: 'determination',
+    label: 'Determination',
+    num: (e) => e.determinationScore,
+    value: (e) => `${e.determinationScore}`,
+    unit: 'pts',
+    rule: 'Gym check-ins this week, with cold and early bonuses. Only check-ins with a face-verified set that day count here.',
+  },
 ]
 
 /** Leaderboard for one group, three ranking tabs. */
@@ -208,26 +236,47 @@ export function GroupBoard() {
           <>
             <h1 className="font-heading text-3xl font-bold uppercase">{b.group.name}</h1>
             <ol data-testid="leaderboard" className="flex flex-col gap-2">
-              {b.entries.map((e) => (
-                <li
-                  key={`${e.rank}-${e.displayName}`}
-                  data-testid="leaderboard-row"
-                  className={`flex items-center gap-3 rounded-xl p-3 ${e.isMe ? 'bg-action/10 font-semibold' : 'bg-white'}`}
-                >
-                  <span className="w-6 font-heading text-xl font-bold">{e.rank}</span>
-                  <span className="flex-1">
-                    {e.displayName}
-                    {e.isMe && ' (you)'}
-                  </span>
-                  <span className="font-heading text-2xl font-bold">{tab.value(e)}</span>
-                </li>
-              ))}
+              {b.entries.map((e) => {
+                const top = Math.max(...b.entries.map(tab.num), 0)
+                const share = top > 0 ? tab.num(e) / top : 0
+                return (
+                  <li
+                    key={`${e.rank}-${e.displayName}`}
+                    data-testid="leaderboard-row"
+                    className={`rounded-xl p-3 ${e.isMe ? 'bg-action/10 ring-2 ring-action' : 'bg-white'}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`flex size-8 items-center justify-center rounded-full font-heading text-lg font-bold ${e.rank === 1 ? 'bg-fire text-white' : 'bg-navy/5'}`}
+                      >
+                        {e.rank}
+                      </span>
+                      <span className={`flex-1 ${e.isMe ? 'font-semibold' : ''}`}>
+                        {e.displayName}
+                        {e.isMe && ' (you)'}
+                      </span>
+                      <span className="font-heading text-2xl font-bold">
+                        {tab.value(e)}
+                        {tab.unit && (
+                          <span className="ml-1 text-sm font-semibold text-navy/60">
+                            {tab.unit}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 rounded-full bg-navy/5" aria-hidden>
+                      <div
+                        className={`h-full rounded-full ${e.rank === 1 ? 'bg-fire' : 'bg-action'} motion-safe:transition-[width] motion-safe:duration-500`}
+                        style={{ width: `${Math.round(share * 100)}%` }}
+                      />
+                    </div>
+                  </li>
+                )
+              })}
             </ol>
-            {metric === 'determination' && (
-              <p className="text-xs text-navy/60">
-                Only check-ins with a face-verified set that day count here.
-              </p>
-            )}
+            <p className="text-xs text-navy/60" data-testid="board-rule">
+              {tab.rule} Simple rules, not AI. Friends see only these numbers.
+            </p>
           </>
         )}
       </AsyncView>
