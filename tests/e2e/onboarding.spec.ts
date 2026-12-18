@@ -1,5 +1,11 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { requireScreens, signUpToOnboarding } from '../fixtures/app'
+
+// Onboarding now goes to the consent/setup screen (spec §5 step 2) before Home.
+async function finishSetup(page: Page) {
+  await expect(page.getByTestId('setup-screen')).toBeVisible()
+  await page.getByTestId('setup-done').click()
+}
 
 // F2 — onboarding. Mon/Wed/Fri (1, 3, 5) are preselected by the screen.
 test.describe('onboarding (F2)', () => {
@@ -14,6 +20,7 @@ test.describe('onboarding (F2)', () => {
     await page.getByTestId('weekly-goal').fill('3')
     await page.getByTestId('daily-goal').fill('4')
     await page.getByTestId('onboarding-submit').click()
+    await finishSetup(page)
     await expect(page.getByTestId('home-screen')).toBeVisible()
   })
 
@@ -41,14 +48,18 @@ test.describe('onboarding (F2)', () => {
       await page.getByTestId('weekly-goal').fill('1')
       await page.getByTestId('daily-goal').fill(daily)
       await page.getByTestId('onboarding-submit').click()
+      await finishSetup(page)
       await expect(page.getByTestId('home-screen')).toBeVisible()
     })
   }
 
   test('location and face consent can both be skipped', async ({ page }) => {
-    test.fixme(true, 'consent screen (consent-*) not built yet; frontend-ui says later phase')
+    await page.getByTestId('weekly-goal').fill('1')
+    await page.getByTestId('onboarding-submit').click()
+    await expect(page.getByTestId('setup-screen')).toBeVisible()
     await page.getByTestId('consent-location-skip').click()
     await page.getByTestId('consent-face-skip').click()
+    await page.getByTestId('setup-done').click()
     await expect(page.getByTestId('home-screen')).toBeVisible()
   })
 })
