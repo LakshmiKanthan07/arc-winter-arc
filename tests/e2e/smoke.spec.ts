@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../fixtures/test'
 
 // Smoke test against the current shell (src/App.tsx). Update when the real Home lands.
 test('shell loads on a 375×812 phone with no errors or sideways scroll', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 
 // Sample account for the frontend's mock auth (accepts any email + 8-char password). Not a real credential.
 export const SAMPLE_USER = {

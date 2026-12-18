@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../fixtures/test'
 import { logInToHome, onMockAdapter, requireScreens } from '../fixtures/app'
 
 // F4/F5/F6 on Home. On the mock adapter the data is the sample user (4 → 1 sessions/week),

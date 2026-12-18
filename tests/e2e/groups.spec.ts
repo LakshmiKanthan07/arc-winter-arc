@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../fixtures/test'
 import { logInToHome, onMockAdapter, requireScreens } from '../fixtures/app'
 
 // F15 + §13 "the leaderboard never shows risk, reasons, sleep or motivation".

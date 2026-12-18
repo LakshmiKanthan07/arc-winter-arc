@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '../fixtures/test'
 import { requireScreens, signUpToOnboarding } from '../fixtures/app'
 
 // Onboarding now goes to the consent/setup screen (spec §5 step 2) before Home.

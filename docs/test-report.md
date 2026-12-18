@@ -1,5 +1,82 @@
 # ARC test report
 
+## Run 11 — 2026-12-18 (full retest: main @9b10a33, live site + local mock)
+
+**Targets:**
+
+- Live: `https://main.d14n6ijqbqn35a.amplifyapp.com`, using `?demo=1` for signed-in flows. I didn't sign up or log in there, because it's a real Cognito pool.
+- Local: `npm run dev -- --mode test` on mocks.
+- Viewports: 375×812 in Chromium and WebKit, and 1280×800 in Chromium.
+
+**How:** a Playwright sweep over every screen:
+
+- auth, onboarding (via e2e), setup, home, log, live set (including auto gym check-in), check-in and result, progress, groups, group board, settings
+- each screen: console and page errors, failed requests, sideways overflow, h1, unlabeled controls, tap-target size and focus order
+- WCAG contrast, with colours resolved through a canvas (Tailwind v4 emits oklch/color-mix)
+- reduced motion, throttled and failed chunk loads, and a code read against `docs/ARC_Final_Project.md`
+
+Screenshots are in `tests/screenshots/run11/`.
+
+**Clean:**
+
+- no console errors or page errors on any screen, live or local
+- no sideways scroll at 375 or 1280 px
+- one h1 per screen
+- logical focus order with a visible focus ring
+- reduced motion respected: the fire canvas goes still, and the 3 CSS animations are `motion-safe`
+- SPA deep links return 200 on the live host
+- live API traffic in demo mode: none, as expected; Cognito identity calls only
+
+**Every spec Must is present:** F1–F10, F12, F13 and F17. Live sign-up/login (F1) isn't verified end to end, because we have no test account; that's the user's decision. F18 (Could) isn't built.
+
+Already known and not re-filed: no forgot password, no show-password toggle, "Remove my face" stays visible after removal.
+
+### Bugs
+
+New tests are in `tests/e2e/run11-findings.spec.ts`. Each asserts the correct behaviour, is `test.fail` while the bug is open, and was confirmed to fail on its bug assertion in Chromium and WebKit with the `test.fail` removed.
+
+| ID     | Sev              | Screen                               | Steps                                                                                                                              | Expected                                                                                | Actual                                                                                                                                                                                                                                                                                                                | Owner                                         | Evidence                                                                                                                    |
+| ------ | ---------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| R11-1  | **High**         | Any lazy screen (Live set, Progress) | Live site, `?demo=1`, block `assets/LiveSet-*.js` (or redeploy while the app is open: old chunk hashes 404), tap **Start workout** | An error message with Retry, and the nav still visible                                  | The whole app goes blank: `#root` empty, no nav, console "Failed to fetch dynamically imported module". Only a reload recovers. There's no error boundary around the lazy routes in `src/App.tsx`                                                                                                                     | frontend-ui                                   | `tests/screenshots/run11/live/chromium-375-live-chunk-failed.png`; e2e R11-1                                                |
+| R11-2  | Medium           | Navigation to Progress / Live set    | Live site, tap **Progress**                                                                                                        | Immediate feedback (route loading state)                                                | The URL changes, but the old screen stays up with no indicator for 7.6 s on the live site. The `Suspense` fallback never shows because router navigation is a transition                                                                                                                                              | frontend-ui                                   | `tests/screenshots/run11/live/chromium-375-progress.png` (shows Log at `/progress`); e2e R11-2                              |
+| R11-3  | Medium (privacy) | Setup → Live set                     | Opt in to location, save the gym, Start workout → timer                                                                            | The consent copy covers every location read (DPDP)                                      | Setup says "ARC reads your location only when you tap Check in" (`src/screens/Setup.tsx:96`), but the auto gym check-in (7b87236) reads it on **Start**. Spec §4 says the same as the old copy                                                                                                                        | frontend-ui (copy); organizer (spec decision) | e2e R11-3                                                                                                                   |
+| R11-4  | Medium (a11y)    | Groups                               | Open Groups                                                                                                                        | Join/create inputs have labels                                                          | 4 inputs are placeholder-only (`join-code`, `join-name`, `create-name`, `create-display-name`); the two "Your name in this group" inputs share one placeholder. WCAG 1.3.1 / 3.3.2 / 4.1.2                                                                                                                            | frontend-ui                                   | `tests/screenshots/run11/local/chromium-375-groups.png`; e2e R11-4                                                          |
+| R11-5  | Medium (spec)    | Home                                 | Demo, Friday (a rest day for Arjun): log Done → Home                                                                               | Spec §6.3: "A session on an unplanned day adds to totals" → "1 of 4 sessions this week" | Still "0 of 4", and the Friday chip still says "rest". The session does appear in the feed. `shared/rules/insights.ts` marks unplanned sessions `rest`, and Home counts only `completed`                                                                                                                              | backend-api (rules), frontend-ui (label)      | e2e R11-5                                                                                                                   |
+| R11-6  | Medium (a11y)    | Home, Live set, Settings, Groups     | Contrast check                                                                                                                     | AA: 4.5:1 for text, 3:1 for large text                                                  | Orange `#F97316`: white on orange 2.80:1 (Start workout, Start with camera, rank-1 badge); orange text 2.80:1 (Remove my face, Delete all my data), Leave group 2.51:1. Also navy at 50–60% for small text: 3.19–4.40:1 (stat labels, dates, rest chips, "Worked out by simple rules…", "Points follow fixed rules…") | frontend-ui                                   | `tests/screenshots/run11/local/chromium-375-home.png`, `tests/screenshots/run11/local/chromium-375-settings.png`; e2e R11-6 |
+| R11-7  | Low (hosting)    | All                                  | `curl -I` on the live site                                                                                                         | Long cache on hashed assets; security headers                                           | `/assets/*.js` sends `Cache-Control: public, max-age=0`, so every visit revalidates. There's no HSTS, CSP, `X-Content-Type-Options` or frame-ancestors header. Fix via `customHeaders` in `amplify.yml`                                                                                                               | organizer / backend-api                       | curl output in this run                                                                                                     |
+| R11-8  | Low (perf)       | All                                  | Cold load on a slow link                                                                                                           | Text renders without waiting on a third-party CDN                                       | `src/index.css:1` `@import`s Google Fonts, which is render-blocking. The font CSS and files took up to 5.7 s and 10.7 s here, which also made `page.goto` time out in e2e. Self-host (`@fontsource`) or preload                                                                                                       | frontend-ui                                   | probe timings in this run                                                                                                   |
+| R11-9  | Low (a11y)       | Demo banner                          | Measure                                                                                                                            | Tap target ≥ 24×24 (WCAG 2.5.8)                                                         | "Exit demo" is 53×14 px                                                                                                                                                                                                                                                                                               | frontend-ui                                   | —                                                                                                                           |
+| R11-10 | Low (a11y)       | Progress                             | Screen reader                                                                                                                      | Charts have a text alternative                                                          | The Recharts SVGs have no summary or table; "What changed" covers only part of it                                                                                                                                                                                                                                     | frontend-ui                                   | `tests/screenshots/run11/local/chromium-375-progress.png`                                                                   |
+
+### Functionality gaps (spec)
+
+- **G1:** Settings has no **Notifications** entry (spec §8 Settings: "Notifications, reset gym location, remove face, delete all data").
+- **G2:** The UI can't log **yesterday**. The backend allows today + yesterday (B2), but `LogWorkout` always posts `localDate()`.
+- **G3:** The live site's auth screen has no way into the demo. Judges must know to add `?demo=1`, and without a test account the live site stops at sign-up.
+- **G4:** F18 clip save (Could) isn't built. This is expected and is the first thing to cut.
+
+### Design improvements
+
+- Add a darker action-orange for text and buttons (e.g. `#C2410C`, 5.2:1 on white), and keep `#F97316` for fire.
+- Use navy at 70% or more for small text.
+- Add a "today" marker on the Home week strip. M T W T F S S is ambiguous visually; screen readers do get "W rest".
+- Put the group name (h1) above the ranking tabs on the group board.
+- Show a unit on session time ("40 min" rather than "40:00").
+- Hide "Reps 0 · Time 0:00 · Sets 0" on hand-logged feed items.
+- The Log screen gives no hint that today is already logged. A second save quietly updates it; the server merges sets, so no data is lost.
+
+### Suggested features
+
+- A **"Try the demo"** button on the auth screen.
+- Invite by **link** (deep link with the code), not just a code.
+- Weekly recap or reminder notifications (fills G1).
+- A **"Log yesterday"** toggle (fills G2).
+- An offline/pending indicator for sets saved on the phone but not yet sent.
+
+### Checks this run
+
+See the table below, filled in once the final runs finish.
+
 ## Run 10 — 2026-12-18 (main @1cd49db + §14 demo walk on `?demo=1`)
 
 `demo.spec.ts` now walks all of §14 in demo mode, using frontend's hooks (now on main):

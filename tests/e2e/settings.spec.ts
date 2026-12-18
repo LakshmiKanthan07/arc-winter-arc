@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../fixtures/test'
 import { logInToHome, requireScreens } from '../fixtures/app'
 
 // F17 Settings: remove face (only when enrolled), delete all data (behind a confirm), sign out.
