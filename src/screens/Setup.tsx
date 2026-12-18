@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { useApi } from '../api/context'
 import type { Profile } from '../api/types'
 import { AsyncView } from '../components/AsyncView'
+import { Liveness } from '../face/Liveness'
 import { errorText, getPosition } from '../lib/geo'
 
 /** Consent and setup (spec §8): location and face, each a separate, skippable opt-in (DPDP). */
@@ -34,6 +35,7 @@ function SetupContent({ initial }: { initial: Profile }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ location?: string; face?: string }>({})
   const [skipped, setSkipped] = useState({ location: false, face: false })
+  const [capturing, setCapturing] = useState(false)
 
   async function run(key: 'location' | 'face', label: string, fn: () => Promise<string>) {
     setBusy(label)
@@ -77,14 +79,14 @@ function SetupContent({ initial }: { initial: Profile }) {
       return 'Gym saved. Check-ins within 150 m count.'
     })
 
-  const enrolFace = () =>
-    run('face', 'enrol', async () => {
-      // shortcut: liveness capture UI (FaceLivenessDetector) lands with the face phase; the mock passes.
-      const { sessionId } = await api.createLivenessSession()
+  const enrolFace = (sessionId: string) => {
+    setCapturing(false)
+    return run('face', 'enrol', async () => {
       await api.enrollFace(sessionId)
       setProfile((p) => ({ ...p, faceEnrolled: true }))
       return 'Face enrolled.'
     })
+  }
 
   return (
     <>
@@ -168,8 +170,11 @@ function SetupContent({ initial }: { initial: Profile }) {
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
-                disabled={!profile.faceConsent || busy !== null}
-                onClick={enrolFace}
+                disabled={!profile.faceConsent || busy !== null || capturing}
+                onClick={() => {
+                  setMsg((m) => ({ ...m, face: undefined }))
+                  setCapturing(true)
+                }}
                 data-testid="face-enrol"
                 className="min-h-11 flex-1 rounded-lg bg-navy font-semibold text-white disabled:opacity-40"
               >
@@ -191,6 +196,11 @@ function SetupContent({ initial }: { initial: Profile }) {
               )}
             </div>
           </>
+        )}
+        {capturing && (
+          <div className="mt-3">
+            <Liveness onDone={enrolFace} onCancel={() => setCapturing(false)} />
+          </div>
         )}
         {msg.face && (
           <p role="status" className="mt-2 text-sm" data-testid="face-message">
