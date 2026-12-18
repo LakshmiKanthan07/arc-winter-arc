@@ -49,6 +49,14 @@ export function cognitoAuth(outputs: Record<string, unknown>): AuthService {
     async deleteAccount() {
       await (await auth()).deleteUser()
     },
+    async resetPassword(email) {
+      await (await auth()).resetPassword({ username: email })
+    },
+    async confirmResetPassword(email, code, newPassword) {
+      await (
+        await auth()
+      ).confirmResetPassword({ username: email, confirmationCode: code, newPassword })
+    },
     async getToken() {
       const s = await (await auth()).fetchAuthSession()
       return s.tokens?.idToken?.toString() ?? null
