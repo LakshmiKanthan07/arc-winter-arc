@@ -1,23 +1,17 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useAuth } from '../auth/auth'
+import { authErrorText, FormError } from '../auth/errors'
 import { NeedsConfirmation } from '../auth/service'
 import { PasswordInput } from '../components/PasswordInput'
+import { clearDemo, isDemo } from '../demo'
 import { authSchema, resetSchema } from '../forms/schemas'
 
 type Mode = 'signup' | 'login' | 'confirm' | 'forgot' | 'reset'
 
-const SENT = 'If that email has an account, we sent a code to it.'
-
-/** Cognito reset errors in plain words. Never says whether an email has an account. */
-const RESET_ERRORS: Record<string, string> = {
-  CodeMismatchException: 'That code doesn’t match. Check the latest email and try again.',
-  ExpiredCodeException: 'That code has expired. Ask for a new one.',
-  LimitExceededException: 'Too many tries. Wait a few minutes, then try again.',
-  TooManyRequestsException: 'Too many tries. Wait a few minutes, then try again.',
-  InvalidPasswordException:
-    'That password doesn’t meet the rules: 8+ characters with a capital, a lowercase letter, a number and a symbol.',
-}
+/** Same words whether or not the email has an account (no account enumeration). */
+const SENT = 'If an account exists for that email, we’ve sent a reset code.'
+const RESENT = 'If that email still needs confirming, we’ve sent a new code.'
 
 const input = 'rounded-lg border border-navy/20 bg-white p-3'
 
@@ -29,32 +23,91 @@ const SUBMIT: Record<Mode, string> = {
   reset: 'Set new password',
 }
 
+/** Cognito's error names, e.g. UserNotFoundException. */
+const cognitoName = (e: unknown) => {
+  const n = (e as { name?: unknown } | null)?.name
+  return typeof n === 'string' && n.endsWith('Exception') ? n : null
+}
+
 export function AuthScreen() {
+  // Demo mode is signed in as the sample user; real accounts only after Exit demo.
+  if (isDemo()) return <DemoAuthNotice />
+  return <AuthForms />
+}
+
+function DemoAuthNotice() {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
+      <h1 className="stat text-6xl">ARC</h1>
+      <p role="status" data-testid="auth-demo-notice">
+        You’re in demo mode. Exit demo to sign up or log in.
+      </p>
+      {/* Full page load: demo mode is read once when the app starts. */}
+      <a
+        href="/auth?demo=0"
+        onClick={clearDemo}
+        data-testid="auth-exit-demo"
+        className="flex min-h-11 items-center justify-center rounded-lg bg-action font-semibold text-white"
+      >
+        Exit demo
+      </a>
+    </main>
+  )
+}
+
+function AuthForms() {
   const { service, setUser, checkOnboarded } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('signup')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** Sign-up hit an existing email: offer the confirm step instead. */
+  const [existing, setExisting] = useState(false)
   // Held in memory only between sign-up and the emailed code, so we can sign in straight after.
   const creds = useRef<{ email: string; password: string } | null>(null)
+  const [codeEmail, setCodeEmail] = useState('') // shown on the confirm step
+  const hold = (email: string, password: string) => {
+    creds.current = { email, password }
+    setCodeEmail(email)
+  }
   const resetEmail = useRef('')
 
   function go(next: Mode) {
     setError(null)
     setNotice(null)
+    setExisting(false)
     setMode(next)
+  }
+
+  async function resend() {
+    if (!creds.current) return
+    try {
+      await service.resendSignUpCode(creds.current.email)
+    } catch (e) {
+      // No account, or already confirmed: same words either way.
+      if (!cognitoName(e)) throw e
+    }
+    setNotice(RESENT)
+  }
+
+  /** The confirm step for this email, with a fresh code on its way. */
+  async function toConfirm(email: string, password: string) {
+    hold(email, password)
+    go('confirm')
+    await resend()
   }
 
   async function onReset(fd: FormData) {
     if (mode === 'forgot') {
       const email = authSchema.shape.email.safeParse(fd.get('email'))
-      if (!email.success) throw new Error(email.error.issues[0]?.message ?? 'Enter a valid email')
+      if (!email.success)
+        throw new FormError(email.error.issues[0]?.message ?? 'Enter a valid email')
       try {
         await service.resetPassword(email.data)
       } catch (e) {
-        // An unknown email looks the same as a known one.
-        if ((e as Error).name !== 'UserNotFoundException') throw e
+        // Unknown email, unverified email or success all read the same.
+        if (!cognitoName(e)) throw e
       }
       resetEmail.current = email.data
       setMode('reset')
@@ -64,17 +117,9 @@ export function AuthScreen() {
       code: String(fd.get('code') ?? '').trim(),
       password: fd.get('password'),
     })
-    if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Check your details')
-    try {
-      await service.confirmResetPassword(resetEmail.current, parsed.data.code, parsed.data.password)
-    } catch (e) {
-      const name = (e as Error).name
-      // A code for an email with no account simply "doesn't match".
-      throw new Error(
-        RESET_ERRORS[name === 'UserNotFoundException' ? 'CodeMismatchException' : name] ??
-          (e as Error).message,
-      )
-    }
+    if (!parsed.success)
+      throw new FormError(parsed.error.issues[0]?.message ?? 'Check your details')
+    await service.confirmResetPassword(resetEmail.current, parsed.data.code, parsed.data.password)
     go('login')
     setNotice('Password changed. Log in with your new password.')
   }
@@ -82,6 +127,7 @@ export function AuthScreen() {
   async function finishSignIn(email: string, password: string, isNew: boolean) {
     await service.signIn(email, password)
     creds.current = null
+    clearDemo()
     const onboarded = isNew ? false : await checkOnboarded()
     setUser({ email, onboarded })
     navigate(onboarded ? '/' : '/onboarding', { replace: true })
@@ -96,40 +142,48 @@ export function AuthScreen() {
       if (mode === 'forgot' || mode === 'reset') return await onReset(fd)
       if (mode === 'confirm') {
         const code = String(fd.get('code') ?? '').trim()
-        if (!/^\d{6}$/.test(code)) throw new Error('Enter the 6-digit code from the email')
-        if (!creds.current) throw new Error('Please sign up again')
-        await service.confirmSignUp(creds.current.email, code)
-        return await finishSignIn(creds.current.email, creds.current.password, true)
+        if (!/^\d{6}$/.test(code)) throw new FormError('Enter the 6-digit code from the email')
+        if (!creds.current) throw new FormError('Please sign up again')
+        const { email, password } = creds.current
+        await service.confirmSignUp(email, code)
+        try {
+          return await finishSignIn(email, password, true)
+        } catch {
+          // Confirmed, but the password typed earlier didn't sign in (e.g. an older account).
+          go('login')
+          return setNotice('Email confirmed. Log in to carry on.')
+        }
       }
       const parsed = authSchema.safeParse({ email: fd.get('email'), password: fd.get('password') })
-      if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? 'Check your details')
+      if (!parsed.success)
+        throw new FormError(parsed.error.issues[0]?.message ?? 'Check your details')
       const { email, password } = parsed.data
       if (mode === 'signup') {
-        const { needsConfirmation } = await service.signUp(email, password)
+        let needsConfirmation: boolean
+        try {
+          ;({ needsConfirmation } = await service.signUp(email, password))
+        } catch (err) {
+          if (cognitoName(err) !== 'UsernameExistsException') throw err
+          hold(email, password)
+          setExisting(true)
+          throw err
+        }
         if (needsConfirmation) {
-          creds.current = { email, password }
+          hold(email, password)
           return setMode('confirm')
         }
         return await finishSignIn(email, password, true)
       }
-      await finishSignIn(email, password, false)
-    } catch (err) {
-      if (err instanceof NeedsConfirmation && mode === 'login') {
-        creds.current = {
-          email: String(fd.get('email')),
-          password: String(fd.get('password')),
-        }
-        setMode('confirm')
+      try {
+        await finishSignIn(email, password, false)
+      } catch (err) {
+        if (err instanceof NeedsConfirmation || cognitoName(err) === 'UserNotConfirmedException')
+          return await toConfirm(email, password)
+        throw err
       }
-      const name = (err as Error | null)?.name ?? ''
+    } catch (err) {
       setNotice(null)
-      setError(
-        RESET_ERRORS[name] && (mode === 'forgot' || mode === 'reset')
-          ? RESET_ERRORS[name]
-          : err instanceof Error
-            ? err.message
-            : 'Sign-in failed',
-      )
+      setError(authErrorText(err, mode === 'forgot' ? 'reset' : mode))
     } finally {
       setBusy(false)
     }
@@ -149,7 +203,9 @@ export function AuthScreen() {
         )}
         {(mode === 'confirm' || mode === 'reset') && (
           <label className="flex flex-col gap-1">
-            {mode === 'confirm' ? 'We emailed you a 6-digit code' : 'Code from the email'}
+            {mode === 'confirm'
+              ? `We emailed a 6-digit code to ${codeEmail}`
+              : 'Code from the email'}
             <input
               name="code"
               inputMode="numeric"
@@ -205,6 +261,33 @@ export function AuthScreen() {
         >
           {SUBMIT[mode]}
         </button>
+        {mode === 'confirm' && (
+          <button
+            type="button"
+            data-testid="auth-resend"
+            disabled={busy}
+            onClick={() => {
+              setError(null)
+              resend().catch((e: unknown) => setError(authErrorText(e, 'resend')))
+            }}
+            className="min-h-11 text-action"
+          >
+            Resend code
+          </button>
+        )}
+        {existing && mode === 'signup' && (
+          <button
+            type="button"
+            data-testid="auth-confirm-existing"
+            onClick={() => {
+              const c = creds.current
+              if (c) toConfirm(c.email, c.password).catch(() => {})
+            }}
+            className="min-h-11 font-semibold text-action"
+          >
+            Already signed up? Confirm your email
+          </button>
+        )}
         {mode === 'login' && (
           <button
             type="button"

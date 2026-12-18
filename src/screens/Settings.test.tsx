@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { mockClient } from '../api/client'
+import { mockAuth } from '../auth/service'
 import { renderAt } from '../test-utils'
 
 afterEach(cleanup)
@@ -57,4 +58,19 @@ test('the profile load shows loading, then an error with retry', async () => {
   renderAt('/settings', api)
   expect(screen.getByTestId('loading')).toBeTruthy()
   expect((await screen.findByRole('alert')).textContent).toMatch(/Network down/)
+})
+
+test('sign out in demo mode exits demo (clears the flag, full load of /auth?demo=0)', async () => {
+  const original = window.location
+  const assign = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...original, assign }, configurable: true })
+  sessionStorage.setItem('arc:demo', '1')
+  const signOut = vi.fn()
+  const auth = { ...mockAuth(), signOut }
+  renderAt('/settings', undefined, undefined, auth)
+  fireEvent.click(screen.getByTestId('sign-out'))
+  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/auth?demo=0'))
+  expect(sessionStorage.getItem('arc:demo')).toBeNull()
+  expect(signOut).not.toHaveBeenCalled()
+  Object.defineProperty(window, 'location', { value: original, configurable: true })
 })

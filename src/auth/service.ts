@@ -12,6 +12,8 @@ export interface AuthService {
   /** needsConfirmation: Cognito emailed a code that confirmSignUp must receive. */
   signUp(email: string, password: string): Promise<{ needsConfirmation: boolean }>
   confirmSignUp(email: string, code: string): Promise<void>
+  /** Emails a new sign-up code. Cognito may say the user doesn't exist; the UI must not reveal that. */
+  resendSignUpCode(email: string): Promise<void>
   signIn(email: string, password: string): Promise<AuthUser>
   /** The signed-in user from a previous visit, or null. */
   currentUser(): Promise<AuthUser | null>
@@ -36,9 +38,18 @@ function cognitoError(name: string, message: string) {
 /** Mock: accepts any well-formed input, holds the session in memory only (no credentials stored). */
 export function mockAuth(): AuthService {
   return {
-    signUp: async () => ({ needsConfirmation: false }),
+    // Test hooks for e2e: "+exists" / "+unconfirmed" in the email act like those Cognito accounts.
+    signUp: async (email) => {
+      if (email.includes('+exists'))
+        throw cognitoError('UsernameExistsException', 'User already exists')
+      return { needsConfirmation: false }
+    },
     confirmSignUp: async () => {},
-    signIn: async (email) => ({ email }),
+    resendSignUpCode: async () => {},
+    signIn: async (email) => {
+      if (email.includes('+unconfirmed')) throw new NeedsConfirmation()
+      return { email }
+    },
     currentUser: async () => null,
     signOut: async () => {},
     deleteAccount: async () => {},
@@ -55,5 +66,13 @@ export function mockAuth(): AuthService {
 export class NeedsConfirmation extends Error {
   constructor() {
     super('Enter the code we emailed you to finish signing up.')
+  }
+}
+
+/** The auth library's file is gone after a redeploy and a reload didn't fix it. */
+export class AppUpdated extends Error {
+  name = 'AppUpdated'
+  constructor() {
+    super('The app was updated. Please reload the page.')
   }
 }
