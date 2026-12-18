@@ -76,6 +76,8 @@ export const UnverifiedReason = z.enum([
   'second_person',
   'check_error',
   'no_consent',
+  /** The face check was already used to verify another set. */
+  'check_reused',
 ])
 export const CheckInRejectReason = z.enum([
   'outside_radius',
@@ -136,6 +138,8 @@ export const WorkoutSet = z.strictObject({
   /** Server-decided. */
   verified: z.boolean(),
   unverifiedReason: UnverifiedReason.optional(),
+  /** Server-written: the FaceCheck that verified this set (one check verifies one set). */
+  faceCheckId: z.string().min(1).optional(),
 })
 
 /** One session per user per local date (DynamoDB key enforces it). Sets are embedded. */
