@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { mockClient } from '../api/client'
 import type { Session } from '../api/types'
@@ -67,4 +67,16 @@ test('progress empty state when no sessions', async () => {
   vi.spyOn(api, 'getSessions').mockResolvedValue([])
   renderAt('/progress', api)
   expect(await screen.findByTestId('empty')).toBeTruthy()
+})
+
+test('each chart has a text alternative: a summary and a data table; the SVG is hidden', async () => {
+  renderAt('/progress')
+  const chart = await screen.findByTestId('chart-consistency')
+  expect(within(chart).getByTestId('chart-summary').textContent).toMatch(/% of planned sessions/)
+  expect(within(chart).getByRole('table', { name: /planned sessions done/i })).toBeTruthy()
+  const reps = screen.getByTestId('chart-reps')
+  expect(within(reps).getByRole('table', { name: /reps per exercise/i })).toBeTruthy()
+  expect(
+    reps.querySelector('[aria-hidden] .recharts-wrapper, [aria-hidden].recharts-wrapper'),
+  ).toBeTruthy()
 })
