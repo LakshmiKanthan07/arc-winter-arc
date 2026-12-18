@@ -74,21 +74,37 @@ test('§14 demo flow on the sample dataset: risk, accept, cold check-in, verifie
   expect((await api.getSessions())[0]!.date).toBe(DAY)
 })
 
-test('streak tab matches the dataset’s cached member stats', async () => {
+test('leaderboard tabs match the dataset’s cached member stats (backend memberStats)', async () => {
   const api = demoClient({ delayMs: 0, today: () => DAY })
-  const b = await api.getLeaderboard(DEMO_GROUP_ID, 'streak')
-  expect(b.entries.map((e) => [e.displayName, e.streak])).toEqual([
-    ['Sample: Kabir', 18],
-    ['Sample: Meera', 4],
-    ['Sample: Dev', 1],
-    ['Sample: Arjun', 0],
-  ])
+  const cached = buildDemoData(DAY).members
+  for (const metric of ['streak', 'consistency', 'determination'] as const) {
+    const b = await api.getLeaderboard(DEMO_GROUP_ID, metric)
+    for (const e of b.entries) {
+      const m = cached.find((x) => x.displayName === e.displayName)!
+      expect([e.streak, e.consistencyPct, e.determinationScore]).toEqual([
+        m.stats!.streak,
+        m.stats!.consistencyPct,
+        m.stats!.determinationScore,
+      ])
+    }
+    expect(b.entries.map((e) => e.rank)).toEqual([1, 2, 3, 4])
+  }
   expect((await api.listGroups())[0]).toMatchObject({ groupId: DEMO_GROUP_ID })
 })
 
-// shortcut: the dataset currently yields lighter_or_rest (energy 2 / sleep 5.5) and would propose 3,
-// not §14's 2-session target; data-dynamo was asked to adjust. Turn into a test once it lands.
-test.todo('§14 step 3: the sample user is offered lower_target with proposedWeeklyGoal 2')
+// shortcut: needs agent/data 1ebfe8d (Arjun's data yields lower_target 2) in main; until then the
+// current dataset suggests lighter_or_rest. Swap STEP3 to `test` once it lands.
+const STEP3 = test.skip
+STEP3(
+  '§14 step 3: the sample user is offered lower_target 2 and accepting lowers the goal',
+  async () => {
+    const api = demoClient({ delayMs: 0, today: () => DAY })
+    const sg = (await api.getInsights()).suggestion!
+    expect(sg).toMatchObject({ type: 'lower_target', proposedWeeklyGoal: 2 })
+    await api.respondSuggestion(sg.suggestionId, 'accepted')
+    expect((await api.getInsights()).determination.weeklyCap).toBe(2)
+  },
+)
 
 test('accepting a lower target appends a goal and lowers weeklyCap', async () => {
   // Arjun's latest session with normal energy and sleep, so the completion rule decides.
