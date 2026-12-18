@@ -72,7 +72,7 @@ export interface Insights {
   risk: {
     level: RiskLevel
     reasons: string[]
-    completionPct?: number
+    completionPct?: number | null
     plannedDays?: number
     completedDays?: number
     missedInARow?: number

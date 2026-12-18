@@ -5,6 +5,7 @@ import { ApiContext } from './api/context'
 import { AuthProvider, useAuth } from './auth/auth'
 import { cognitoAuth } from './auth/cognito'
 import { mockAuth, type AuthService, type User } from './auth/service'
+import { demoClient } from './api/demo'
 import { DEMO_NAME, demoControls, readDemoFlag } from './demo'
 import { amplifyOutputs, apiUrl } from './config'
 import { Layout } from './components/Layout'
@@ -113,7 +114,7 @@ export default function App() {
   const api = useMemo(
     () =>
       demo
-        ? mockClient({ demoName: DEMO_NAME, faceMismatch: () => demoControls.teammate })
+        ? demoClient({ faceMismatch: () => demoControls.teammate })
         : apiUrl
           ? httpClient(apiUrl, auth.getToken)
           : mockClient(),
