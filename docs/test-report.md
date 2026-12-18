@@ -1,5 +1,35 @@
 # ARC test report
 
+## Run 9 — 2026-12-18 (main @d95ad48 + §14 demo spec and `demo-video` project)
+
+| Command                                     | Result                                                                                                                                  |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint` / `npm run typecheck`        | pass / pass                                                                                                                             |
+| `npm test`                                  | 42 files · **454 passed, 0 failed, 2 todo**. No expected fails are left: backend flipped B1–B3 to `it` in 4836c99, and all of them pass |
+| `npm run test:e2e` (1 full run, 3 projects) | **91 passed, 10 skipped, 0 failed** (3.2 min)                                                                                           |
+| `npx playwright test --project=demo-video`  | 1 passed, 2 skipped (fixme). Video recorded: 1.0 MB `.webm`, about 26 s                                                                 |
+
+Skipped, with reasons:
+
+- 4 skips carried over from earlier runs: the request-body check ×2 (mock adapter), and the WebKit fake camera ×2
+- demo step 5 ×3 projects and step 6 ×3: `test.fixme` until frontend's `?demo=1` mode lands. On WebKit they're also skipped, because the fake camera only exists in Chromium
+
+### New
+
+- `tests/e2e/demo.spec.ts`: the §14 walk on the mock adapter's sample data:
+  - sample banner
+  - high risk with the "1 of 8 planned" and "in a row" reasons, plus the "simple rules, not AI" line
+  - accept "Try 2 a week"
+  - location opt-in, save the gym, check in → confirmed, with a `cold` bonus in the breakdown and points above 10
+  - join WNTR26 → Determination tab shows 4 rows, "(you)" and no private fields
+- Steps 5 and 6 are written but `test.fixme`'d.
+- New `demo-video` Playwright project: runs only `demo.spec.ts`, with Pixel 5 Chromium at 375×812, video `on`, slowMo 400 ms and the fake camera. Output goes to `test-results/demo-video/` (documented in `docs/test-plan.md`).
+
+### Gaps filed to frontend-ui (§14 step 5)
+
+- The log never shows whether a set was verified (`LogWorkout.tsx` lists only exercise, reps and method), so "the set fills in the log as verified" can't be shown or tested.
+- The demo needs a `?demo=1` hook: rep counting that works with the fake camera, a passing face check, and a teammate face-mismatch path.
+
 ## Run 8 — 2026-12-18 (tests for review findings B1–B3)
 
 New `tests/unit/handlers/review-fixes.test.ts`: black-box through the real sessions and groups handlers on one shared in-memory repo. While a bug is still present, its test is `it.fails`. That keeps the build green, and the test turns red as soon as the fix lands, so it has to be flipped to `it`. Every `it.fails` was probed as a plain `it` to confirm it fails on the bug assertion itself, not on setup.

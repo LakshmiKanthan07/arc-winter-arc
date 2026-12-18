@@ -57,6 +57,21 @@ Test types: **unit** = Vitest on `shared/rules/` · **handler** = Vitest on Lamb
 | Every data view has loading / empty / error states                                                               | e2e                             | planned |
 | `prefers-reduced-motion` respected                                                                               | e2e (`reducedMotion: 'reduce'`) | planned |
 
+## §14 demo and backup video
+
+`tests/e2e/demo.spec.ts` walks spec §14. It runs in every project, so `npm run test:e2e` also runs it as a regression check.
+
+| §14 step                                                                                             | Covered by                           | Status                                                                                         |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| 1–4, 7: sample user, high risk + reasons, accept 2-session target, cold check-in points, leaderboard | `steps 1–4 and 7` test, mock adapter | passing                                                                                        |
+| 5: face check passes, live squats reach a low target, set logged as verified                         | `step 5` test                        | fixme until frontend's `?demo=1` (scripted reps, passing face check, verified flag in the log) |
+| 6: teammate → face check fails, set unverified                                                       | `step 6` test                        | fixme until `?demo=1` has a teammate/mismatch path                                             |
+| 8: backup video                                                                                      | `demo-video` project                 | recording steps 1–4, 7                                                                         |
+
+**Record the backup video:** `npx playwright test --project=demo-video`. This uses Pixel 5 Chromium at 375×812, with slowMo 400 ms and the fake camera.
+
+**Where it lands:** `test-results/demo-video/<test folder>/video.webm`. One folder per test; the walk's folder name contains `steps-1-`. The folder is gitignored and wiped on every Playwright run, so copy the file somewhere safe before running the suite again. The fixme tests leave empty ~1 KB videos; ignore them.
+
 ## Manual real-device scripts
 
 These need a real phone, real people and (for M2) AWS Rekognition. Run them on the deployed dev sandbox over HTTPS, never production. Record every result in `docs/test-report.md` with the date, device, browser and tester initials. Never record names, faces or video. Every participant gives verbal consent first and can stop at any time. Nobody does reps through pain.
