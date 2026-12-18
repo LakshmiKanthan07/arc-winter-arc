@@ -41,6 +41,22 @@ export default defineConfig({
       name: 'mobile-webkit',
       use: { ...devices['iPhone 12'], viewport: MOBILE },
     },
+    {
+      // Backup demo video (spec §14 step 8): `npx playwright test --project=demo-video`.
+      // The video lands in test-results/demo-video/<test folder>/video.webm (gitignored).
+      name: 'demo-video',
+      testMatch: /demo\.spec\.ts$/,
+      outputDir: 'test-results/demo-video',
+      use: {
+        ...devices['Pixel 5'],
+        viewport: MOBILE,
+        video: { mode: 'on', size: MOBILE },
+        launchOptions: {
+          slowMo: 400, // readable on screen
+          args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+        },
+      },
+    },
   ],
   webServer: {
     command: `npm run dev -- --port ${PORT} --strictPort`,
