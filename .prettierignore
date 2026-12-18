@@ -4,3 +4,4 @@ package-lock.json
 .amplify
 amplify_outputs*
 docs/archive
+graphify-out/

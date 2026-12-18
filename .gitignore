@@ -38,3 +38,4 @@ coverage
 .serena/
 *.tsbuildinfo
 demo-assets/
+graphify-out/
