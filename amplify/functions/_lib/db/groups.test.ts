@@ -7,7 +7,7 @@ import {
 } from '@aws-sdk/lib-dynamodb'
 import { mockClient } from 'aws-sdk-client-mock'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Group, GroupMember } from '../../../../shared/types'
+import { GroupMember, type Group } from '../../../../shared/types'
 import {
   createGroup,
   getGroupIdByInvite,
@@ -16,6 +16,7 @@ import {
   listMembers,
   listMyGroups,
   removeGroupMember,
+  updateMemberStats,
 } from './index'
 
 const ddb = mockClient(DynamoDBDocumentClient)
@@ -140,5 +141,62 @@ describe('removeGroupMember', () => {
     ddb.on(TransactWriteCommand).rejects(txCancelled(['ConditionalCheckFailed', 'None']))
     expect(await removeGroupMember('g1', 'u9')).toBe(false)
     expect(ddb.commandCalls(GetCommand)).toHaveLength(0)
+  })
+})
+
+describe('updateMemberStats', () => {
+  const stats = {
+    streak: 3,
+    consistencyPct: 75,
+    determinationScore: 40,
+    computedOn: '2026-12-18',
+    timezone: 'Asia/Kolkata',
+  }
+
+  it('sets stats on each of the user memberships, never creating items', async () => {
+    ddb.on(QueryCommand).resolves({
+      Items: [
+        { pk: 'GROUP#g1', sk: 'MEMBER#u1' },
+        { pk: 'GROUP#g2', sk: 'MEMBER#u1' },
+      ],
+    })
+    ddb.on(UpdateCommand).resolves({})
+    await updateMemberStats('u1', stats)
+    expect(ddb.commandCalls(QueryCommand)[0].args[0].input).toMatchObject({
+      IndexName: 'byUser',
+      ExpressionAttributeValues: { ':pk': 'USER#u1' },
+    })
+    const updates = ddb.commandCalls(UpdateCommand).map((c) => c.args[0].input)
+    expect(updates.map((u) => u.Key)).toEqual([
+      { pk: 'GROUP#g1', sk: 'MEMBER#u1' },
+      { pk: 'GROUP#g2', sk: 'MEMBER#u1' },
+    ])
+    expect(updates[0]).toMatchObject({
+      UpdateExpression: 'SET stats = :s',
+      ConditionExpression: 'attribute_exists(pk)',
+      ExpressionAttributeValues: { ':s': stats },
+    })
+  })
+
+  it('no groups → no writes; a membership removed meanwhile is ignored', async () => {
+    ddb.on(QueryCommand).resolves({ Items: [] })
+    await updateMemberStats('u1', stats)
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0)
+
+    ddb.on(QueryCommand).resolves({ Items: [{ pk: 'GROUP#g1', sk: 'MEMBER#u1' }] })
+    ddb
+      .on(UpdateCommand)
+      .rejects(Object.assign(new Error('c'), { name: 'ConditionalCheckFailedException' }))
+    await expect(updateMemberStats('u1', stats)).resolves.toBeUndefined()
+  })
+
+  it('listMembers returns stats, and they pass the strict schema', async () => {
+    ddb.on(QueryCommand).resolves({
+      Items: [
+        { pk: 'GROUP#g1', sk: 'MEMBER#u1', gsi1pk: 'x', gsi1sk: 'y', ...member('u1'), stats },
+      ],
+    })
+    const [m] = await listMembers('g1')
+    expect(GroupMember.parse(m).stats).toEqual(stats)
   })
 })

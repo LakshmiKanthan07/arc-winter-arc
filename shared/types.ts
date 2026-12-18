@@ -196,11 +196,22 @@ export const Group = z.strictObject({
   sample: z.literal(true).optional(),
 })
 
+/** Cached leaderboard numbers on each membership. Only LeaderboardEntry values + freshness, nothing private. */
+export const MemberStats = z.strictObject({
+  streak: z.int().min(0),
+  consistencyPct: z.number().min(0).max(100),
+  determinationScore: z.int().min(0),
+  /** Member's local date when computed; stale when != their local today. */
+  computedOn: LocalDate,
+  timezone: Timezone,
+})
+
 export const GroupMember = z.strictObject({
   groupId: z.string().min(1),
   userId: z.string().min(1),
   displayName: DisplayName,
   joinedAt: Timestamp,
+  stats: MemberStats.optional(),
 })
 
 /** Server-side record of one face check: pass/fail only, never images or vectors. */
@@ -298,6 +309,7 @@ export type CheckIn = z.infer<typeof CheckIn>
 export type Suggestion = z.infer<typeof Suggestion>
 export type Group = z.infer<typeof Group>
 export type GroupMember = z.infer<typeof GroupMember>
+export type MemberStats = z.infer<typeof MemberStats>
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntry>
 export type FaceCheck = z.infer<typeof FaceCheck>
 
