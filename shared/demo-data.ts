@@ -1,0 +1,247 @@
+// SAMPLE DATA for the spec §14 demo. Pure and deterministic: no SDK, no I/O, no randomness.
+// One source for both the frontend mock adapter and scripts/seed-demo.ts, so they can't drift.
+// Numbers (points, streak, consistency, Determination) come from shared/rules, never hand-typed.
+import { addDays, weekStart, weekdayOf } from './rules/dates'
+import { summarise } from './rules/insights'
+import { determinationPoints } from './rules/score'
+import type {
+  CheckIn,
+  Goal,
+  Group,
+  GroupMember,
+  MemberStats,
+  Profile,
+  Session,
+  WorkoutSet,
+} from './types'
+
+export interface DemoData {
+  profiles: Profile[]
+  goals: Goal[]
+  sessions: Session[]
+  checkIns: CheckIn[]
+  group: Group
+  members: GroupMember[]
+}
+
+export const DEMO_USER_ID = 'sample-user-arjun'
+export const DEMO_GROUP_ID = 'sample-group-winter'
+export const DEMO_INVITE_CODE = 'WNTR26'
+export const DEMO_TIMEZONE = 'Asia/Kolkata'
+const WEEKS = 6
+
+const at = (date: string, hhmm: string): string => `${date}T${hhmm}:00.000+05:30`
+
+interface Person {
+  userId: string
+  name: string
+  trainingDays: number[]
+  /** Planned days (0-based, oldest first) the person skips. */
+  skip: (plannedIndex: number, date: string) => boolean
+  /** Their usual check-in: local time and feels-like °C (varies the Determination numbers). */
+  checkIn: { hhmm: string; feelsLikeC: number }
+}
+
+const people = (today: string): Person[] => {
+  const lastWeekStart = addDays(today, -7)
+  let lastWeekCount = 0
+  return [
+    {
+      // Usual 4/week, then only the first planned day of the latest week → HIGH risk (3 misses in a row).
+      userId: DEMO_USER_ID,
+      name: 'Sample: Arjun',
+      trainingDays: [1, 2, 4, 6],
+      skip: (_i, date) => date >= lastWeekStart && lastWeekCount++ > 0,
+      // §14 step 4: cold morning, before 8 am.
+      checkIn: { hhmm: '06:45', feelsLikeC: 8 },
+    },
+    {
+      userId: 'sample-friend-1',
+      name: 'Sample: Kabir',
+      trainingDays: [1, 3, 5],
+      skip: () => false,
+      checkIn: { hhmm: '06:30', feelsLikeC: 6 },
+    },
+    {
+      userId: 'sample-friend-2',
+      name: 'Sample: Meera',
+      trainingDays: [0, 2, 4, 6],
+      skip: (i) => i % 5 === 4,
+      checkIn: { hhmm: '07:15', feelsLikeC: 12 },
+    },
+    {
+      userId: 'sample-friend-3',
+      name: 'Sample: Dev',
+      trainingDays: [1, 4, 6],
+      skip: (i) => i % 3 === 2,
+      checkIn: { hhmm: '18:30', feelsLikeC: 17 },
+    },
+  ]
+}
+
+/**
+ * Six weeks of sample history. `today` is the local date (Asia/Kolkata).
+ * Arjun's history ends yesterday (today is pending); friends already trained this morning.
+ */
+export function buildDemoData(today: string): DemoData {
+  const start = addDays(today, -WEEKS * 7)
+  const createdAt = at(start, '09:00')
+  const data: DemoData = {
+    profiles: [],
+    goals: [],
+    sessions: [],
+    checkIns: [],
+    group: {
+      groupId: DEMO_GROUP_ID,
+      name: 'Winter Arc Crew (sample)',
+      inviteCode: DEMO_INVITE_CODE,
+      ownerId: DEMO_USER_ID,
+      createdAt,
+      memberCount: 0,
+      sample: true,
+    },
+    members: [],
+  }
+
+  for (const p of people(today)) {
+    const isDemoUser = p.userId === DEMO_USER_ID
+    const weeklyGoal = p.trainingDays.length
+    data.profiles.push({
+      userId: p.userId,
+      name: p.name,
+      trainingDays: p.trainingDays,
+      timezone: DEMO_TIMEZONE,
+      gymLat: 28.6139,
+      gymLng: 77.209,
+      gymRadiusM: 150,
+      locationConsent: true,
+      faceConsent: true,
+      createdAt,
+      sample: true,
+    })
+    data.goals.push({
+      userId: p.userId,
+      effectiveFrom: start,
+      weeklyGoal,
+      dailyGoal: 3,
+      trainingDays: p.trainingDays,
+    })
+
+    let planned = 0
+    const days = WEEKS * 7 + (isDemoUser ? 0 : 1)
+    for (let day = 0; day < days; day++) {
+      const date = addDays(start, day)
+      if (!p.trainingDays.includes(weekdayOf(date))) continue
+      if (p.skip(planned++, date)) continue
+      const week = Math.min(Math.floor(day / 7), WEEKS - 1)
+      const sessionId = `sample-session-${p.userId}-${date}`
+      // §14 step 5: Arjun's one latest-week session is a cold-morning, face-verified camera workout.
+      const showcase = isDemoUser && week === WEEKS - 1
+      const verifiedRun = !isDemoUser || showcase
+      const checkInId = verifiedRun ? `${date}_sample-${p.userId}` : undefined
+      // Arjun's motivation drifts down over the last weeks; friends hold steady.
+      const motivation = isDemoUser ? Math.max(1, 5 - Math.max(0, week - 2)) : 4
+      // §14 step 6: a teammate's latest-week set failed the face check and stays unverified.
+      const teammateMismatch = p.userId === 'sample-friend-1' && week === WEEKS - 1
+      const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, s) => {
+        const mismatch = teammateMismatch && s === 2
+        return {
+          setId: `${sessionId}-set-${s + 1}`,
+          sessionId,
+          exercise: 'squat',
+          reps: 10 + week,
+          durationSec: 40,
+          restSec: 90,
+          corrected: false,
+          method: verifiedRun ? 'camera' : 'manual',
+          verified: verifiedRun && !mismatch,
+          ...(verifiedRun && !mismatch ? { faceCheckId: `${date}_sample-face-${s + 1}` } : {}),
+          ...(mismatch ? { unverifiedReason: 'face_mismatch' as const } : {}),
+        }
+      })
+      data.sessions.push({
+        sessionId,
+        userId: p.userId,
+        date,
+        status: day % 9 === 4 ? 'shorter' : 'done',
+        energy: isDemoUser && week >= WEEKS - 1 ? 2 : 4,
+        motivation,
+        sleep: isDemoUser && week >= WEEKS - 1 ? 5.5 : 7.5,
+        durationSec: 2400,
+        method: verifiedRun ? 'camera' : 'manual',
+        checkInId,
+        livenessPassed: verifiedRun,
+        sets,
+      })
+      if (checkInId) {
+        const monday = weekStart(date)
+        const before = data.checkIns.filter(
+          (c) => c.userId === p.userId && c.localDate >= monday && c.points > 0,
+        ).length
+        const { points } = determinationPoints({
+          feelsLikeC: p.checkIn.feelsLikeC,
+          rain: false,
+          localHour: Number(p.checkIn.hhmm.slice(0, 2)),
+          weatherOk: true,
+          confirmedThisWeekBefore: before,
+          weeklyGoal,
+        })
+        data.checkIns.push({
+          checkInId,
+          userId: p.userId,
+          timestamp: at(date, p.checkIn.hhmm),
+          localDate: date,
+          distanceM: 40,
+          accuracyM: 20,
+          confirmed: true,
+          feelsLikeC: p.checkIn.feelsLikeC,
+          rain: false,
+          points,
+        })
+      }
+    }
+  }
+
+  // Leaderboard cache, computed exactly as the backend's memberStats() does.
+  data.members = data.profiles.map((p) => {
+    const s = demoSummary(data, p.userId, today, true)
+    const stats: MemberStats = {
+      streak: s.streak,
+      consistencyPct: s.consistencyPct,
+      determinationScore: s.determination.weekVerifiedPoints,
+      computedOn: today,
+      timezone: DEMO_TIMEZONE,
+    }
+    return {
+      groupId: DEMO_GROUP_ID,
+      userId: p.userId,
+      displayName: p.name,
+      joinedAt: createdAt,
+      stats,
+    }
+  })
+  data.group.memberCount = data.members.length
+  return data
+}
+
+/**
+ * The summary GET /insights would return for one sample user (same inputs as the backend's
+ * loadSummary). `verifiedOnly` = leaderboard view: only sessions with a face-verified set.
+ */
+export function demoSummary(d: DemoData, userId: string, today: string, verifiedOnly = false) {
+  const own = <T extends { userId: string }>(xs: T[]) => xs.filter((x) => x.userId === userId)
+  const profile = d.profiles.find((p) => p.userId === userId)
+  if (!profile) throw new Error(`unknown sample user: ${userId}`)
+  const from = addDays(today, -48)
+  const monday = weekStart(today)
+  return summarise({
+    today,
+    startDate: profile.createdAt.slice(0, 10),
+    goals: own(d.goals),
+    fallbackTrainingDays: profile.trainingDays,
+    sessions: own(d.sessions).filter(
+      (s) => s.date >= from && s.date <= today && (!verifiedOnly || s.sets.some((x) => x.verified)),
+    ),
+    checkIns: own(d.checkIns).filter((c) => c.localDate >= monday && c.localDate <= today),
+  })
+}

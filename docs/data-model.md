@@ -74,6 +74,7 @@ All additions are in `shared/types.ts`:
 - `Group.memberCount`: used for the 20-member cap.
 - `Session.sets[]`: the embedded `Set` records.
 - `sample: true` on seeded Profile and Group items.
+  The demo dataset (spec §14) is one pure function, `buildDemoData(today)` in `shared/demo-data.ts`, used by both the frontend mock adapter and `scripts/seed-demo.ts`. Its streak, consistency, points and member stats are computed with `shared/rules`. The seed writes fixed keys, so it is idempotent; `--reset` first deletes the sample users' and sample group's partitions plus the invite item.
 
 ## 3. Ownership and privacy
 

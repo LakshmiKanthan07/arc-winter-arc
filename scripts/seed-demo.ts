@@ -1,11 +1,15 @@
 // Seeds SAMPLE data into YOUR dev sandbox table. Never run against production.
-// Usage: ARC_TABLE=<sandbox table name> npx tsx scripts/seed-demo.ts --sandbox [YYYY-MM-DD]
+// Usage: ARC_TABLE=<sandbox table name> npx tsx scripts/seed-demo.ts --sandbox [--reset] [YYYY-MM-DD]
+//   Idempotent: every item has a fixed key, so a re-run overwrites instead of duplicating.
+//   --reset: first deletes everything in the sample users' and sample group's partitions
+//   (rehearsal sessions, check-ins, suggestions, face checks, anyone who joined the sample group).
 import { pathToFileURL } from 'node:url'
-import { batchWriteAll, tableName } from '../amplify/functions/_lib/db/client'
-import { keys } from '../amplify/functions/_lib/db/keys'
-import { buildDemoData, type DemoData } from './seed-demo-data'
+import { batchWriteAll, queryAll, tableName } from '../amplify/functions/_lib/db/client'
+import { groupPk, keys, userPk } from '../amplify/functions/_lib/db/keys'
+import { localDate } from '../shared/rules/dates'
+import { DEMO_TIMEZONE, buildDemoData, type DemoData } from '../shared/demo-data'
 
-export { buildDemoData } from './seed-demo-data'
+export { buildDemoData } from '../shared/demo-data'
 
 /** DemoData → table items with storage keys (docs/data-model.md §2). Pure. */
 export function toItems(d: DemoData): Record<string, unknown>[] {
@@ -23,15 +27,46 @@ export function toItems(d: DemoData): Record<string, unknown>[] {
   ]
 }
 
+/** Keys of every item in the sample partitions. Only fixed sample ids: never a prefix scan. */
+async function sampleKeys(d: DemoData): Promise<{ pk: string; sk: string }[]> {
+  const pks = [...d.profiles.map((p) => userPk(p.userId)), groupPk(d.group.groupId)]
+  const found = await Promise.all(
+    pks.map((pk) =>
+      queryAll({
+        KeyConditionExpression: 'pk = :pk',
+        ExpressionAttributeValues: { ':pk': pk },
+        ProjectionExpression: 'pk, sk',
+      }),
+    ),
+  )
+  return [
+    ...found.flat().map((i) => ({ pk: String(i.pk), sk: String(i.sk) })),
+    { pk: keys.invite(d.group.inviteCode).pk, sk: 'INVITE' },
+  ]
+}
+
+export async function seed(opts: { today: string; reset?: boolean }): Promise<number> {
+  const d = buildDemoData(opts.today)
+  if (opts.reset) {
+    const del = await sampleKeys(d)
+    await batchWriteAll(del.map((Key) => ({ DeleteRequest: { Key } })))
+  }
+  const items = toItems(d)
+  await batchWriteAll(items.map((Item) => ({ PutRequest: { Item } })))
+  return items.length
+}
+
 async function main(): Promise<void> {
-  if (!process.argv.includes('--sandbox')) {
+  const args = process.argv.slice(2)
+  if (!args.includes('--sandbox')) {
     throw new Error('Refusing to seed without --sandbox (dev sandbox tables only).')
   }
-  const today =
-    process.argv.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a)) ?? new Date().toISOString().slice(0, 10)
-  const items = toItems(buildDemoData(today))
-  await batchWriteAll(items.map((Item) => ({ PutRequest: { Item } })))
-  console.log(`Seeded ${items.length} SAMPLE items into ${tableName()} (today=${today}).`)
+  const today = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a)) ?? localDate(DEMO_TIMEZONE)
+  const reset = args.includes('--reset')
+  const n = await seed({ today, reset })
+  console.log(
+    `Seeded ${n} SAMPLE items into ${tableName()} (today=${today}${reset ? ', reset' : ''}).`,
+  )
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
