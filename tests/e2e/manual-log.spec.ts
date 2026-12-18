@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { logInToHome, onMockAdapter, requireScreens } from '../fixtures/app'
+import { logInToHome, onMockAdapter, requireScreens, signUpToOnboarding } from '../fixtures/app'
 import { denyAllPermissions } from '../fixtures/permissions'
 
 // F3 + §13 "deny camera, location, face consent in turn; manual logging still works".
@@ -98,10 +98,16 @@ test.describe('manual log still works with permissions denied (§13)', () => {
     })
   }
 
-  test('with face consent denied', async ({ page }) => {
-    test.fixme(true, 'consent screen (consent-face-*) not built yet; frontend-ui says later phase')
+  test('with face consent denied (skipped at setup)', async ({ page }) => {
     await requireScreens(page)
-    await openLog(page)
+    await signUpToOnboarding(page)
+    await page.getByTestId('onboarding-name').fill('Sample User')
+    await page.getByTestId('onboarding-submit').click()
+    await expect(page.getByTestId('setup-screen')).toBeVisible()
+    await page.getByTestId('consent-face-skip').click()
+    await page.getByTestId('setup-done').click()
+    await expect(page.getByTestId('home-screen')).toBeVisible()
+    await page.getByTestId('log-button').click()
     await fillAndSave(page, 'done')
   })
 })

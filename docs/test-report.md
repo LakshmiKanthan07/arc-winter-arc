@@ -1,5 +1,50 @@
 # ARC test report
 
+## Run 6 — 2026-12-18 (`agent/qa` rebased on main @7bcade5, all agent branches merged)
+
+| Command                                     | Result                                                                                                                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm ci`                                    | exit 0                                                                                                                                                                                                 |
+| `npm run lint`                              | pass, 0 warnings                                                                                                                                                                                       |
+| `npm run typecheck` (now includes `tests/`) | pass                                                                                                                                                                                                   |
+| `npm test`                                  | 38 files · **396 passed, 0 failed, 2 todo**                                                                                                                                                            |
+| `npm run test:e2e`, 10 full runs            | 9 runs: **82 passed, 2 skipped, 0 failed**. 1 run: 81 passed, 1 failed (`toBeVisible` element not found), which didn't recur in 4 re-runs while I tried to catch it. Reported as an unexplained flake. |
+
+### e2e determinism fixes
+
+- **Root cause of varying skip/fail counts: port sharing.** `webServer.reuseExistingServer` was on, so when another session had a dev server on 5173 the suite silently tested that app (other checkouts' code), skipping or failing at random. The suite now uses its own port (`E2E_PORT`, default 5199) and never reuses a server: a busy port fails loudly. Two `playwright test` runs at once in the same checkout still clash, so don't overlap runs.
+- **Gate race:** `requireScreens()` counted `auth-email` before React had rendered. It now waits for the first rendered element under `#root`.
+- `workers: 2`; retries stay CI-only.
+- WebKit keeps serving positions after `context.clearPermissions()`, so the "location denied" check-in test now stubs `getCurrentPosition` to return PERMISSION_DENIED (`denyGeolocationInPage`).
+
+### New tests
+
+- `tests/e2e/checkin.spec.ts` (F8/F9):
+  - no opt-in → asks for setup and still offers a manual log
+  - opt in → save gym → check in → result with distance, weather and points
+  - permission denied → clear message and the manual-log offer
+- `tests/e2e/groups.spec.ts` (F15):
+  - empty state
+  - join by code → 3 tabs × 4 rows, with no risk/reason/sleep/motivation/energy text, and the "face-verified" note
+  - unknown code → error
+  - create → 6-character invite code
+  - leave → group gone
+- `tests/e2e/settings.spec.ts` (F17):
+  - delete all (behind a confirm) → back to auth
+  - remove face (behind a confirm)
+  - sign out
+- `manual-log.spec.ts`: logging still works when face consent is skipped at setup (was fixme).
+- `tests/unit/handlers/delete-me.test.ts` (§13): `DELETE /me` through the **real** profile handler + real DynamoDB repository (SDK mocked). It checks that the face is deleted, the caller leaves every group (member row deleted and memberCount decremented in each), and only `USER#u1` keys are batch-deleted. With no token: 401 and nothing deleted. The in-memory test repo doesn't model memberships on delete, so this goes through the real repo.
+- Leaderboard four-field whitelist: already asserted by backend at `amplify/functions/groups/groups.test.ts:192` (the four fields plus derived `rank` and `isMe`, with no risk/sleep/motivation/energy/userId). The e2e above adds the UI-side check.
+
+### Still skipped
+
+- "request body never carries server-decided fields" ×2: the app runs on the mock API adapter (no network calls).
+
+### Bugs filed
+
+None this run.
+
 ## Run 5 — 2026-12-17 (`agent/backend` @07b6727, all §11 handlers)
 
 | Command (throwaway worktree of `origin/agent/backend`, with QA `tests/` copied in) | Result                                      |

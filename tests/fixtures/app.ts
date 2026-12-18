@@ -12,6 +12,9 @@ export const SAMPLE_USER = {
  */
 export async function requireScreens(page: Page) {
   await page.goto('/')
+  // Wait for React to render before counting, or a slow first paint looks like "no screens"
+  // and the test skips at random (seen as varying skip counts under parallel load).
+  await expect(page.locator('#root > *').first()).toBeVisible()
   test.fixme(
     (await page.getByTestId('auth-email').count()) === 0,
     'auth/onboarding/log screens not on this branch yet',
@@ -40,4 +43,11 @@ export async function logInToHome(page: Page) {
 /** True while the app runs on the mock API adapter (no network calls to check). */
 export async function onMockAdapter(page: Page) {
   return (await page.getByTestId('sample-data-banner').count()) > 0
+}
+
+/** Home → Settings → Setup (location and face opt-ins). */
+export async function openSetup(page: Page) {
+  await page.getByTestId('nav-settings').click()
+  await page.getByTestId('settings-setup').click()
+  await expect(page.getByTestId('setup-screen')).toBeVisible()
 }

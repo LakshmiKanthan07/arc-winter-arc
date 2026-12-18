@@ -1,4 +1,4 @@
-import type { BrowserContext } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import type { MockPosition } from './geolocation'
 
 /** Grant location and place the device at `pos`. */
@@ -15,4 +15,21 @@ export async function denyAllPermissions(context: BrowserContext) {
 /** Grant the camera (Chromium serves a fake device via the launch flags in playwright.config.ts). */
 export async function grantCamera(context: BrowserContext) {
   await context.grantPermissions(['camera'])
+}
+
+/**
+ * Make the page's geolocation answer PERMISSION_DENIED from now on. Deterministic in every engine:
+ * WebKit keeps serving positions after context.clearPermissions() mid-test.
+ */
+export async function denyGeolocationInPage(page: Page) {
+  await page.evaluate(() => {
+    navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+      fail?.({
+        code: 1,
+        message: 'denied',
+        PERMISSION_DENIED: 1,
+        POSITION_UNAVAILABLE: 2,
+        TIMEOUT: 3,
+      } as GeolocationPositionError)
+  })
 }

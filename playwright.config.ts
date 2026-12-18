@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const PORT = 5173
+// Own port, never reused: with reuseExistingServer the suite silently tested whatever app another
+// session had on 5173 (other checkouts), which made skip/fail counts vary between runs.
+const PORT = Number(process.env.E2E_PORT ?? 5199)
 // Dev server is plain http on localhost today (a secure context, so camera/geolocation work).
 // If frontend switches `npm run dev` to HTTPS, change to https and keep ignoreHTTPSErrors.
 const baseURL = `http://localhost:${PORT}`
@@ -10,6 +12,9 @@ const MOBILE = { width: 375, height: 812 }
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
+  // One Vite dev server serves every worker; more than 2 slowed first paint enough to flake.
+  // Don't run two `playwright test` processes at once: they share the server on this port.
+  workers: 2,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
@@ -40,7 +45,7 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --port ${PORT} --strictPort`,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 })
