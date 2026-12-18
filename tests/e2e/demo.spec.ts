@@ -50,7 +50,9 @@ test.describe('spec §14 demo', () => {
       await page.getByTestId('checkin-button').click()
       await page.getByTestId('checkin-now').click()
       await expect(page.getByTestId('checkin-result')).toHaveAttribute('data-confirmed', 'true')
-      await expect(page.getByTestId('checkin-breakdown')).toContainText(/cold \d+/)
+      await expect(page.getByTestId('checkin-breakdown')).toContainText(
+        /Cold: feels like -?\d+ °C\s*\+\d+/,
+      )
       const points = Number((await page.getByTestId('checkin-points').innerText()).replace('+', ''))
       expect(points, 'cold bonus on top of the 10-point base').toBeGreaterThan(10)
     })
