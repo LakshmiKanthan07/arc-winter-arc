@@ -33,3 +33,16 @@ export async function denyGeolocationInPage(page: Page) {
       } as GeolocationPositionError)
   })
 }
+
+/**
+ * Make getUserMedia reject with NotAllowedError (what a "Block" tap gives). Needed because Chromium's
+ * --use-fake-ui-for-media-stream (playwright.config.ts) auto-accepts every camera prompt.
+ */
+export async function denyCameraInPage(page: Page) {
+  await page.evaluate(() => {
+    // Playwright's WebKit on Windows has no mediaDevices at all, which the app also treats as no camera.
+    if (!navigator.mediaDevices) return
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException('Permission denied', 'NotAllowedError'))
+  })
+}

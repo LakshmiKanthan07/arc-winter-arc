@@ -56,3 +56,55 @@ Test types: **unit** = Vitest on `shared/rules/` · **handler** = Vitest on Lamb
 | No stack traces in error bodies                                                                                  | handler                         | planned |
 | Every data view has loading / empty / error states                                                               | e2e                             | planned |
 | `prefers-reduced-motion` respected                                                                               | e2e (`reducedMotion: 'reduce'`) | planned |
+
+## Manual real-device scripts
+
+These need a real phone, real people and (for M2) AWS Rekognition. Run them on the deployed dev sandbox over HTTPS, never production. Record every result in `docs/test-report.md` with the date, device, browser and tester initials. Never record names, faces or video. Every participant gives verbal consent first and can stop at any time. Nobody does reps through pain.
+
+### M1 — Rep counting accuracy (F10, F11, §13)
+
+Setup: phone on a stand at hip height, 2–3 m away, side-on, whole body in view, good light. Live set → pick the exercise → target 10 → Start with camera. Face check off, unless running M2.
+
+| Step | Do | Record |
+|---|---|---|
+| 1 | Each person does exactly 10 reps at a normal pace, counted aloud by an observer | the count on screen (`rep-count`) |
+| 2 | Repeat once fast and once slow | both counts |
+| 3 | Repeat with the phone at about 45° instead of side-on | the count (expected to be worse; this tells users how to set up) |
+
+- People: at least 3 per exercise, with different heights and clothing (loose vs fitted).
+- Exercises: squat (Must), push-up and curl (Should).
+- Report per exercise: the number of sets counted exactly right out of the sets done, and the largest error.
+- Pass bar: squats exact in ≥ 80 % of normal-pace sets. Below that, file a frontend-ui bug with the angle data.
+- Also check:
+  - the fire grows when reps come less than 4 s apart, and fades after a pause of 4 s or more
+  - the target rep flares gently, with no flashing, shaking or sound
+  - with *Reduce motion* on, the animation is calm
+  - Finish → Save → the set appears under Log workout → Today's sets (F13)
+
+### M2 — Face verification (F14, §13). Needs Rekognition on the dev sandbox.
+
+| # | Case | Steps | Expected |
+|---|---|---|---|
+| 2a | Enrol | Setup → face opt-in → enrol (liveness) | Enrolled. Settings shows Remove my face. No image is stored: only the faceId, checked by backend-api in the collection |
+| 2b | Owner passes | Owner starts a camera set | Badge "Face matched". The saved set is verified |
+| 2c | Other person | A second consenting person starts a camera set on the owner's phone | Badge says unverified (face_mismatch). The set still saves and the workout is not blocked |
+| 2d | Printed photo | Hold a printed photo of the owner (owner's consent) up to the camera during liveness | Liveness fails (liveness_failed). Set unverified, not blocked |
+| 2e | Video on another phone | Play a video of the owner (owner's consent) to the camera during liveness | Liveness fails. Set unverified |
+| 2f | Second person walks in | Owner verified, mid-set a second person walks into frame | The set saves as unverified (second_person) |
+| 2g | Tracking lost | Owner steps out of frame for more than 2 s mid-set | The set saves as unverified (tracking_lost) |
+| 2h | Remove face | Settings → Remove my face → confirm | The next camera set shows unverified (no_face_enrolled). backend-api confirms the faceId is gone from the collection |
+
+Leaderboard follow-up: after 2b and 2c, the teammate's Determination Score on the leaderboard counts only verified days (spec §14 demo).
+
+### M3 — iPhone Safari (and an ordinary Android) (§13)
+
+On iPhone Safari (latest iOS) and one mid-range Android with Chrome:
+
+1. Sign up → onboarding → setup: the location prompt appears only after tapping "I'm at my gym now". Allow it.
+2. Check in at the gym → result with distance, weather and points. Repeat about 200 m away → not confirmed (outside_radius).
+3. Settings → Safari site settings → deny location → check in → clear message, and manual logging still works.
+4. Live set → camera prompt → allow → reps count. Then deny the camera → falls back to the timer.
+5. Face enrolment liveness completes on iPhone (front camera, Safari).
+6. Clip save (F18, Could): record and save to the phone's photos/files, if built.
+7. Layout at the phone's real width: no sideways scroll, buttons at least 44 px, text readable in sunlight. Reduce Motion is respected.
+8. Settings → Delete all data → back to sign-up. Logging in again finds no data.
