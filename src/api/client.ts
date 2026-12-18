@@ -123,6 +123,7 @@ export function mockClient(opts: { delayMs?: number; insights?: () => Insights }
   }
   let sessions = sampleSessions()
   let groups: GroupSummary[] = []
+  let answered: Exclude<SuggestionResponse, 'pending'> | null = null
   let n = 0
   const needConsent = (ok: boolean) => {
     if (!ok) throw new ApiError(403, 'consent_required', 'Consent required')
@@ -188,10 +189,22 @@ export function mockClient(opts: { delayMs?: number; insights?: () => Insights }
     },
     async getInsights() {
       await wait()
-      return insights()
+      const ins = insights()
+      const sg = ins.suggestion
+      if (!sg || !answered) return ins
+      // Accepting a lower target appends a goal, so this week's target drops (like the server).
+      const lowered = answered === 'accepted' && sg.type === 'lower_target' && sg.proposedWeeklyGoal
+      return {
+        ...ins,
+        suggestion: { ...sg, response: answered },
+        determination: lowered
+          ? { ...ins.determination, weeklyCap: sg.proposedWeeklyGoal! }
+          : ins.determination,
+      }
     },
-    async respondSuggestion() {
+    async respondSuggestion(_id, response) {
       await wait()
+      answered = response
     },
     async createLivenessSession() {
       await wait()

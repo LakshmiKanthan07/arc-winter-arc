@@ -37,7 +37,7 @@ export function sampleInsights(): Insights {
     },
     streak: 0,
     consistencyPct: 12.5,
-    determination: { weekPoints: 25, weekVerifiedPoints: 0, weeklyCap: 3, checkInsCounted: 1 },
+    determination: { weekPoints: 25, weekVerifiedPoints: 0, weeklyCap: 4, checkInsCounted: 1 },
     progress: [
       {
         weekStart: '2026-11-09',

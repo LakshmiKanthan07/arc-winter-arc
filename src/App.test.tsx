@@ -60,9 +60,13 @@ test('home shows loading, then risk, reasons, streak and suggestion; accept is s
   expect(screen.getByTestId('risk-reasons').textContent).toMatch(/in a row/)
   expect(screen.getByTestId('streak').textContent).toBe('0')
   expect(screen.getByTestId('suggestion').textContent).toMatch(/Try 2 a week/)
+  expect(screen.getByTestId('risk-stats').textContent).toMatch(/1 of 8 done.*3 missed in a row/)
+  expect(screen.getByTestId('weekly-goal').textContent).toMatch(/ of 4$/)
   fireEvent.click(screen.getByTestId('suggestion-accept'))
   expect((await screen.findByTestId('suggestion-response')).textContent).toMatch(/Accepted/)
   expect(respond).toHaveBeenCalledWith('sample-1', 'accepted')
+  // The accepted 2-a-week target shows in the weekly goal right away.
+  await waitFor(() => expect(screen.getByTestId('weekly-goal').textContent).toMatch(/ of 2$/))
 })
 
 test('home shows an error with retry, and the insufficient-data empty state', async () => {
