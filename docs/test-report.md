@@ -1,5 +1,80 @@
 # ARC test report
 
+## Run 8 — 2026-12-18 (tests for review findings B1–B3)
+
+New `tests/unit/handlers/review-fixes.test.ts`: black-box through the real sessions and groups handlers on one shared in-memory repo. While a bug is still present, its test is `it.fails`. That keeps the build green, and the test turns red as soon as the fix lands, so it has to be flipped to `it`. Every `it.fails` was probed as a plain `it` to confirm it fails on the bug assertion itself, not on setup.
+
+| Test                                                       | main @e3b1d9b                  | `agent/backend` (with 3de162d)                                          |
+| ---------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------- |
+| B1 control: own passed check → verified                    | pass                           | pass                                                                    |
+| B1 one faceCheckId on 3 sets → ≤ 1 verified                | expected fail (got 3)          | **fixed** → shows as a failure until flipped to `it`                    |
+| B1 same faceCheckId in a later POST → not verified again   | expected fail (`[true, true]`) | expected fail (backend needs `WorkoutSet.faceCheckId` from data-dynamo) |
+| B2 today → 201, yesterday → 201, tomorrow → 400            | pass                           | pass                                                                    |
+| B2 2 days ago → 400                                        | expected fail (got 201)        | expected fail (waiting on the human)                                    |
+| B3 control: verified sessions on 3 planned days → streak 3 | pass                           | pass                                                                    |
+| B3 manual-only sessions → streak 0, consistency 0          | expected fail                  | expected fail (waiting on the human, per backend)                       |
+
+On this branch: `npx vitest run tests/unit/handlers` → **7 passed, 4 expected fail, 0 failed**.
+
+**Merge note:** when `agent/backend` @3de162d (or later) lands, flip `it.fails('reusing one faceCheckId on 3 sets …')` to `it`. It will fail on main until then, by design.
+
+B4 is closed as won't-fix for now. Every function writes to the table (backend-api), so read-write is the narrowest grant at table level; leading-key IAM conditions would be later hardening.
+
+## Run 7 — 2026-12-18 (main @e3b1d9b + `agent/qa` @7af4816)
+
+| Command                              | Result                                                                                                                                                                                                                                                                                    |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm ci`                             | exit 0                                                                                                                                                                                                                                                                                    |
+| `npm run lint` / `npm run typecheck` | pass / pass                                                                                                                                                                                                                                                                               |
+| `npm test`                           | 40 files · **418 passed, 0 failed, 2 todo**                                                                                                                                                                                                                                               |
+| `npm run test:e2e`, 5 full runs      | 4 runs: **88 passed, 4 skipped, 0 failed**. 1 run: 87 passed, 1 failed (an `expect(...).toEqual` deep-equality failure, not caught in detail). It didn't recur in 15 repeats of the suspect test (`live-set` "video never leaves") or 3 more full runs. Reported as an unexplained flake. |
+
+Skipped, with reasons:
+
+- request-body field check ×2: mock API adapter, no network calls
+- live-set "pose model unavailable" and "video never leaves" on WebKit ×2: Chromium's fake camera device only
+
+### Fixes and new tests
+
+- **WebKit onboarding skips on main** (organizer's 79/5): `requireScreens()` still raced. `#root > *` matched the sample-data banner, which paints before the `/auth` redirect renders the form. It now waits for the ARC heading. 3 runs → 82 passed / 2 skipped (before Live set was added).
+- `tests/e2e/live-set.spec.ts` (F10–F13, F16):
+  - timer set → count by hand (+ correction) → save → shows under Log → Today's sets as "5 reps (timer"
+  - camera denied → timer fallback, and the set saves
+  - pose model unreachable (CDN blocked) → timer fallback, and the set saves
+  - no non-GET request while the camera runs
+- `denyCameraInPage()`: Chromium's `--use-fake-ui-for-media-stream` auto-accepts camera prompts, so a real denial has to be stubbed.
+- **Not automatable here (now manual script M1/M2):** real rep counting and the verified badge. They need the MediaPipe model plus a recorded video of a real person, and Rekognition. Rep logic is unit-tested in `src/pose/*.test.ts`.
+- `docs/test-plan.md` → new "Manual real-device scripts":
+  - M1: rep accuracy, 10 reps × ≥ 3 people × exercise, pass bar 80 % exact for squats
+  - M2: face cases — enrol, owner, other person, printed photo, video replay, second person, tracking lost, remove face
+  - M3: iPhone Safari + Android
+
+### /review-project of main @e3b1d9b (read-only)
+
+| #   | Severity                  | Owner               | Finding                                                                                                                                                                                      |
+| --- | ------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1  | medium                    | backend-api         | `amplify/functions/sessions/sessions.ts:72-76`: one passed face check (`faceCheckId`) verifies any number of sets. Spec §6.6 has one still frame per set.                                    |
+| B2  | medium (spec question)    | backend-api / human | `sessions.ts:62` accepts any past date, so a missed planned day can be backfilled later and changes streak, consistency, risk and the leaderboard. Spec §6.1: no log by end of day = missed. |
+| B3  | low (spec drift question) | backend-api / human | Leaderboard streak and consistency count unverified sessions (`shared/rules/insights.ts:41-56,143` → `groups.ts:60-61`). Spec §6.7 says "Only verified data counts".                         |
+| B4  | low                       | backend-api         | `amplify/backend.ts:44-53`: every function gets read-write on the whole table, including any that only read.                                                                                 |
+| F1  | nit                       | frontend-ui         | `src/screens/LiveSet.tsx`: duplicate `data-testid="live-timer"` (hidden camera overlay + timer).                                                                                             |
+| L1  | info                      | —                   | `trackingIssue` (second person / tracking lost) is reported by the client, which is inherent to on-device pose. A modified client can omit it. Noted for the pitch's limits.                 |
+
+Passed:
+
+- userId comes only from the JWT (`_lib/http.ts` router), and non-members get 404.
+- Zod strict on every input, with no stack traces in responses.
+- No secrets, `.env*` or `amplify_outputs.json` committed.
+- CORS is localhost + `ARC_ALLOWED_ORIGINS`.
+- The server decides `verified`, `confirmed` and `points`.
+- Leaderboard field whitelist.
+- Check-in coordinates are discarded, and weather lookups are rounded to 0.01°.
+- Consent is checked on the face and location routes, and withdrawing consent deletes the gym or the face.
+- `DELETE /me` covers face, groups and records.
+- Reduced motion; loading, empty and error states; timer/manual fallbacks.
+- Pain → see a professional, with no shaming copy.
+- Rep thresholds and the 2 s tracking-lost rule match the spec.
+
 ## Run 6 — 2026-12-18 (`agent/qa` rebased on main @7bcade5, all agent branches merged)
 
 | Command                                     | Result                                                                                                                                                                                                 |
