@@ -61,7 +61,7 @@ export function Onboarding() {
 
   return (
     <main className="mx-auto max-w-md p-6">
-      <h1 className="font-heading text-4xl font-bold uppercase">Set your arc</h1>
+      <h1 className="stat text-5xl">Set your arc</h1>
       <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-4">
         <label className="flex flex-col gap-1">
           Name

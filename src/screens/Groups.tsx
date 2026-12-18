@@ -14,7 +14,7 @@ export function Groups() {
   const [version, setVersion] = useState(0)
   return (
     <section className="flex flex-col gap-4 p-4">
-      <h1 className="font-heading text-4xl font-bold uppercase">Groups</h1>
+      <h1 className="stat text-5xl">Groups</h1>
       <AsyncView
         key={version}
         load={api.listGroups}
@@ -234,8 +234,11 @@ export function GroupBoard() {
       <AsyncView load={load} isEmpty={(b) => b.entries.length === 0} empty={<p>No members yet.</p>}>
         {(b) => (
           <>
-            <h1 className="font-heading text-3xl font-bold uppercase">{b.group.name}</h1>
-            <ol data-testid="leaderboard" className="flex flex-col gap-2">
+            <h1 className="stat text-4xl">{b.group.name}</h1>
+            <ol
+              data-testid="leaderboard"
+              className="divide-y divide-frost overflow-hidden rounded-xl bg-white"
+            >
               {b.entries.map((e) => {
                 const top = Math.max(...b.entries.map(tab.num), 0)
                 const share = top > 0 ? tab.num(e) / top : 0
@@ -243,11 +246,11 @@ export function GroupBoard() {
                   <li
                     key={`${e.rank}-${e.displayName}`}
                     data-testid="leaderboard-row"
-                    className={`rounded-xl p-3 ${e.isMe ? 'bg-action/10 ring-2 ring-action' : 'bg-white'}`}
+                    className={`p-3 ${e.isMe ? 'border-l-4 border-action bg-action/5' : ''}`}
                   >
                     <div className="flex items-center gap-3">
                       <span
-                        className={`flex size-8 items-center justify-center rounded-full font-heading text-lg font-bold ${e.rank === 1 ? 'bg-fire text-white' : 'bg-navy/5'}`}
+                        className={`stat flex size-8 items-center justify-center rounded-full text-lg ${e.rank === 1 ? 'bg-fire text-white' : 'bg-icy'}`}
                       >
                         {e.rank}
                       </span>
@@ -255,16 +258,16 @@ export function GroupBoard() {
                         {e.displayName}
                         {e.isMe && ' (you)'}
                       </span>
-                      <span className="font-heading text-2xl font-bold">
+                      <span className="stat text-3xl">
                         {tab.value(e)}
                         {tab.unit && (
-                          <span className="ml-1 text-sm font-semibold text-navy/60">
+                          <span className="ml-1 text-sm font-semibold not-italic text-navy/60">
                             {tab.unit}
                           </span>
                         )}
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 rounded-full bg-navy/5" aria-hidden>
+                    <div className="mt-2 h-1.5 rounded-full bg-icy" aria-hidden>
                       <div
                         className={`h-full rounded-full ${e.rank === 1 ? 'bg-fire' : 'bg-action'} motion-safe:transition-[width] motion-safe:duration-500`}
                         style={{ width: `${Math.round(share * 100)}%` }}

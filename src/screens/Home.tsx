@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
-import type { DayOutcome, Insights, RiskLevel, Suggestion } from '../api/types'
+import type { DayOutcome, Insights, RiskLevel, Session, Suggestion } from '../api/types'
 import { suggestionText } from './copy'
 import { AsyncView } from '../components/AsyncView'
 
@@ -22,31 +22,48 @@ const OUTCOME_STYLE: Record<DayOutcome, string> = {
 export function Home() {
   const api = useApi()
   return (
-    <section data-testid="home-screen" className="flex flex-col gap-4 p-4">
-      <h1 className="font-heading text-4xl font-bold uppercase">Your arc</h1>
-      <AsyncView load={api.getInsights}>{(data) => <HomeContent data={data} />}</AsyncView>
-      <Link
-        to="/live"
-        data-testid="start-button"
-        className="rounded-xl bg-fire p-4 text-center font-heading text-2xl font-bold uppercase text-white"
-      >
-        Start workout
-      </Link>
-      <div className="grid grid-cols-2 gap-3">
+    <section data-testid="home-screen" className="flex flex-col gap-4 pb-4">
+      <header className="bg-navy px-4 pt-6 pb-5 text-white">
+        <h1 className="stat text-5xl">Your arc</h1>
+        <p className="mt-1 text-white/65">Show up, even when it’s cold.</p>
         <Link
-          to="/checkin"
-          data-testid="checkin-button"
-          className="rounded-xl bg-navy p-4 text-center font-semibold text-white"
+          to="/live"
+          data-testid="start-button"
+          className="mt-5 block rounded-xl bg-fire p-4 text-center font-heading text-2xl font-bold italic text-white"
         >
-          Check in
+          Start workout
         </Link>
-        <Link
-          to="/log"
-          data-testid="log-button"
-          className="rounded-xl bg-action p-4 text-center font-semibold text-white"
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <Link
+            to="/checkin"
+            data-testid="checkin-button"
+            className="rounded-xl border border-white/25 p-3 text-center font-semibold"
+          >
+            Check in
+          </Link>
+          <Link
+            to="/log"
+            data-testid="log-button"
+            className="rounded-xl border border-white/25 p-3 text-center font-semibold"
+          >
+            Log workout
+          </Link>
+        </div>
+      </header>
+      <div className="flex flex-col gap-4 px-4">
+        <AsyncView load={api.getInsights}>{(data) => <HomeContent data={data} />}</AsyncView>
+        <h2 className="mt-2 font-heading text-2xl font-bold">Recent sessions</h2>
+        <AsyncView
+          load={api.getSessions}
+          isEmpty={(s) => s.length === 0}
+          empty={
+            <p className="rounded-xl bg-white p-4 text-navy/70">
+              No sessions yet. Each workout you log shows up here.
+            </p>
+          }
         >
-          Log workout
-        </Link>
+          {(sessions) => <Feed sessions={sessions} />}
+        </AsyncView>
       </div>
     </section>
   )
@@ -56,7 +73,7 @@ const RISK_STYLE: Record<RiskLevel, string> = {
   insufficient_data: 'bg-white',
   low: 'bg-white border-l-4 border-action',
   moderate: 'bg-white border-l-4 border-fire/60',
-  high: 'bg-fire/10 border-l-4 border-fire',
+  high: 'bg-white border-l-4 border-fire',
 }
 
 const RISK_LEAD: Partial<Record<RiskLevel, string>> = {
@@ -75,9 +92,42 @@ function HomeContent({ data: initial }: { data: Insights }) {
 
   return (
     <>
+      <article className="rounded-xl bg-white">
+        <div className="grid grid-cols-3 divide-x divide-frost py-4 text-center">
+          <Stat label="day streak" value={data.streak} testId="streak" fire={data.streak > 0} />
+          <Stat
+            label="sessions this week"
+            value={`${doneThisWeek} of ${data.determination.weeklyCap}`}
+            testId="weekly-goal"
+          />
+          <Stat
+            label="points this week"
+            value={data.determination.weekPoints}
+            testId="determination-score"
+          />
+        </div>
+        <ol aria-label="This week" className="flex justify-between gap-1 border-t border-frost p-3">
+          {data.week.map((d) => {
+            const day = new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, {
+              weekday: 'narrow',
+            })
+            return (
+              <li
+                key={d.date}
+                title={`${d.date}: ${d.outcome}`}
+                className={`flex h-9 flex-1 items-center justify-center rounded-full text-sm font-semibold ${OUTCOME_STYLE[d.outcome]}`}
+              >
+                {day}
+                <span className="sr-only"> {d.outcome}</span>
+              </li>
+            )
+          })}
+        </ol>
+      </article>
+
       <article className={`rounded-xl p-4 ${RISK_STYLE[risk.level]}`} data-testid="risk-card">
         <h2
-          className="font-heading text-3xl font-bold uppercase"
+          className="font-heading text-3xl font-bold"
           data-testid="risk-level"
           data-risk={risk.level}
         >
@@ -93,12 +143,12 @@ function HomeContent({ data: initial }: { data: Insights }) {
             {(risk.plannedDays !== undefined || risk.missedInARow) && (
               <div className="mt-3 flex flex-wrap gap-2" data-testid="risk-stats">
                 {risk.plannedDays !== undefined && (
-                  <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold">
+                  <span className="rounded-full bg-icy px-3 py-1 text-sm font-semibold">
                     {risk.completedDays ?? 0} of {risk.plannedDays} done · 14 days
                   </span>
                 )}
                 {!!risk.missedInARow && (
-                  <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold">
+                  <span className="rounded-full bg-icy px-3 py-1 text-sm font-semibold">
                     {risk.missedInARow} missed in a row
                   </span>
                 )}
@@ -118,83 +168,98 @@ function HomeContent({ data: initial }: { data: Insights }) {
       </article>
 
       {data.suggestion && <SuggestionCard suggestion={data.suggestion} onAnswered={refresh} />}
-
-      <article className="rounded-xl bg-white p-4">
-        <WeekArc done={doneThisWeek} goal={data.determination.weeklyCap} />
-        <ol aria-label="This week" className="mt-3 flex justify-between gap-1">
-          {data.week.map((d) => {
-            const day = new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, {
-              weekday: 'narrow',
-            })
-            return (
-              <li
-                key={d.date}
-                title={`${d.date}: ${d.outcome}`}
-                className={`flex h-10 flex-1 items-center justify-center rounded-full text-sm font-semibold ${OUTCOME_STYLE[d.outcome]}`}
-              >
-                {day}
-                <span className="sr-only"> {d.outcome}</span>
-              </li>
-            )
-          })}
-        </ol>
-      </article>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Stat label="Streak" value={data.streak} testId="streak" />
-        <Stat
-          label="Determination this week"
-          value={data.determination.weekPoints}
-          testId="determination-score"
-        />
-      </div>
     </>
   )
 }
 
-/** Half-ring showing this week's sessions against the weekly goal. */
-function WeekArc({ done, goal }: { done: number; goal: number }) {
-  const pct = goal > 0 ? Math.min(1, done / goal) : 0
+function Stat({
+  label,
+  value,
+  testId,
+  fire = false,
+}: {
+  label: string
+  value: number | string
+  testId: string
+  fire?: boolean
+}) {
   return (
-    <div className="relative mx-auto w-56" data-testid="week-arc">
-      <svg viewBox="0 0 200 110" className="w-full" aria-hidden>
-        <path
-          d="M 15 100 A 85 85 0 0 1 185 100"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="16"
-          strokeLinecap="round"
-          className="text-navy/10"
-        />
-        <path
-          d="M 15 100 A 85 85 0 0 1 185 100"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="16"
-          strokeLinecap="round"
-          pathLength={100}
-          strokeDasharray="100"
-          strokeDashoffset={100 - pct * 100}
-          className={`${pct >= 1 ? 'text-fire' : 'text-action'} motion-safe:transition-[stroke-dashoffset] motion-safe:duration-700`}
-        />
-      </svg>
-      <p className="absolute inset-x-0 bottom-0 text-center">
-        <span className="font-heading text-4xl font-bold" data-testid="weekly-goal">
-          {done} of {goal}
-        </span>
-        <span className="block text-sm text-navy/60">sessions this week</span>
+    <div className="px-2">
+      <p className={`stat text-4xl ${fire ? 'text-fire' : ''}`} data-testid={testId}>
+        {value}
       </p>
+      <p className="mt-1 text-xs text-navy/60">{label}</p>
     </div>
   )
 }
 
-function Stat({ label, value, testId }: { label: string; value: number; testId: string }) {
+const STATUS_TEXT: Record<Session['status'], string> = {
+  done: 'Done',
+  shorter: 'Shorter',
+  skipped: 'Skipped',
+}
+const EXERCISE_TEXT: Record<string, string> = { squat: 'Squats', pushup: 'Push-ups', curl: 'Curls' }
+
+const clock = (sec: number) =>
+  sec >= 3600
+    ? `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')} h`
+    : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+
+/** Recent sessions as a training log: newest first, one panel, hairline between entries. */
+function Feed({ sessions }: { sessions: Session[] }) {
+  const recent = [...sessions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   return (
-    <div className="rounded-xl bg-white p-4">
-      <p className="text-sm text-navy/60">{label}</p>
-      <p className="font-heading text-4xl font-bold" data-testid={testId}>
-        {value}
-      </p>
+    <ol data-testid="session-feed" className="divide-y divide-frost rounded-xl bg-white">
+      {recent.map((s) => {
+        const reps = s.sets.reduce((n, set) => n + set.reps, 0)
+        const verified = s.sets.filter((set) => set.verified).length
+        const names = [...new Set(s.sets.map((set) => EXERCISE_TEXT[set.exercise] ?? set.exercise))]
+        return (
+          <li key={s.sessionId} className="p-4" data-testid="feed-entry">
+            <p className="flex items-center justify-between text-sm text-navy/60">
+              {new Date(`${s.date}T00:00:00`).toLocaleDateString(undefined, {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+              })}
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.status === 'skipped' ? 'bg-navy/5' : 'bg-action/10 text-action'}`}
+              >
+                {STATUS_TEXT[s.status]}
+              </span>
+            </p>
+            <h3 className="mt-1 font-heading text-xl font-bold">
+              {s.status === 'skipped'
+                ? 'Rest taken'
+                : names.length
+                  ? names.join(', ')
+                  : 'Logged by hand'}
+            </h3>
+            {s.status !== 'skipped' && (
+              <dl className="mt-2 flex gap-5">
+                <FeedStat label="Reps" value={reps} />
+                <FeedStat label="Time" value={clock(s.durationSec)} />
+                <FeedStat label="Sets" value={s.sets.length} />
+              </dl>
+            )}
+            {(s.checkInId || verified > 0) && (
+              <p className="mt-2 flex gap-3 text-xs font-semibold text-action">
+                {s.checkInId && <span>At the gym ✓</span>}
+                {verified > 0 && <span>{verified} face-verified</span>}
+              </p>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function FeedStat({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="flex flex-col-reverse">
+      <dt className="text-xs text-navy/60">{label}</dt>
+      <dd className="stat text-2xl">{value}</dd>
     </div>
   )
 }
@@ -229,9 +294,9 @@ function SuggestionCard({
     <article
       data-testid="suggestion"
       data-type={suggestion.type}
-      className="-mt-2 rounded-xl border-2 border-action bg-white p-4"
+      className="rounded-xl border-2 border-action bg-white p-4"
     >
-      <h2 className="font-heading text-xl font-bold uppercase text-action">One thing to try</h2>
+      <h2 className="font-heading text-xl font-bold text-action">One thing to try</h2>
       <p className="mt-1">{suggestionText(suggestion)}</p>
       {response === 'pending' ? (
         <div className="mt-3 flex gap-3">

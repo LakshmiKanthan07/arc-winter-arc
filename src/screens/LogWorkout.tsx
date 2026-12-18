@@ -84,7 +84,7 @@ export function LogWorkout() {
   if (state === 'saved')
     return (
       <section className="p-4" data-testid="log-saved" role="status">
-        <h1 className="font-heading text-4xl font-bold uppercase">Logged</h1>
+        <h1 className="stat text-5xl">Logged</h1>
         <p className="mt-2">Saved. Showing up and logging it is what keeps the arc going.</p>
         {saved.length > 0 && (
           <div className="mt-3">
@@ -111,7 +111,7 @@ export function LogWorkout() {
 
   return (
     <section className="p-4">
-      <h1 className="font-heading text-4xl font-bold uppercase">Log workout</h1>
+      <h1 className="stat text-5xl">Log workout</h1>
       <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-4">
         <fieldset>
           <legend className="font-semibold">How did it go?</legend>

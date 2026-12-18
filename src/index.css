@@ -7,6 +7,8 @@
   --color-navy: #0f2038;
   --color-action: #1f55c4;
   --color-fire: #f97316;
+  /* Hairline dividers between stats and feed entries. */
+  --color-frost: #d6e0eb;
   --font-heading: 'Barlow Condensed', sans-serif;
   --font-sans: 'Barlow', system-ui, sans-serif;
   /* One gentle fade-up on reveal; no loop, no flash. Use with motion-safe: only. */
@@ -21,4 +23,13 @@
 
 body {
   @apply bg-icy text-navy font-sans antialiased;
+}
+
+/* Stat numerals: condensed italic with fixed-width digits, like a race bib. */
+@utility stat {
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
