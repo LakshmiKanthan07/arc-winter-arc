@@ -37,6 +37,7 @@ const toSet = (
   sessionId: string,
   profile: Profile,
   faceCheck: FaceCheck | undefined,
+  faceCheckUsed: boolean,
 ): WorkoutSet => {
   const { faceCheckId, trackingIssue, ...fields } = s
   const verification = decideSetVerification({
@@ -49,6 +50,7 @@ const toSet = (
         ...(faceCheck.reason && { reason: faceCheck.reason }),
       },
     }),
+    faceCheckUsed,
     faceConsent: profile.faceConsent,
     faceEnrolled: profile.faceId !== undefined,
   })
@@ -78,6 +80,10 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
       const livenessToday = (await repo.listFaceChecks(userId, fields.date)).some(
         (c) => c.kind === 'liveness' && c.passed,
       )
+      // One still verifies one set: the first set carrying an id uses it up.
+      // shortcut: only within this request; also seed from stored sets once WorkoutSet keeps faceCheckId.
+      const usedBefore = (i: number) =>
+        sets.slice(0, i).some((p) => p.faceCheckId && p.faceCheckId === sets[i].faceCheckId)
       const sessionId = existing?.sessionId ?? randomUUID()
       const session: Session = {
         ...fields,
@@ -86,7 +92,7 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
         livenessPassed: (existing?.livenessPassed ?? false) || livenessToday,
         sets: [
           ...(existing?.sets ?? []),
-          ...sets.map((s, i) => toSet(s, sessionId, profile, checks[i])),
+          ...sets.map((s, i) => toSet(s, sessionId, profile, checks[i], usedBefore(i))),
         ],
       }
       await repo.putSession(session)

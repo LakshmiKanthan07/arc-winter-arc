@@ -36,3 +36,16 @@ describe('decideSetVerification', () => {
     expect(decideSetVerification({ ...base, trackingIssue: 'second_person' }).verified).toBe(false)
   })
 })
+
+it('a face check already used by another set never verifies again', () => {
+  expect(
+    decideSetVerification({
+      method: 'camera',
+      faceConsent: true,
+      faceEnrolled: true,
+      faceCheckId: 'fc',
+      faceCheck: { passed: true },
+      faceCheckUsed: true,
+    }),
+  ).toEqual({ verified: false, unverifiedReason: 'check_error' })
+})

@@ -268,6 +268,23 @@ describe('POST /sessions — face checks and check-in ownership', () => {
       unverifiedReason: 'check_error',
     })
   })
+  it('one passed check verifies only the first set that carries it (QA B1)', async () => {
+    repo.faceChecks.push(check())
+    const res = await handler(
+      event('POST /sessions', {
+        sub: 'u1',
+        body: { ...body, sets: Array.from({ length: 5 }, () => ({ ...set, faceCheckId: 'fc1' })) },
+      }),
+    )
+    expect(parse(res).session.sets.map((x: { verified: boolean }) => x.verified)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ])
+    expect(parse(res).session.sets[1].unverifiedReason).toBe('check_error')
+  })
   it('a passed liveness check today marks livenessPassed', async () => {
     repo.faceChecks.push(check({ kind: 'liveness' }))
     expect(parse(await post({})).session.livenessPassed).toBe(true)

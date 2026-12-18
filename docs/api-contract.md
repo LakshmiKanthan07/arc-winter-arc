@@ -261,7 +261,7 @@ Set verification (spec §6.6), first match wins:
 3. No `faceConsent` → `no_consent`.
 4. No face enrolled → `no_face_enrolled`.
 5. No `faceCheckId` → `check_error`.
-6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
+6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. One check verifies one set: a later set in the same request carrying the same id → `check_error` (across separate posts: pending a data-model field). A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
 
 A failed verification never rejects the request.
 
@@ -458,6 +458,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-18 — v1.9: a face check verifies only one set (QA B1).
 - 2026-12-18 — v1.8: leaderboard reads per-member stored stats (data's `MemberStats`); the 60 s cache is gone.
 - 2026-12-18 — v1.7: leaderboard caches other members' numbers for 60 s; HTTP API stage throttled (20 req/s, burst 40 → `429`).
 - 2026-12-17 — v1.6: groups and leaderboard implemented; every §11 route is now built.

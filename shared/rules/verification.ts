@@ -11,6 +11,8 @@ export interface SetVerificationInput {
   faceCheckId?: string
   /** The caller's own face check for `faceCheckId`, resolved server-side (Day 4). */
   faceCheck?: { passed: boolean; reason?: UnverifiedReason }
+  /** True when this check already verified another set: one still verifies one set (§6.6). */
+  faceCheckUsed?: boolean
 }
 
 export interface SetVerification {
@@ -25,6 +27,8 @@ export const decideSetVerification = (s: SetVerificationInput): SetVerification 
   if (!s.faceConsent) return { verified: false, unverifiedReason: 'no_consent' }
   if (!s.faceEnrolled) return { verified: false, unverifiedReason: 'no_face_enrolled' }
   if (!s.faceCheckId || !s.faceCheck) return { verified: false, unverifiedReason: 'check_error' }
+  // shortcut: reuse reports check_error; switch to a 'check_reused' reason if data adds one.
+  if (s.faceCheckUsed) return { verified: false, unverifiedReason: 'check_error' }
   if (!s.faceCheck.passed)
     return { verified: false, unverifiedReason: s.faceCheck.reason ?? 'face_mismatch' }
   return { verified: true }
