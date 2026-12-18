@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useApi } from '../api/context'
 import type { CheckIn as CheckInResult } from '../api/types'
 import { errorText, getPosition } from '../lib/geo'
+import { feelsLike, pointRows, rememberCheckIn } from '../lib/checkin'
 
 const NOT_CONFIRMED: Record<NonNullable<CheckInResult['notConfirmedReason']>, string> = {
   outside_radius: 'You look to be outside your gym’s 150 m radius.',
@@ -21,7 +22,9 @@ export function CheckIn() {
     setBusy(true)
     setError(null)
     try {
-      setResult(await api.postCheckIn(await getPosition()))
+      const r = await api.postCheckIn(await getPosition())
+      rememberCheckIn(r)
+      setResult(r)
     } catch (e) {
       const code = (e as { code?: string }).code
       setError({
@@ -78,13 +81,8 @@ export function CheckIn() {
 function Result({ r }: { r: CheckInResult }) {
   const w = r.weather
   const b = r.breakdown
-  const feels = w.status === 'ok' && w.feelsLikeC !== null ? Math.round(w.feelsLikeC) : null
-  const rows = [
-    { label: 'Gym visit', pts: b.base },
-    { label: feels !== null ? `Cold: feels like ${feels} °C` : 'Cold', pts: b.cold },
-    { label: 'Early: before 8 am', pts: b.early },
-    { label: 'Rain', pts: b.rain },
-  ].filter((row) => row.pts > 0)
+  const feels = feelsLike(r)
+  const rows = pointRows(r)
   const earned = r.confirmed && r.points > 0
 
   return (

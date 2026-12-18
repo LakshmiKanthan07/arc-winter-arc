@@ -3,12 +3,14 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
 import { demoControls, isDemo } from '../demo'
-import type { Exercise, FaceCheck, Profile, SetInput } from '../api/types'
+import type { CheckIn, Exercise, FaceCheck, Profile, SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { FireCanvas } from '../fx/FireCanvas'
 import { emptyRun, onRep, type Run } from '../fx/run'
 import { Liveness } from '../face/Liveness'
-import { addSet, livenessDone, markLiveness } from '../lib/todaySets'
+import { pointRows, rememberCheckIn } from '../lib/checkin'
+import { getPosition } from '../lib/geo'
+import { addSet, checkedInToday, livenessDone, markLiveness } from '../lib/todaySets'
 import { captureStill, loadLandmarker, startCamera, stopCamera } from '../pose/camera'
 import { initialTrack, track, type TrackState } from '../pose/tracker'
 
@@ -31,6 +33,36 @@ const UNVERIFIED_TEXT: Record<string, string> = {
 
 type Phase = 'pick' | 'liveness' | 'starting' | 'live' | 'timer' | 'review'
 type Face = { status: 'none' } | { status: 'checking' } | ({ status: 'done' } & FaceCheck)
+type Gym =
+  | { status: 'setup' }
+  | { status: 'checking' }
+  | { status: 'done'; ok: boolean; text: string; detail?: string }
+
+const STILL_COUNTS = ' — workout still counts'
+// Demo data ignores coordinates; no real location is read in demo mode.
+const DEMO_POSITION = { lat: 0, lng: 0, accuracyM: 10 }
+
+/** Status line for the server's check-in answer. The server decides confirmed and points. */
+function gymResult(r: CheckIn): Gym {
+  if (r.confirmed)
+    return {
+      status: 'done',
+      ok: true,
+      text: `At your gym ✓ +${r.points} pts`,
+      detail: pointRows(r)
+        .map((row) => `${row.label} +${row.pts}`)
+        .join(' · '),
+    }
+  if (r.notConfirmedReason === 'already_checked_in_today')
+    return { status: 'done', ok: true, text: 'Checked in today ✓' }
+  if (r.notConfirmedReason === 'low_accuracy')
+    return { status: 'done', ok: false, text: `Location too rough to confirm${STILL_COUNTS}` }
+  return {
+    status: 'done',
+    ok: false,
+    text: `Not at your gym (${Math.round(r.distanceM)} m away)${STILL_COUNTS}`,
+  }
+}
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -117,9 +149,32 @@ export function LiveSet() {
     return () => window.removeEventListener('keydown', scriptedRep)
   }, [demo, phase])
 
+  // Workout start also checks the gym visit, once per screen, in parallel with the set.
+  // Location is read only on this tap (spec §8); any failure leaves the workout untouched.
+  const [gym, setGym] = useState<Gym | null>(null)
+  const gymTried = useRef(false)
+  async function gymCheck() {
+    if (gymTried.current) return
+    gymTried.current = true
+    const me = profile ?? (await api.getProfile().catch(() => null))
+    if (!me) return
+    if (!me.locationConsent || !me.gymSaved) return setGym({ status: 'setup' })
+    if (!demo && checkedInToday(localDate()))
+      return setGym({ status: 'done', ok: true, text: 'Checked in today ✓' })
+    setGym({ status: 'checking' })
+    try {
+      const r = await api.postCheckIn(demo ? DEMO_POSITION : await getPosition())
+      rememberCheckIn(r)
+      setGym(gymResult(r))
+    } catch {
+      setGym({ status: 'done', ok: false, text: `Location unavailable${STILL_COUNTS}` })
+    }
+  }
+
   // Workout start (spec §6.6): a full liveness check once a day before the first camera set.
   // The server marks the day's session livenessPassed from it. Skipping or failing never blocks.
   async function startCameraSet() {
+    void gymCheck()
     const me = profile ?? (await api.getProfile().catch(() => null))
     if (me?.faceConsent && me.faceEnrolled && !livenessDone(localDate())) setPhase('liveness')
     else await runCameraSet()
@@ -232,6 +287,30 @@ export function LiveSet() {
     <section className="flex flex-col gap-4 p-4">
       <h1 className="font-heading text-4xl font-bold uppercase">Live set</h1>
 
+      {gym?.status === 'setup' && (
+        <Link
+          to="/setup"
+          data-testid="gym-status"
+          data-state="setup"
+          className="text-sm text-action"
+        >
+          Save your gym in Setup to verify visits
+        </Link>
+      )}
+      {gym && gym.status !== 'setup' && (
+        <p
+          role="status"
+          data-testid="gym-status"
+          data-state={gym.status === 'checking' ? 'checking' : gym.ok ? 'ok' : 'not-confirmed'}
+          className={`rounded-lg p-2 text-sm ${gym.status === 'done' && gym.ok ? 'bg-action/10 font-semibold' : 'bg-white'}`}
+        >
+          {gym.status === 'checking' ? 'Checking you’re at the gym…' : gym.text}
+          {gym.status === 'done' && gym.detail && (
+            <span className="block text-xs font-normal text-navy/60">{gym.detail}</span>
+          )}
+        </p>
+      )}
+
       {phase === 'liveness' && (
         <>
           <p>
@@ -310,6 +389,7 @@ export function LiveSet() {
           <button
             type="button"
             onClick={() => {
+              void gymCheck()
               reset('timer')
               toTimer(null)
             }}
