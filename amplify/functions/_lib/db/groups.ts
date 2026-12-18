@@ -1,7 +1,12 @@
 // Group + GroupMember repository (docs/data-model.md A17–A24).
 // Callers must check membership (getMember) before returning any group data.
 import { GetCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { MAX_GROUP_MEMBERS, type Group, type GroupMember } from '../../../../shared/types'
+import {
+  MAX_GROUP_MEMBERS,
+  type Group,
+  type GroupMember,
+  type MemberStats,
+} from '../../../../shared/types'
 import { doc, isTxConditionFailure, queryAll, strip, tableName } from './client'
 import { ARC_GSI_BY_USER, groupPk, keys, userPk } from './keys'
 
@@ -193,4 +198,34 @@ export async function removeGroupMember(groupId: string, userId: string): Promis
     )
   }
   return true
+}
+
+/**
+ * Caches the user's leaderboard numbers on every MEMBER# item they have (no-op with no groups).
+ * A membership removed meanwhile is skipped, never recreated.
+ */
+export async function updateMemberStats(userId: string, stats: MemberStats): Promise<void> {
+  const memberships = await queryAll({
+    IndexName: ARC_GSI_BY_USER,
+    KeyConditionExpression: 'gsi1pk = :pk',
+    ExpressionAttributeValues: { ':pk': userPk(userId) },
+    ProjectionExpression: 'pk, sk',
+  })
+  await Promise.all(
+    memberships.map(async ({ pk, sk }) => {
+      try {
+        await doc.send(
+          new UpdateCommand({
+            TableName: tableName(),
+            Key: { pk, sk },
+            UpdateExpression: 'SET stats = :s',
+            ConditionExpression: 'attribute_exists(pk)',
+            ExpressionAttributeValues: { ':s': stats },
+          }),
+        )
+      } catch (err) {
+        if ((err as { name?: string })?.name !== 'ConditionalCheckFailedException') throw err
+      }
+    }),
+  )
 }
