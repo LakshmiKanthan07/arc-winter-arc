@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useAuth } from '../auth/auth'
 import { NeedsConfirmation } from '../auth/service'
+import { PasswordInput } from '../components/PasswordInput'
 import { authSchema, resetSchema } from '../forms/schemas'
 
 type Mode = 'signup' | 'login' | 'confirm' | 'forgot' | 'reset'
@@ -172,16 +173,14 @@ export function AuthScreen() {
           </label>
         )}
         {mode !== 'confirm' && mode !== 'forgot' && (
-          <label className="flex flex-col gap-1">
-            {mode === 'reset' ? 'New password' : 'Password'}
-            <input
-              name="password"
-              type="password"
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              data-testid="auth-password"
-              className={input}
-            />
-          </label>
+          <PasswordInput
+            key={mode === 'reset' ? 'new' : 'current'}
+            label={mode === 'reset' ? 'New password' : 'Password'}
+            name="password"
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            testId="auth-password"
+            className={input}
+          />
         )}
         {mode === 'reset' && (
           <p className="text-sm text-navy/60">

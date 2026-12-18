@@ -85,3 +85,14 @@ test('forgot password: too many tries and expired codes read plainly', async () 
   submit()
   expect((await screen.findByText(/Too many tries/)).getAttribute('data-testid')).toBe('auth-error')
 })
+
+test('every password field (sign up, log in, new password) has the show-password toggle', async () => {
+  await toResetScreen()
+  expect(screen.getByTestId('auth-password-toggle').getAttribute('aria-label')).toBe(
+    'Show password',
+  )
+  fireEvent.click(screen.getByTestId('auth-back'))
+  expect(screen.getByTestId('auth-password-toggle')).toBeTruthy()
+  fireEvent.click(screen.getByTestId('auth-toggle')) // sign up
+  expect(screen.getByTestId('auth-password-toggle')).toBeTruthy()
+})
