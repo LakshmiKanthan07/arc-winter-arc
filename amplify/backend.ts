@@ -1,11 +1,8 @@
 import { defineBackend } from '@aws-amplify/backend'
-import { Duration, Stack } from 'aws-cdk-lib'
-import { CorsHttpMethod, HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2'
-import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers'
-import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations'
+import { Stack } from 'aws-cdk-lib'
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam'
-import type { IFunction } from 'aws-cdk-lib/aws-lambda'
 import { CfnCollection } from 'aws-cdk-lib/aws-rekognition'
+import { allowedOrigins, defineArcApi } from './api'
 import { auth } from './auth/resource'
 import { defineArcTable } from './data/tables'
 import { checkinsFn } from './functions/checkins/resource'
@@ -25,75 +22,22 @@ const backend = defineBackend({
   groupsFn,
 })
 
-// ---------- HTTP API + Cognito JWT authoriser ----------
+// ---------- HTTP API + Cognito JWT authoriser (amplify/api.ts) ----------
 
 const apiStack = backend.createStack('api')
-
-const authorizer = new HttpUserPoolAuthorizer(
-  'ArcUserPoolAuthorizer',
-  backend.auth.resources.userPool,
-  { userPoolClients: [backend.auth.resources.userPoolClient] },
-)
-
-// CORS: localhost (dev) + the Amplify Hosting domain(s), comma-separated in ARC_ALLOWED_ORIGINS at deploy time.
-const allowOrigins = [
-  'https://localhost:5173',
-  'http://localhost:5173',
-  ...(process.env.ARC_ALLOWED_ORIGINS ?? '')
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean),
-]
-
-const api = new HttpApi(apiStack, 'ArcHttpApi', {
-  apiName: 'arcApi',
-  createDefaultStage: true,
-  corsPreflight: {
-    allowOrigins,
-    allowMethods: [
-      CorsHttpMethod.GET,
-      CorsHttpMethod.POST,
-      CorsHttpMethod.PUT,
-      CorsHttpMethod.DELETE,
-    ],
-    allowHeaders: ['authorization', 'content-type'],
-    maxAge: Duration.hours(1),
+const { api, stage } = defineArcApi(apiStack, {
+  userPool: backend.auth.resources.userPool,
+  userPoolClient: backend.auth.resources.userPoolClient,
+  allowOrigins: allowedOrigins(process.env.ARC_ALLOWED_ORIGINS),
+  functions: {
+    profile: backend.profileFn.resources.lambda,
+    sessions: backend.sessionsFn.resources.lambda,
+    checkins: backend.checkinsFn.resources.lambda,
+    insights: backend.insightsFn.resources.lambda,
+    face: backend.faceFn.resources.lambda,
+    groups: backend.groupsFn.resources.lambda,
   },
 })
-
-const integration = (id: string, fn: { resources: { lambda: IFunction } }) =>
-  new HttpLambdaIntegration(id, fn.resources.lambda)
-const profile = integration('ProfileIntegration', backend.profileFn)
-const sessions = integration('SessionsIntegration', backend.sessionsFn)
-const checkins = integration('CheckinsIntegration', backend.checkinsFn)
-const insights = integration('InsightsIntegration', backend.insightsFn)
-const face = integration('FaceIntegration', backend.faceFn)
-const groups = integration('GroupsIntegration', backend.groupsFn)
-
-const routes: [HttpMethod, string, HttpLambdaIntegration][] = [
-  [HttpMethod.GET, '/profile', profile],
-  [HttpMethod.PUT, '/profile', profile],
-  [HttpMethod.PUT, '/goals', profile],
-  [HttpMethod.PUT, '/gym', profile],
-  [HttpMethod.DELETE, '/me', profile],
-  [HttpMethod.POST, '/sessions', sessions],
-  [HttpMethod.GET, '/sessions', sessions],
-  [HttpMethod.POST, '/checkins', checkins],
-  [HttpMethod.GET, '/insights', insights],
-  [HttpMethod.POST, '/suggestions/{id}/response', insights],
-  [HttpMethod.POST, '/face/liveness-session', face],
-  [HttpMethod.POST, '/face/enroll', face],
-  [HttpMethod.POST, '/face/verify', face],
-  [HttpMethod.DELETE, '/face', face],
-  [HttpMethod.POST, '/groups', groups],
-  [HttpMethod.GET, '/groups', groups],
-  [HttpMethod.POST, '/groups/join', groups],
-  [HttpMethod.GET, '/groups/{id}/leaderboard', groups],
-  [HttpMethod.DELETE, '/groups/{id}/me', groups],
-]
-for (const [method, path, target] of routes) {
-  api.addRoutes({ path, methods: [method], integration: target, authorizer })
-}
 
 // ---------- DynamoDB (single table, owned by data-dynamo) ----------
 
@@ -150,7 +94,7 @@ backend.auth.resources.authenticatedUserIamRole.addToPrincipalPolicy(
 backend.addOutput({
   custom: {
     API: {
-      arcApi: { endpoint: api.url, region: Stack.of(api).region, apiName: 'arcApi' },
+      arcApi: { endpoint: stage.url, region: Stack.of(api).region, apiName: 'arcApi' },
     },
   },
 })
