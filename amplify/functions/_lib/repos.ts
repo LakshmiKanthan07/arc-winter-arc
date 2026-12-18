@@ -1,0 +1,82 @@
+// The slice of data-dynamo's repositories (amplify/functions/_lib/db/) each handler uses.
+// Handlers take these by injection so tests can mock them; the entry files pass the real module.
+import type {
+  CheckIn,
+  FaceCheck,
+  Goal,
+  Group,
+  GroupMember,
+  Profile,
+  Session,
+  Suggestion,
+} from '../../../shared/types'
+
+export interface ProfileRepo {
+  getProfile(userId: string): Promise<Profile | undefined>
+  putProfile(profile: Profile): Promise<void>
+  addGoal(goal: Goal): Promise<void>
+  getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
+  deleteAllForUser(userId: string): Promise<void>
+}
+
+export interface FaceCheckRepo {
+  putFaceCheck(c: FaceCheck): Promise<void>
+  getFaceCheck(userId: string, checkId: string): Promise<FaceCheck | undefined>
+  listFaceChecks(userId: string, localDate: string): Promise<FaceCheck[]>
+}
+
+export interface FaceRepo extends FaceCheckRepo {
+  getProfile(userId: string): Promise<Profile | undefined>
+  putProfile(profile: Profile): Promise<void>
+}
+
+export interface SessionRepo extends Omit<FaceCheckRepo, 'putFaceCheck'> {
+  getProfile(userId: string): Promise<Profile | undefined>
+  getSession(userId: string, date: string): Promise<Session | undefined>
+  putSession(session: Session): Promise<void>
+  listSessions(userId: string, range: { from: string; to: string }): Promise<Session[]>
+  getCheckIn(userId: string, checkInId: string): Promise<CheckIn | undefined>
+}
+
+export interface CheckInRepo {
+  getProfile(userId: string): Promise<Profile | undefined>
+  getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
+  putCheckIn(c: CheckIn): Promise<'saved' | 'already_checked_in_today'>
+  listCheckIns(userId: string, range: { from: string; to: string }): Promise<CheckIn[]>
+}
+
+export type RespondResult =
+  | { status: 'ok'; suggestion: Suggestion }
+  | { status: 'not_found' }
+  | { status: 'already_answered' }
+
+/** Everything needed to summarise one user (insights, leaderboard). */
+export interface SummaryRepo {
+  getProfile(userId: string): Promise<Profile | undefined>
+  listGoals(userId: string): Promise<Goal[]>
+  listSessions(userId: string, range: { from: string; to: string }): Promise<Session[]>
+  listCheckIns(userId: string, range: { from: string; to: string }): Promise<CheckIn[]>
+}
+
+export interface InsightsRepo extends SummaryRepo {
+  getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
+  addGoal(goal: Goal): Promise<void>
+  getLatestSuggestion(userId: string): Promise<Suggestion | undefined>
+  putSuggestion(s: Suggestion): Promise<void>
+  respondToSuggestion(
+    userId: string,
+    id: string,
+    response: 'accepted' | 'rejected',
+  ): Promise<RespondResult>
+}
+
+export interface GroupRepo extends SummaryRepo {
+  createGroup(group: Group, owner: GroupMember): Promise<boolean>
+  getGroupIdByInvite(code: string): Promise<string | undefined>
+  getGroup(groupId: string): Promise<Group | undefined>
+  getMember(groupId: string, userId: string): Promise<GroupMember | undefined>
+  listMembers(groupId: string): Promise<GroupMember[]>
+  joinGroup(member: GroupMember): Promise<'joined' | 'already_member' | 'full'>
+  listMyGroups(userId: string): Promise<{ group: Group; member: GroupMember }[]>
+  removeGroupMember(groupId: string, userId: string): Promise<boolean>
+}
