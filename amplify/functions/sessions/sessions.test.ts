@@ -93,6 +93,16 @@ describe('POST /sessions', () => {
     expect(parse(res).error.message).toMatch(/future/)
   })
 
+  it.each([
+    ['yesterday', '2026-12-16', 201],
+    ['two days ago', '2026-12-15', 400],
+    ['last month', '2026-11-17', 400],
+  ])('backfill: %s → %i (QA B2)', async (_l, date, status) => {
+    const res = await handler(event('POST /sessions', { sub: 'u1', body: { ...body, date } }))
+    expect(res.statusCode).toBe(status)
+    if (status === 400) expect(parse(res).error.code).toBe('date_out_of_range')
+  })
+
   it('409 profile_required without a profile', async () => {
     const res = await handler(event('POST /sessions', { sub: 'nobody', body }))
     expect(res.statusCode).toBe(409)

@@ -27,6 +27,8 @@ import type { SessionRepo } from '../_lib/repos'
 const RangeQuery = z.strictObject({ from: LocalDate.optional(), to: LocalDate.optional() })
 
 const MAX_SETS = 100
+/** How many days back a session may be logged: 1 = today and yesterday (late-night logging). */
+export const MAX_BACKFILL_DAYS = 1
 const MAX_RANGE_DAYS = 92
 const DEFAULT_RANGE_DAYS = 42 // six weeks for the progress screen (F7)
 
@@ -63,8 +65,12 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
       const { sets, ...fields } = parseBody(event, SessionInput)
       const profile = await repo.getProfile(userId)
       if (!profile) throw profileRequired()
-      if (fields.date > localDate(profile.timezone, now()))
+      const today = localDate(profile.timezone, now())
+      if (fields.date > today)
         throw new HttpError(400, 'validation_failed', 'date: cannot be in the future')
+      // A planned day with no log by the end of that day is a miss (§6.1); no rewriting history.
+      if (fields.date < addDays(today, -MAX_BACKFILL_DAYS))
+        throw new HttpError(400, 'date_out_of_range', 'date: only today or yesterday can be logged')
 
       if (fields.checkInId && !(await repo.getCheckIn(userId, fields.checkInId))) throw notFound()
       const existing = await repo.getSession(userId, fields.date)

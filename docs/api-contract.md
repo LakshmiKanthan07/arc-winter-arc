@@ -30,6 +30,7 @@ Each route says **Day 1** / **Implemented** when built on `agent/backend`; a day
 | ------ | ------------------- | ---------------------------------------------------------------------------------------- |
 | 400    | `invalid_json`      | Body isn't valid JSON                                                                    |
 | 400    | `validation_failed` | Body/query fails the schema (message names the first bad field)                          |
+| 400    | `date_out_of_range` | `POST /sessions` for a date older than yesterday (user's timezone)                       |
 | 401    | `unauthorized`      | No `sub` claim reached the Lambda (defence in depth; normally API Gateway answers first) |
 | 403    | `consent_required`  | Location or face route without the matching consent flag                                 |
 | 404    | `not_found`         | Record doesn't exist **or belongs to someone else** (we never say which)                 |
@@ -171,7 +172,7 @@ Deletes the face from the Rekognition collection, every group membership (deleti
 
 ### `POST /sessions` — Day 1 (F3, F13, F16)
 
-Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `energy`, `motivation`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own).
+Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `energy`, `motivation`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own). `date` may be today or yesterday in the user's timezone (`MAX_BACKFILL_DAYS = 1`); a future date is `400 validation_failed`, an older one `400 date_out_of_range`.
 
 Request:
 
@@ -458,6 +459,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-18 — v1.10: POST /sessions accepts only today and yesterday (QA B2; default pending the human).
 - 2026-12-18 — v1.9: a face check verifies only one set (QA B1).
 - 2026-12-18 — v1.8: leaderboard reads per-member stored stats (data's `MemberStats`); the 60 s cache is gone.
 - 2026-12-18 — v1.7: leaderboard caches other members' numbers for 60 s; HTTP API stage throttled (20 req/s, burst 40 → `429`).
