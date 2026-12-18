@@ -5,6 +5,7 @@ import { ApiContext } from './api/context'
 import { AuthProvider, useAuth } from './auth/auth'
 import { cognitoAuth } from './auth/cognito'
 import { mockAuth, type AuthService, type User } from './auth/service'
+import { DEMO_NAME, demoControls, readDemoFlag } from './demo'
 import { amplifyOutputs, apiUrl } from './config'
 import { Layout } from './components/Layout'
 import { AuthScreen } from './screens/AuthScreen'
@@ -102,18 +103,48 @@ export function Providers({
 }
 
 export default function App() {
+  const demo = useMemo(() => readDemoFlag(), [])
   // Real Cognito + API when amplify_outputs.json (or VITE_API_URL) exists; otherwise mocks.
-  const auth = useMemo(() => (amplifyOutputs ? cognitoAuth(amplifyOutputs) : mockAuth()), [])
-  const api = useMemo(() => (apiUrl ? httpClient(apiUrl, auth.getToken) : mockClient()), [auth])
+  // Demo mode always uses the mocks, signed in as the sample user.
+  const auth = useMemo(
+    () => (amplifyOutputs && !demo ? cognitoAuth(amplifyOutputs) : mockAuth()),
+    [demo],
+  )
+  const api = useMemo(
+    () =>
+      demo
+        ? mockClient({ demoName: DEMO_NAME, faceMismatch: () => demoControls.teammate })
+        : apiUrl
+          ? httpClient(apiUrl, auth.getToken)
+          : mockClient(),
+    [auth, demo],
+  )
   return (
-    <Providers api={api} auth={auth}>
-      {!apiUrl && (
+    <Providers
+      api={api}
+      auth={auth}
+      user={demo ? { email: 'arjun@sample.arc', onboarded: true } : undefined}
+    >
+      {demo ? (
         <p
           data-testid="sample-data-banner"
+          data-demo="true"
           className="bg-fire/15 py-1 text-center text-xs font-semibold"
         >
-          Sample data: not connected to the ARC backend
+          Demo mode: sample data ({DEMO_NAME}).{' '}
+          <a href="/?demo=0" className="underline">
+            Exit demo
+          </a>
         </p>
+      ) : (
+        !apiUrl && (
+          <p
+            data-testid="sample-data-banner"
+            className="bg-fire/15 py-1 text-center text-xs font-semibold"
+          >
+            Sample data: not connected to the ARC backend
+          </p>
+        )
       )}
       <BrowserRouter>
         <AppRoutes />

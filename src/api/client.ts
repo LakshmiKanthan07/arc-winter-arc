@@ -115,19 +115,22 @@ export function mockClient(
     insights?: () => Insights
     /** Demo: the teammate is holding the phone, so face checks fail. */
     faceMismatch?: () => boolean
+    /** Demo mode: opted in to location and face, gym saved, face enrolled, sample group joined. */
+    demoName?: string
   } = {},
 ): ApiClient {
   const wait = () => new Promise<void>((r) => setTimeout(r, opts.delayMs ?? 300))
   const insights = opts.insights ?? sampleInsights
+  const demo = opts.demoName !== undefined
   let profile: Profile = {
-    name: 'Aria (sample)',
+    name: opts.demoName ?? 'Aria (sample)',
     trainingDays: [1, 3, 5],
     timezone: 'Asia/Kolkata',
-    locationConsent: false,
-    faceConsent: false,
-    gymSaved: false,
+    locationConsent: demo,
+    faceConsent: demo,
+    gymSaved: demo,
     gymRadiusM: 150,
-    faceEnrolled: false,
+    faceEnrolled: demo,
     createdAt: '2026-11-01T06:00:00.000Z',
   }
   let sessions = sampleSessions()
@@ -148,6 +151,7 @@ export function mockClient(
     memberCount: 4,
     myDisplayName: displayName,
   })
+  if (opts.demoName) groups = [group('Winter Arc Crew (sample)', opts.demoName)]
   return {
     async getProfile() {
       await wait()

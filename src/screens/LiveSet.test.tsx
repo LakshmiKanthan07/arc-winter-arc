@@ -195,3 +195,27 @@ test('§14 steps 5–6: owner set shows Verified in the log, teammate set Unveri
   expect(rows[1]!.dataset.verified).toBe('false')
   expect(rows[1]!.textContent).toMatch(/Unverified: the face didn’t match/)
 })
+
+test('demo mode: R counts reps to a low target, and the teammate toggle shows', async () => {
+  sessionStorage.setItem('arc:demo', '1')
+  cam.on = true
+  renderAt('/live')
+  expect(await screen.findByTestId('demo-teammate')).toBeTruthy()
+  fireEvent.change(screen.getByTestId('target-reps'), { target: { value: '3' } })
+  fireEvent.click(screen.getByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
+  for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: 'r' })
+  expect(screen.getByTestId('rep-count').textContent).toBe('3')
+  expect(screen.getByTestId('target-reached')).toBeTruthy()
+  sessionStorage.clear()
+})
+
+test('outside demo mode R does nothing and there is no teammate toggle', async () => {
+  cam.on = true
+  renderAt('/live')
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
+  fireEvent.keyDown(window, { key: 'r' })
+  expect(screen.getByTestId('rep-count').textContent).toBe('0')
+  expect(screen.queryByTestId('demo-teammate')).toBeNull()
+})
