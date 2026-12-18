@@ -1,18 +1,59 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { localDate } from '../forms/schemas'
 import { pendingSets } from '../lib/todaySets'
+import { mockClient } from '../api/client'
+import type { FaceCheck } from '../api/types'
 import { renderAt } from '../test-utils'
 
-// No network in unit tests: the pose model never loads here.
+// Warm the lazy route chunk outside the 5 s test timeout (it is slow under a full parallel run).
+beforeAll(() => import('./LiveSet'))
+
+// No network or camera in unit tests. `cam.on` switches on a fake camera + pose model.
+const cam = vi.hoisted(() => ({ on: false }))
 vi.mock('../pose/camera', async (orig) => ({
   ...(await orig<typeof import('../pose/camera')>()),
-  loadLandmarker: () => Promise.reject(new Error('offline in tests')),
+  loadLandmarker: () =>
+    cam.on
+      ? Promise.resolve({ detectForVideo: () => ({ landmarks: [] }) })
+      : Promise.reject(new Error('offline in tests')),
+  startCamera: () =>
+    cam.on ? Promise.resolve({} as MediaStream) : Promise.reject(new Error('no camera')),
+  stopCamera: () => {},
+  captureStill: () => 'c3RpbGw=',
 }))
 
-beforeEach(() => localStorage.clear())
-afterEach(cleanup)
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  localStorage.clear()
+  cam.on = false
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+/** Mock API whose user has opted in to face checks and enrolled. */
+function faceApi(verify: () => Promise<FaceCheck>) {
+  const api = mockClient({ delayMs: 0 })
+  const getProfile = api.getProfile.bind(api)
+  api.getProfile = async () => ({ ...(await getProfile()), faceConsent: true, faceEnrolled: true })
+  api.verifyFace = vi.fn(verify)
+  return api
+}
+
+async function cameraSet(api: ReturnType<typeof mockClient>) {
+  cam.on = true
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  await screen.findByTestId('face-badge')
+  fireEvent.click(await screen.findByTestId('finish-set'))
+  fireEvent.click(await screen.findByTestId('save-set'))
+  await screen.findByText(/sent when you save/)
+  return pendingSets(localDate())[0]
+}
 
 test('no camera falls back to timer + manual count, and the set is queued for the log', async () => {
   renderAt('/live')
@@ -36,4 +77,47 @@ test('timer mode never goes below zero reps', async () => {
   fireEvent.click(await screen.findByTestId('start-timer'))
   fireEvent.click(screen.getByTestId('reps-minus'))
   expect(screen.getByTestId('reps-value').textContent).toBe('0')
+})
+
+test('each camera set runs a face still check and carries its faceCheckId', async () => {
+  const api = faceApi(async () => ({
+    faceCheckId: 'fc-1',
+    passed: true,
+    reason: null,
+    validOn: localDate(),
+  }))
+  const set = await cameraSet(api)
+  expect(api.verifyFace).toHaveBeenCalledWith({ kind: 'still', imageBase64: 'c3RpbGw=' })
+  expect(set).toMatchObject({ method: 'camera', faceCheckId: 'fc-1' })
+  // The client never sends verified/points; the server decides them.
+  expect(set).not.toHaveProperty('verified')
+})
+
+test('a failed face check never blocks the set; it is saved without a faceCheckId', async () => {
+  const api = faceApi(() => Promise.reject(new Error('network')))
+  const set = await cameraSet(api)
+  expect(set).toMatchObject({ method: 'camera', reps: 0 })
+  expect(set).not.toHaveProperty('faceCheckId')
+})
+
+test('no face check when the user has not opted in', async () => {
+  const api = mockClient({ delayMs: 0 })
+  api.verifyFace = vi.fn()
+  cam.on = true
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
+  expect(api.verifyFace).not.toHaveBeenCalled()
+  expect(screen.queryByTestId('face-badge')).toBeNull()
+})
+
+test('the set timer counts up while the set runs', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'Date'] })
+  renderAt('/live')
+  fireEvent.click(await screen.findByTestId('start-timer'))
+  // The camera overlay keeps its own (hidden) timer; the timer-mode one is last.
+  const timer = () => screen.getAllByTestId('live-timer').at(-1)!.textContent
+  expect(timer()).toBe('0:00')
+  act(() => vi.advanceTimersByTime(65_000))
+  expect(timer()).toBe('1:05')
 })

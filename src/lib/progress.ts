@@ -1,4 +1,4 @@
-import type { Session } from '../api/types.tmp'
+import type { Session } from '../api/types'
 
 export const shortDate = (d: string) =>
   new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })

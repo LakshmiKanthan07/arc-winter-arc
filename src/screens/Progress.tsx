@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApi } from '../api/context'
-import type { Exercise, Insights, Session } from '../api/types.tmp'
+import type { Exercise, Insights, Session } from '../api/types'
 import { AsyncView } from '../components/AsyncView'
 import { repsByWeek, shortDate, usualDays } from '../lib/progress'
 

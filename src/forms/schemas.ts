@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import { InviteCode, REASON_MAX_LEN, ReasonPreset, SessionStatus } from '../../shared/types'
 
-// shortcut: client-side mirrors of the domain ranges (arc-domain §4); replace with shared/types.ts schemas when published.
+// Form schemas with friendly messages; enums/limits come from shared/types.ts and
+// schemas.test.ts checks every valid form value is also a valid shared input.
 
 export const authSchema = z.object({
   email: z.email('Enter a valid email'),
@@ -19,10 +21,10 @@ export const onboardingSchema = z
     path: ['weeklyGoal'],
   })
 
-export const REASON_PRESETS = ['no_time', 'tired', 'sick', 'pain_injury', 'other'] as const
+export const REASON_PRESETS = ReasonPreset.options
 
 export const logSchema = z.object({
-  status: z.enum(['done', 'shorter', 'skipped'], 'Pick how it went'),
+  status: z.enum(SessionStatus.options, 'Pick how it went'),
   energy: z.int().min(1).max(5),
   motivation: z.int().min(1).max(5),
   sleep: z
@@ -31,7 +33,7 @@ export const logSchema = z.object({
     .max(14, 'Sleep is 0–14 hours')
     .multipleOf(0.5, 'Use half-hour steps'),
   reasonPreset: z.enum(REASON_PRESETS).optional(),
-  reason: z.string().max(200, 'Reason is 200 characters max').optional(),
+  reason: z.string().max(REASON_MAX_LEN, `Reason is ${REASON_MAX_LEN} characters max`).optional(),
 })
 
 export type LogValues = z.infer<typeof logSchema>
@@ -51,7 +53,7 @@ export const localDate = (d = new Date()) => d.toLocaleDateString('en-CA')
 
 /** API takes one `reason`: a preset, free text, or both joined (keeps the preset so pain_injury is always seen). */
 export const combineReason = (preset?: string, text?: string) =>
-  (preset && text ? `${preset}: ${text}` : preset || text)?.slice(0, 200)
+  (preset && text ? `${preset}: ${text}` : preset || text)?.slice(0, REASON_MAX_LEN)
 
 const displayName = z
   .string()
@@ -69,6 +71,6 @@ export const groupJoinSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .regex(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/, 'Invite codes are 6 letters or numbers'),
+    .refine((v) => InviteCode.safeParse(v).success, 'Invite codes are 6 letters or numbers'),
   displayName,
 })

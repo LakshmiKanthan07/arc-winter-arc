@@ -1,5 +1,5 @@
 import type { ApiClient } from '../api/client'
-import type { SessionInput, SetInput } from '../api/types.tmp'
+import type { SessionInput, SetInput } from '../api/types'
 
 // Per-device queue of finished sets, keyed by local date, so F13 survives a reload.
 // Agreed with backend-api: POST /sessions needs the check-in fields, so sets wait here until

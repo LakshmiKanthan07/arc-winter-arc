@@ -1,4 +1,4 @@
-import type { Suggestion, SuggestionType } from '../api/types.tmp'
+import type { Suggestion, SuggestionType } from '../api/types'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 

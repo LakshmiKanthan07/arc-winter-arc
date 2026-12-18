@@ -7,7 +7,7 @@ import type {
   Leaderboard,
   LeaderboardMetric,
   Session,
-} from './types.tmp'
+} from './types'
 
 const iso = (d: Date) => d.toLocaleDateString('en-CA')
 

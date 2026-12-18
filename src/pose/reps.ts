@@ -1,4 +1,4 @@
-import type { Exercise } from '../api/types.tmp'
+import type { Exercise } from '../api/types'
 
 export interface Point {
   x: number

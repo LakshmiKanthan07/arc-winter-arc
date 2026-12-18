@@ -1,9 +1,11 @@
-import { lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useMemo, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
-import { httpClient, mockClient, type ApiClient } from './api/client'
+import { ApiError, httpClient, mockClient, type ApiClient } from './api/client'
 import { ApiContext } from './api/context'
 import { AuthProvider, useAuth } from './auth/auth'
+import { cognitoAuth } from './auth/cognito'
 import { mockAuth, type AuthService, type User } from './auth/service'
+import { amplifyOutputs, apiUrl } from './config'
 import { Layout } from './components/Layout'
 import { AuthScreen } from './screens/AuthScreen'
 import { Home } from './screens/Home'
@@ -19,7 +21,13 @@ const Progress = lazy(() => import('./screens/Progress').then((m) => ({ default:
 const LiveSet = lazy(() => import('./screens/LiveSet').then((m) => ({ default: m.LiveSet })))
 
 function RequireUser({ onboarded, children }: { onboarded: boolean; children: ReactNode }) {
-  const { user } = useAuth()
+  const { user, ready } = useAuth()
+  if (!ready)
+    return (
+      <p role="status" data-testid="loading" className="p-6 text-center text-navy/60">
+        Loading…
+      </p>
+    )
   if (!user) return <Navigate to="/auth" replace />
   if (onboarded && !user.onboarded) return <Navigate to="/onboarding" replace />
   return children
@@ -78,21 +86,28 @@ export function Providers({
   user?: User | null
   children: ReactNode
 }) {
+  const checkOnboarded = useCallback(
+    () =>
+      api.getProfile().then(
+        () => true,
+        (e: unknown) => (e instanceof ApiError && e.status === 404 ? false : Promise.reject(e)),
+      ),
+    [api],
+  )
   return (
-    <AuthProvider service={auth} initialUser={user}>
+    <AuthProvider service={auth} initialUser={user} checkOnboarded={checkOnboarded}>
       <ApiContext value={api}>{children}</ApiContext>
     </AuthProvider>
   )
 }
 
 export default function App() {
-  // VITE_API_URL unset → mock adapter (no backend deployed yet).
-  const url = import.meta.env.VITE_API_URL as string | undefined
-  const auth = useMemo(() => mockAuth(), [])
-  const api = useMemo(() => (url ? httpClient(url, auth.getToken) : mockClient()), [url, auth])
+  // Real Cognito + API when amplify_outputs.json (or VITE_API_URL) exists; otherwise mocks.
+  const auth = useMemo(() => (amplifyOutputs ? cognitoAuth(amplifyOutputs) : mockAuth()), [])
+  const api = useMemo(() => (apiUrl ? httpClient(apiUrl, auth.getToken) : mockClient()), [auth])
   return (
     <Providers api={api} auth={auth}>
-      {!url && (
+      {!apiUrl && (
         <p
           data-testid="sample-data-banner"
           className="bg-fire/15 py-1 text-center text-xs font-semibold"

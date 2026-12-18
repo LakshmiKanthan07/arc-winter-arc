@@ -1,7 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useApi } from '../api/context'
-import type { LeaderboardEntry, LeaderboardMetric } from '../api/types.tmp'
+import type { LeaderboardEntry, LeaderboardMetric } from '../api/types'
 import { AsyncView } from '../components/AsyncView'
 import { groupCreateSchema, groupJoinSchema } from '../forms/schemas'
 import { errorText } from '../lib/geo'

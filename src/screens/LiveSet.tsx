@@ -2,7 +2,7 @@ import type { PoseLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
-import type { Exercise, FaceCheck, Profile, SetInput } from '../api/types.tmp'
+import type { Exercise, FaceCheck, Profile, SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { FireCanvas } from '../fx/FireCanvas'
 import { emptyRun, onRep, type Run } from '../fx/run'
@@ -110,7 +110,9 @@ export function LiveSet() {
       return toTimer('The pose model couldn’t load, so use the timer and count by hand.')
     }
     // Face check before the set: one still frame. A failure never blocks the set.
-    if (profile?.faceConsent && profile.faceEnrolled) {
+    // A quick tap can beat the mount-time profile load, so fetch it here if needed.
+    const me = profile ?? (await api.getProfile().catch(() => null))
+    if (me?.faceConsent && me.faceEnrolled) {
       setFace({ status: 'checking' })
       const still = captureStill(video)
       try {

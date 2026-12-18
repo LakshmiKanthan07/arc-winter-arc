@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useApi } from '../api/context'
-import type { Method, SetInput } from '../api/types.tmp'
+import type { Method, SetInput } from '../api/types'
 import { combineReason, fieldErrors, localDate, logSchema, REASON_PRESETS } from '../forms/schemas'
 import { markLogged, pendingSets } from '../lib/todaySets'
 
