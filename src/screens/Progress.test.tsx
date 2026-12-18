@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { mockClient } from '../api/client'
 import type { Session } from '../api/types'
 import { renderAt } from '../test-utils'
+
+// Warm the lazy route chunk outside the 5 s test timeout (it is slow under a full parallel run).
+beforeAll(() => import('./Progress'))
 import { repsByWeek, usualDays } from '../lib/progress'
 
 afterEach(cleanup)

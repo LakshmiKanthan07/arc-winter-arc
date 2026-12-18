@@ -110,7 +110,9 @@ export function LiveSet() {
       return toTimer('The pose model couldn’t load, so use the timer and count by hand.')
     }
     // Face check before the set: one still frame. A failure never blocks the set.
-    if (profile?.faceConsent && profile.faceEnrolled) {
+    // A quick tap can beat the mount-time profile load, so fetch it here if needed.
+    const me = profile ?? (await api.getProfile().catch(() => null))
+    if (me?.faceConsent && me.faceEnrolled) {
       setFace({ status: 'checking' })
       const still = captureStill(video)
       try {

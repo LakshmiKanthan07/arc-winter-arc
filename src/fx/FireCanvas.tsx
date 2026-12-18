@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { intensity, type Run } from './run'
 
 interface Particle {
@@ -12,10 +12,19 @@ interface Particle {
 const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
+// Edge-flame fallback: no 2D canvas (old browser, blocked, jsdom) → the same static glow.
+const canDraw = () => {
+  try {
+    return !!document.createElement('canvas').getContext('2d')
+  } catch {
+    return false
+  }
+}
+
 /**
  * Rep fire (F12). Particles rise from the bottom edge; their number and height grow with the
  * unbroken run and fade after a 4 s pause. `flare` gives a gentle extra burst on the target rep.
- * No sound, no flashing, no shake. Reduced motion → static edge glow whose strength follows the run.
+ * No sound, no flashing, no shake. Reduced motion or no canvas → static edge glow that follows the run.
  */
 export function FireCanvas({ run, flare, now }: { run: Run; flare: boolean; now: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -26,7 +35,7 @@ export function FireCanvas({ run, flare, now }: { run: Run; flare: boolean; now:
     flareRef.current = flare
   }, [run, flare])
 
-  const still = reducedMotion()
+  const [still] = useState(() => reducedMotion() || !canDraw())
 
   useEffect(() => {
     if (still) return
