@@ -54,6 +54,19 @@ About the spec:
 - Trace, screenshots and video are off for this project, so the password can't land in artifacts.
 - **Not run by qa-tester:** it types a password into the deployed `main` site. The user starts it.
 
+### Re-check on main 0df8e75 (2026-12-19)
+
+R11-1 to R11-6 are **fixed**. Commits 77e31e1, c8c2c74 and c8a7b42 removed only the `test.fail` lines from `run11-findings.spec.ts`; every assertion is unchanged (`git diff af46884 0df8e75`). All six now pass in Chromium and WebKit on mocks.
+
+Checks after a clean `npm ci`:
+
+- lint: 0 warnings
+- typecheck: exit 0
+- `npm test`: 54 files, **543 passed**, 2 todo
+- `npm run test:e2e`: **118 passed**, 4 skipped, 0 failed
+
+`auth-reset.spec.ts` uses frontend's SEC-003 wording, "If an account exists for that email". The live signed-in spec still hasn't been run; the user runs it.
+
 ### Bugs
 
 New tests are in `tests/e2e/run11-findings.spec.ts`. Each asserts the correct behaviour, is `test.fail` while the bug is open, and was confirmed to fail on its bug assertion in Chromium and WebKit with the `test.fail` removed.
