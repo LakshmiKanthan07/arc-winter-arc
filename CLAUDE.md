@@ -149,5 +149,6 @@ Need a change in someone else's area? Message that agent's session (or the organ
 - `npm run test:e2e` — Playwright
 - `npm run build`
 - `npx ampx sandbox` — personal AWS dev backend (needs AWS credentials)
+- `npm run fix-lock` — **run after every `npm install`** that adds or changes a dependency, then check `npm ci` passes (npm rewrites bundled Amplify deps in the lockfile otherwise)
 
 Slash commands: `/test-project`, `/build-project`, `/review-project`, `/deploy-dev`, `/push-phase`.
