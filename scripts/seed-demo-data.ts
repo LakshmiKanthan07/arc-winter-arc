@@ -129,20 +129,29 @@ export function buildDemoData(today: string): DemoData {
       if (p.skip(planned++, date)) continue
       const week = Math.floor(day / 7)
       const sessionId = `sample-session-${p.userId}-${date}`
-      const checkInId = isDemoUser ? undefined : `${date}_sample-${p.userId}`
+      // §14 demo: the demo user's one session in the latest week is a cold-morning, face-verified camera workout.
+      const showcase = isDemoUser && week === WEEKS - 1
+      const verifiedRun = !isDemoUser || showcase
+      const checkInId = verifiedRun ? `${date}_sample-${p.userId}` : undefined
       // Demo user's motivation drifts down over the last weeks; friends hold steady.
       const motivation = isDemoUser ? Math.max(1, 5 - Math.max(0, week - 2)) : 4
-      const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, s) => ({
-        setId: `${sessionId}-set-${s + 1}`,
-        sessionId,
-        exercise: 'squat',
-        reps: 10 + week,
-        durationSec: 40,
-        restSec: 90,
-        corrected: false,
-        method: isDemoUser ? 'manual' : 'camera',
-        verified: !isDemoUser,
-      }))
+      // §14 step 6: a teammate's latest-week set failed the face check and stays unverified.
+      const teammateMismatch = p.userId === 'sample-friend-1' && week === WEEKS - 1
+      const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, s) => {
+        const mismatch = teammateMismatch && s === 2
+        return {
+          setId: `${sessionId}-set-${s + 1}`,
+          sessionId,
+          exercise: 'squat',
+          reps: 10 + week,
+          durationSec: 40,
+          restSec: 90,
+          corrected: false,
+          method: verifiedRun ? 'camera' : 'manual',
+          verified: verifiedRun && !mismatch,
+          ...(mismatch ? { unverifiedReason: 'face_mismatch' as const } : {}),
+        }
+      })
       data.sessions.push({
         sessionId,
         userId: p.userId,
@@ -152,23 +161,23 @@ export function buildDemoData(today: string): DemoData {
         motivation,
         sleep: isDemoUser && week >= WEEKS - 1 ? 5.5 : 7.5,
         durationSec: 2400,
-        method: isDemoUser ? 'manual' : 'camera',
+        method: verifiedRun ? 'camera' : 'manual',
         checkInId,
-        livenessPassed: !isDemoUser,
+        livenessPassed: verifiedRun,
         sets,
       })
       if (checkInId) {
         data.checkIns.push({
           checkInId,
           userId: p.userId,
-          timestamp: at(date, '07:30'),
+          timestamp: at(date, showcase ? '06:45' : '07:30'),
           localDate: date,
           distanceM: 40,
           accuracyM: 20,
           confirmed: true,
-          feelsLikeC: 9,
+          feelsLikeC: showcase ? 4 : 9,
           rain: false,
-          points: 30, // base 10 + <10 °C 15 + before 08:00 5
+          points: 30, // base 10 + feels-like <10 °C 15 + before 08:00 5
         })
       }
     }

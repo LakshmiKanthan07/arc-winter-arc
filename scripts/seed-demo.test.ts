@@ -57,4 +57,28 @@ describe('buildDemoData', () => {
     expect(items.every((i) => typeof i.pk === 'string' && typeof i.sk === 'string')).toBe(true)
     expect(new Set(items.map((i) => `${i.pk}|${i.sk}`)).size).toBe(items.length)
   })
+
+  it('§14 demo: one cold-morning confirmed check-in with face-verified camera sets for the demo user', () => {
+    const mine = d.checkIns.filter((c) => c.userId === DEMO_USER_ID)
+    expect(mine).toHaveLength(1)
+    const [c] = mine
+    expect(c).toMatchObject({ confirmed: true, rain: false, points: 30 })
+    expect(c.feelsLikeC).toBeLessThan(10)
+    expect(c.timestamp.slice(11, 16) < '08:00').toBe(true)
+    const session = d.sessions.find((s) => s.checkInId === c.checkInId)
+    expect(session?.livenessPassed).toBe(true)
+    expect(session?.sets.every((s) => s.verified && s.method === 'camera')).toBe(true)
+    // Older history stays manual and unverified.
+    const older = d.sessions.filter((s) => s.userId === DEMO_USER_ID && s !== session)
+    expect(older.every((s) => s.sets.every((x) => !x.verified))).toBe(true)
+  })
+
+  it('§14 demo: a teammate has an unverified set with a reason', () => {
+    const unverified = d.sessions
+      .filter((s) => s.userId !== DEMO_USER_ID)
+      .flatMap((s) => s.sets)
+      .filter((x) => !x.verified)
+    expect(unverified.length).toBeGreaterThan(0)
+    expect(unverified.every((x) => x.unverifiedReason === 'face_mismatch')).toBe(true)
+  })
 })
