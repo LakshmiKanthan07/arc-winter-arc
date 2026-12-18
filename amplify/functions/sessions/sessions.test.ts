@@ -293,8 +293,17 @@ describe('POST /sessions — face checks and check-in ownership', () => {
       false,
       false,
     ])
-    expect(parse(res).session.sets[1].unverifiedReason).toBe('check_error')
+    expect(parse(res).session.sets[1].unverifiedReason).toBe('check_reused')
   })
+  it('a check used by a stored set cannot verify a set in a later post (QA B1)', async () => {
+    repo.faceChecks.push(check())
+    const first = parse(await post({ faceCheckId: 'fc1' })).session.sets[0]
+    expect(first).toMatchObject({ verified: true, faceCheckId: 'fc1' })
+    const second = parse(await post({ faceCheckId: 'fc1' })).session.sets[1]
+    expect(second).toMatchObject({ verified: false, unverifiedReason: 'check_reused' })
+    expect(second).not.toHaveProperty('faceCheckId')
+  })
+
   it('a passed liveness check today marks livenessPassed', async () => {
     repo.faceChecks.push(check({ kind: 'liveness' }))
     expect(parse(await post({})).session.livenessPassed).toBe(true)

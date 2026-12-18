@@ -60,6 +60,7 @@ type UnverifiedReason =
   | 'tracking_lost'
   | 'second_person'
   | 'check_error'
+  | 'check_reused'
   | 'no_consent'
 type RiskLevel = 'insufficient_data' | 'low' | 'moderate' | 'high'
 type SuggestionType =
@@ -262,7 +263,7 @@ Set verification (spec §6.6), first match wins:
 3. No `faceConsent` → `no_consent`.
 4. No face enrolled → `no_face_enrolled`.
 5. No `faceCheckId` → `check_error`.
-6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. One check verifies one set: a later set in the same request carrying the same id → `check_error` (across separate posts: pending a data-model field). A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
+6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. One check verifies one set: a verified set stores its `faceCheckId`, and any later set (in this request or a later post for the same date) carrying that id → `check_reused`. A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
 
 A failed verification never rejects the request.
 
@@ -459,6 +460,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-18 — v1.12: face checks are single-use across posts; new reason `check_reused`; verified sets return `faceCheckId` (QA B1).
 - 2026-12-18 — v1.11: leaderboard streak/consistency count verified sessions only (QA B3).
 - 2026-12-18 — v1.10: POST /sessions accepts only today and yesterday (QA B2; default pending the human).
 - 2026-12-18 — v1.9: a face check verifies only one set (QA B1).

@@ -47,5 +47,5 @@ it('a face check already used by another set never verifies again', () => {
       faceCheck: { passed: true },
       faceCheckUsed: true,
     }),
-  ).toEqual({ verified: false, unverifiedReason: 'check_error' })
+  ).toEqual({ verified: false, unverifiedReason: 'check_reused' })
 })

@@ -56,7 +56,14 @@ const toSet = (
     faceConsent: profile.faceConsent,
     faceEnrolled: profile.faceId !== undefined,
   })
-  return { ...fields, setId: randomUUID(), sessionId, ...verification }
+  // Remember which check verified this set, so it can never verify another (§6.6).
+  return {
+    ...fields,
+    setId: randomUUID(),
+    sessionId,
+    ...verification,
+    ...(verification.verified && faceCheckId && { faceCheckId }),
+  }
 }
 
 export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => new Date()) =>
@@ -86,10 +93,12 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
       const livenessToday = (await repo.listFaceChecks(userId, fields.date)).some(
         (c) => c.kind === 'liveness' && c.passed,
       )
-      // One still verifies one set: the first set carrying an id uses it up.
-      // shortcut: only within this request; also seed from stored sets once WorkoutSet keeps faceCheckId.
-      const usedBefore = (i: number) =>
-        sets.slice(0, i).some((p) => p.faceCheckId && p.faceCheckId === sets[i].faceCheckId)
+      // One still verifies one set: a check that verified a stored set, or an earlier set here, is used up.
+      const stored = new Set((existing?.sets ?? []).flatMap((x) => x.faceCheckId ?? []))
+      const usedBefore = (i: number) => {
+        const id = sets[i]!.faceCheckId
+        return !!id && (stored.has(id) || sets.slice(0, i).some((p) => p.faceCheckId === id))
+      }
       const sessionId = existing?.sessionId ?? randomUUID()
       const session: Session = {
         ...fields,
