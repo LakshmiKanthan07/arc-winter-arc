@@ -54,7 +54,7 @@ export function Onboarding() {
 
   const err = (k: string) =>
     errors[k] && (
-      <p className="text-sm text-fire" data-testid={`onboarding-error-${k}`}>
+      <p className="text-sm text-ember" data-testid={`onboarding-error-${k}`}>
         {errors[k]}
       </p>
     )
@@ -119,7 +119,7 @@ export function Onboarding() {
         </label>
         {err('dailyGoal')}
         {errors.form && (
-          <p role="alert" data-testid="onboarding-error" className="text-fire">
+          <p role="alert" data-testid="onboarding-error" className="text-ember">
             {errors.form}
           </p>
         )}

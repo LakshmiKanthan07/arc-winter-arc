@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { renderAt } from '../test-utils'
 
 afterEach(cleanup)
@@ -34,4 +34,25 @@ test('leaderboard tabs re-rank and show only public fields', async () => {
   expect(text).not.toMatch(/risk|sleep|motivation/i)
   fireEvent.click(screen.getByTestId('leave-group'))
   expect(await screen.findByTestId('empty')).toBeTruthy()
+})
+
+test('join and create inputs have visible labels', async () => {
+  renderAt('/groups')
+  await screen.findByTestId('empty')
+  expect(screen.getByLabelText('Invite code')).toBe(screen.getByTestId('join-code'))
+  expect(screen.getByLabelText('Group name')).toBe(screen.getByTestId('create-name'))
+  expect(screen.getAllByLabelText('Your name in this group')).toHaveLength(2)
+})
+
+test('an invite link pre-fills the code; the board copies a link with the group code', async () => {
+  renderAt('/groups?join=wntr26')
+  expect(screen.getByTestId('join-invited')).toBeTruthy()
+  expect((screen.getByTestId('join-code') as HTMLInputElement).value).toBe('WNTR26')
+  fireEvent.change(screen.getByTestId('join-name'), { target: { value: 'Aria' } })
+  fireEvent.click(screen.getByTestId('join-submit'))
+  const writeText = vi.fn(() => Promise.resolve())
+  Object.assign(navigator, { clipboard: { writeText } })
+  fireEvent.click(await screen.findByTestId('copy-invite'))
+  expect(await screen.findByTestId('copy-invite-message')).toBeTruthy()
+  expect(writeText).toHaveBeenCalledWith(`${location.origin}/groups?join=WNTR26`)
 })

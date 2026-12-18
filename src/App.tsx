@@ -26,7 +26,7 @@ function RequireUser({ onboarded, children }: { onboarded: boolean; children: Re
   const { user, ready } = useAuth()
   if (!ready)
     return (
-      <p role="status" data-testid="loading" className="p-6 text-center text-navy/60">
+      <p role="status" data-testid="loading" className="p-6 text-center text-navy/70">
         Loading…
       </p>
     )
@@ -39,7 +39,7 @@ export function AppRoutes() {
   return (
     <Suspense
       fallback={
-        <p role="status" className="p-6 text-center text-navy/60">
+        <p role="status" className="p-6 text-center text-navy/70">
           Loading…
         </p>
       }
@@ -133,7 +133,11 @@ export default function App() {
           className="bg-fire/15 py-1 text-center text-xs font-semibold"
         >
           Demo mode: sample data ({DEMO_NAME}).{' '}
-          <a href="/?demo=0" className="underline">
+          <a
+            href="/?demo=0"
+            data-testid="exit-demo"
+            className="inline-flex min-h-11 min-w-11 items-center px-3 underline"
+          >
             Exit demo
           </a>
         </p>

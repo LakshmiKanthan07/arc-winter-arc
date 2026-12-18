@@ -67,7 +67,7 @@ export function CheckIn() {
               Go to setup
             </Link>
           )}
-          <p className="mt-2 text-sm text-navy/60">You can still log your workout by hand.</p>
+          <p className="mt-2 text-sm text-navy/70">You can still log your workout by hand.</p>
         </div>
       )}
       {result && <Result r={result} />}
@@ -131,14 +131,14 @@ function Result({ r }: { r: CheckInResult }) {
             ))}
             <div className="flex justify-between py-2 font-heading text-xl font-bold">
               <dt>Total</dt>
-              <dd className="text-fire">+{r.points}</dd>
+              <dd className="text-ember">+{r.points}</dd>
             </div>
           </dl>
         )}
         <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-          <dt className="text-navy/60">Distance</dt>
+          <dt className="text-navy/70">Distance</dt>
           <dd data-testid="checkin-distance">{Math.round(r.distanceM)} m</dd>
-          <dt className="text-navy/60">Weather</dt>
+          <dt className="text-navy/70">Weather</dt>
           <dd data-testid="checkin-weather">
             {feels !== null
               ? `Feels like ${feels} °C${w.rain ? ', raining' : ''}`
@@ -148,7 +148,7 @@ function Result({ r }: { r: CheckInResult }) {
           </dd>
           {!earned && (
             <>
-              <dt className="text-navy/60">Determination</dt>
+              <dt className="text-navy/70">Determination</dt>
               <dd data-testid="checkin-points" className="font-heading text-2xl font-bold">
                 +{r.points}
               </dd>
@@ -160,7 +160,7 @@ function Result({ r }: { r: CheckInResult }) {
             You’ve hit this week’s goal, so extra visits don’t add points. Rest counts too.
           </p>
         )}
-        <p className="mt-2 text-xs text-navy/50">
+        <p className="mt-2 text-xs text-navy/70">
           Points follow fixed rules (base, cold, early, rain), capped at your weekly goal.
         </p>
       </div>

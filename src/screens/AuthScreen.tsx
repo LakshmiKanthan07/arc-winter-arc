@@ -183,7 +183,7 @@ export function AuthScreen() {
           />
         )}
         {mode === 'reset' && (
-          <p className="text-sm text-navy/60">
+          <p className="text-sm text-navy/70">
             8+ characters with a capital, a lowercase letter, a number and a symbol.
           </p>
         )}
@@ -193,7 +193,7 @@ export function AuthScreen() {
           </p>
         )}
         {error && (
-          <p role="alert" data-testid="auth-error" className="text-fire">
+          <p role="alert" data-testid="auth-error" className="text-ember">
             {error}
           </p>
         )}
@@ -235,6 +235,14 @@ export function AuthScreen() {
           </button>
         )}
       </form>
+      {/* Full page load: demo mode is read once when the app starts. */}
+      <a
+        href="/?demo=1"
+        data-testid="try-demo"
+        className="flex min-h-11 items-center justify-center rounded-lg border border-navy/20 font-semibold"
+      >
+        Try the demo with sample data
+      </a>
     </main>
   )
 }

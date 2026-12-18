@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
+import { localDate } from '../forms/schemas'
 import type { DayOutcome, Insights, RiskLevel, Session, Suggestion } from '../api/types'
 import { suggestionText } from './copy'
 import { AsyncView } from '../components/AsyncView'
@@ -16,7 +17,7 @@ const OUTCOME_STYLE: Record<DayOutcome, string> = {
   completed: 'bg-action text-white',
   missed: 'bg-fire/20 text-navy',
   pending: 'border-2 border-action text-action',
-  rest: 'bg-navy/5 text-navy/50',
+  rest: 'bg-navy/5 text-navy/70',
 }
 
 export function Home() {
@@ -29,7 +30,7 @@ export function Home() {
         <Link
           to="/live"
           data-testid="start-button"
-          className="mt-5 block rounded-xl bg-fire p-4 text-center font-heading text-2xl font-bold italic text-white"
+          className="mt-5 block rounded-xl bg-ember p-4 text-center font-heading text-2xl font-bold italic text-white"
         >
           Start workout
         </Link>
@@ -108,17 +109,28 @@ function HomeContent({ data: initial }: { data: Insights }) {
         </div>
         <ol aria-label="This week" className="flex justify-between gap-1 border-t border-frost p-3">
           {data.week.map((d) => {
+            const today = localDate()
             const day = new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, {
               weekday: 'narrow',
             })
+            const isToday = d.date === today
             return (
               <li
                 key={d.date}
                 title={`${d.date}: ${d.outcome}`}
-                className={`flex h-9 flex-1 items-center justify-center rounded-full text-sm font-semibold ${OUTCOME_STYLE[d.outcome]}`}
+                aria-current={isToday ? 'date' : undefined}
+                data-testid={isToday ? 'week-today' : undefined}
+                className={`relative flex h-9 flex-1 items-center justify-center rounded-full text-sm font-semibold ${OUTCOME_STYLE[d.outcome]}`}
               >
                 {day}
-                <span className="sr-only"> {d.outcome}</span>
+                <span className="sr-only">
+                  {' '}
+                  {d.outcome}
+                  {isToday && ', today'}
+                </span>
+                {isToday && (
+                  <span aria-hidden className="absolute -bottom-2 size-1.5 rounded-full bg-navy" />
+                )}
               </li>
             )
           })}
@@ -162,7 +174,7 @@ function HomeContent({ data: initial }: { data: Insights }) {
             </ul>
           </>
         )}
-        <p className="mt-2 text-xs text-navy/50">
+        <p className="mt-2 text-xs text-navy/70">
           Worked out by simple rules from your logs, not AI.
         </p>
       </article>
@@ -185,10 +197,10 @@ function Stat({
 }) {
   return (
     <div className="px-2">
-      <p className={`stat text-4xl ${fire ? 'text-fire' : ''}`} data-testid={testId}>
+      <p className={`stat text-4xl ${fire ? 'text-ember' : ''}`} data-testid={testId}>
         {value}
       </p>
-      <p className="mt-1 text-xs text-navy/60">{label}</p>
+      <p className="mt-1 text-xs text-navy/70">{label}</p>
     </div>
   )
 }
@@ -200,10 +212,11 @@ const STATUS_TEXT: Record<Session['status'], string> = {
 }
 const EXERCISE_TEXT: Record<string, string> = { squat: 'Squats', pushup: 'Push-ups', curl: 'Curls' }
 
-const clock = (sec: number) =>
-  sec >= 3600
-    ? `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')} h`
-    : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+/** Session length with a unit: "40 min", "1 h 5 min". */
+const minutes = (sec: number) => {
+  const m = Math.round(sec / 60)
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`
+}
 
 /** Recent sessions as a training log: newest first, one panel, hairline between entries. */
 function Feed({ sessions }: { sessions: Session[] }) {
@@ -216,7 +229,7 @@ function Feed({ sessions }: { sessions: Session[] }) {
         const names = [...new Set(s.sets.map((set) => EXERCISE_TEXT[set.exercise] ?? set.exercise))]
         return (
           <li key={s.sessionId} className="p-4" data-testid="feed-entry">
-            <p className="flex items-center justify-between text-sm text-navy/60">
+            <p className="flex items-center justify-between text-sm text-navy/70">
               {new Date(`${s.date}T00:00:00`).toLocaleDateString(undefined, {
                 weekday: 'short',
                 day: 'numeric',
@@ -235,11 +248,12 @@ function Feed({ sessions }: { sessions: Session[] }) {
                   ? names.join(', ')
                   : 'Logged by hand'}
             </h3>
-            {s.status !== 'skipped' && (
+            {/* Hand logs have no sets or time: show only numbers that were recorded. */}
+            {s.status !== 'skipped' && (s.sets.length > 0 || s.durationSec > 0) && (
               <dl className="mt-2 flex gap-5">
-                <FeedStat label="Reps" value={reps} />
-                <FeedStat label="Time" value={clock(s.durationSec)} />
-                <FeedStat label="Sets" value={s.sets.length} />
+                {s.sets.length > 0 && <FeedStat label="Reps" value={reps} />}
+                {s.durationSec > 0 && <FeedStat label="Time" value={minutes(s.durationSec)} />}
+                {s.sets.length > 0 && <FeedStat label="Sets" value={s.sets.length} />}
               </dl>
             )}
             {(s.checkInId || verified > 0) && (
@@ -258,7 +272,7 @@ function Feed({ sessions }: { sessions: Session[] }) {
 function FeedStat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="flex flex-col-reverse">
-      <dt className="text-xs text-navy/60">{label}</dt>
+      <dt className="text-xs text-navy/70">{label}</dt>
       <dd className="stat text-2xl">{value}</dd>
     </div>
   )
@@ -329,7 +343,7 @@ function SuggestionCard({
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-fire">
+        <p role="alert" className="mt-2 text-ember">
           {error}
         </p>
       )}

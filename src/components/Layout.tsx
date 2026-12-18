@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { RouteBoundary } from './RouteBoundary'
 
 // 24px stroke icons, drawn inline so there is no icon dependency.
 const ICONS: Record<string, string> = {
@@ -22,7 +23,9 @@ export function Layout() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
       <main className="flex-1 pb-20">
-        <Outlet />
+        <RouteBoundary>
+          <Outlet />
+        </RouteBoundary>
       </main>
       <nav
         aria-label="Main"

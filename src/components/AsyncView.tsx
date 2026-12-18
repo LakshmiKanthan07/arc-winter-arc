@@ -40,7 +40,7 @@ export function AsyncView<T>({
 
   if (state.kind === 'loading')
     return (
-      <p role="status" data-testid="loading" className="p-6 text-center text-navy/60">
+      <p role="status" data-testid="loading" className="p-6 text-center text-navy/70">
         Loading…
       </p>
     )

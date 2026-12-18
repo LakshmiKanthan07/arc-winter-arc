@@ -44,7 +44,7 @@ export function PasswordInput({
           onMouseDown={(e) => e.preventDefault()}
           onClick={toggle}
           data-testid={`${testId}-toggle`}
-          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-navy/60 hover:text-navy"
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-navy/70 hover:text-navy"
         >
           <svg
             viewBox="0 0 24 24"

@@ -48,10 +48,6 @@ test.describe('Run 11 findings', () => {
   test('R11-1: a screen chunk that fails to load shows an error with a way back, not a blank app', async ({
     page,
   }) => {
-    test.fail(
-      true,
-      'R11-1 open (frontend-ui): no error boundary around lazy routes; #root goes empty',
-    )
     await demoHome(page)
     await page.route(LIVESET_MODULE, (r) => r.abort())
     await page.getByTestId('start-button').click()
@@ -62,10 +58,6 @@ test.describe('Run 11 findings', () => {
   test('R11-2: tapping a lazy screen shows loading feedback while it downloads', async ({
     page,
   }) => {
-    test.fail(
-      true,
-      'R11-2 open (frontend-ui): the old screen stays up with no indicator until the chunk loads',
-    )
     await demoHome(page)
     // Home's own loading states must be gone first, so only the navigation can show one.
     await expect(page.getByTestId('risk-level')).toBeVisible()
@@ -89,7 +81,6 @@ test.describe('Run 11 findings', () => {
     page,
     context,
   }) => {
-    test.fail(true, 'R11-3 open (frontend-ui): consent copy says "only when you tap Check in"')
     await requireScreens(page)
     await logInToHome(page)
     await grantGeolocation(context, POSITIONS.inside149m)
@@ -119,7 +110,6 @@ test.describe('Run 11 findings', () => {
   })
 
   test('R11-4: Groups join/create inputs have visible, programmatic labels', async ({ page }) => {
-    test.fail(true, 'R11-4 open (frontend-ui): placeholder-only inputs (WCAG 1.3.1, 3.3.2)')
     await demoHome(page)
     await page.getByTestId('nav-groups').click()
     await expect(page.getByLabel(/invite code/i)).toBeVisible()
@@ -143,7 +133,6 @@ test.describe('Run 11 findings', () => {
   })
 
   test('R11-6: orange actions meet WCAG AA contrast', async ({ page }) => {
-    test.fail(true, 'R11-6 open (frontend-ui): #F97316 gives 2.8:1 with white')
     await demoHome(page)
     const start = await page.getByTestId('start-button').evaluate(contrastOf)
     expect(start, 'Start workout: large bold text needs 3:1').toBeGreaterThanOrEqual(3)

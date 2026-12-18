@@ -306,7 +306,7 @@ export function LiveSet() {
         >
           {gym.status === 'checking' ? 'Checking you’re at the gym…' : gym.text}
           {gym.status === 'done' && gym.detail && (
-            <span className="block text-xs font-normal text-navy/60">{gym.detail}</span>
+            <span className="block text-xs font-normal text-navy/70">{gym.detail}</span>
           )}
         </p>
       )}
@@ -382,7 +382,7 @@ export function LiveSet() {
             type="button"
             onClick={startCameraSet}
             data-testid="start-camera"
-            className="rounded-xl bg-fire p-4 font-heading text-2xl font-bold italic text-white"
+            className="rounded-xl bg-ember p-4 font-heading text-2xl font-bold italic text-white"
           >
             Start with camera
           </button>
@@ -398,7 +398,7 @@ export function LiveSet() {
           >
             Use timer and count by hand
           </button>
-          <p className="text-xs text-navy/60">
+          <p className="text-xs text-navy/70">
             Video stays on this phone. Only one still photo is sent for the face check, if you
             turned that on.
           </p>
@@ -448,7 +448,7 @@ export function LiveSet() {
 
       {phase === 'live' && (
         <>
-          {issue && <p className="text-sm text-fire">{UNVERIFIED_TEXT[issue]}</p>}
+          {issue && <p className="text-sm text-ember">{UNVERIFIED_TEXT[issue]}</p>}
           {reps >= target && (
             <p data-testid="target-reached">Target reached. Finish when you’re ready.</p>
           )}

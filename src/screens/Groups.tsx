@@ -1,12 +1,12 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useApi } from '../api/context'
 import type { LeaderboardEntry, LeaderboardMetric } from '../api/types'
 import { AsyncView } from '../components/AsyncView'
 import { groupCreateSchema, groupJoinSchema } from '../forms/schemas'
 import { errorText } from '../lib/geo'
 
-const input = 'rounded-lg border border-navy/20 bg-white p-3'
+const input = 'rounded-lg border border-navy/20 bg-white p-3 text-base font-normal'
 
 /** Groups (F15): your groups, create, join by code. */
 export function Groups() {
@@ -30,7 +30,7 @@ export function Groups() {
                   className="flex justify-between rounded-xl bg-white p-4 font-semibold"
                 >
                   {g.name}
-                  <span className="text-right text-sm text-navy/60">
+                  <span className="text-right text-sm text-navy/70">
                     {g.memberCount} members
                     <span className="block" data-testid="invite-code">
                       Code {g.inviteCode}
@@ -52,6 +52,9 @@ function GroupForms({ onChange }: { onChange(): void }) {
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Opened from an invite link (/groups?join=CODE): pre-fill the code.
+  const [params] = useSearchParams()
+  const invited = params.get('join')?.toUpperCase().slice(0, 6) ?? ''
 
   async function submit(e: FormEvent<HTMLFormElement>, kind: 'create' | 'join') {
     e.preventDefault()
@@ -88,21 +91,26 @@ function GroupForms({ onChange }: { onChange(): void }) {
         className="flex flex-col gap-2 rounded-xl bg-white p-4"
       >
         <h2 className="font-semibold">Join with a code</h2>
-        <input
-          name="inviteCode"
-          placeholder="Invite code"
-          autoCapitalize="characters"
-          maxLength={6}
-          data-testid="join-code"
-          className={`${input} uppercase`}
-        />
-        <input
-          name="displayName"
-          placeholder="Your name in this group"
-          maxLength={30}
-          data-testid="join-name"
-          className={input}
-        />
+        {invited && (
+          <p data-testid="join-invited" className="text-sm">
+            You’re invited to a group. Add your name and tap Join.
+          </p>
+        )}
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Invite code
+          <input
+            name="inviteCode"
+            defaultValue={invited}
+            autoCapitalize="characters"
+            maxLength={6}
+            data-testid="join-code"
+            className={`${input} uppercase`}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Your name in this group
+          <input name="displayName" maxLength={30} data-testid="join-name" className={input} />
+        </label>
         <button
           type="submit"
           disabled={busy}
@@ -118,20 +126,19 @@ function GroupForms({ onChange }: { onChange(): void }) {
         className="flex flex-col gap-2 rounded-xl bg-white p-4"
       >
         <h2 className="font-semibold">Create a group</h2>
-        <input
-          name="name"
-          placeholder="Group name"
-          maxLength={40}
-          data-testid="create-name"
-          className={input}
-        />
-        <input
-          name="displayName"
-          placeholder="Your name in this group"
-          maxLength={30}
-          data-testid="create-display-name"
-          className={input}
-        />
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Group name
+          <input name="name" maxLength={40} data-testid="create-name" className={input} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-semibold">
+          Your name in this group
+          <input
+            name="displayName"
+            maxLength={30}
+            data-testid="create-display-name"
+            className={input}
+          />
+        </label>
         <button
           type="submit"
           disabled={busy}
@@ -142,11 +149,11 @@ function GroupForms({ onChange }: { onChange(): void }) {
         </button>
       </form>
       {error && (
-        <p role="alert" data-testid="group-error" className="text-fire">
+        <p role="alert" data-testid="group-error" className="text-ember">
           {error}
         </p>
       )}
-      <p className="text-xs text-navy/60">
+      <p className="text-xs text-navy/70">
         Friends see only your display name, streak, consistency and Determination Score. Never your
         risk, sleep, motivation or logs.
       </p>
@@ -188,6 +195,47 @@ const TABS: {
   },
 ]
 
+const inviteLink = (code: string, origin = location.origin) =>
+  `${origin}/groups?join=${encodeURIComponent(code)}`
+
+/** Group name and a "Copy invite link" button (the link opens Groups with the code filled in). */
+function GroupHeader({ id }: { id: string }) {
+  const api = useApi()
+  const [copied, setCopied] = useState<string | null>(null)
+  return (
+    <AsyncView load={api.listGroups}>
+      {(groups) => {
+        const g = groups.find((x) => x.groupId === id)
+        if (!g) return null
+        const link = inviteLink(g.inviteCode)
+        return (
+          <div>
+            <h1 className="stat text-4xl">{g.name}</h1>
+            <button
+              type="button"
+              data-testid="copy-invite"
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(link)
+                  .then(() => setCopied('Invite link copied.'))
+                  .catch(() => setCopied(`Copy this link: ${link}`))
+              }
+              className="mt-2 min-h-11 rounded-lg border border-action px-4 font-semibold text-action"
+            >
+              Copy invite link
+            </button>
+            {copied && (
+              <p role="status" data-testid="copy-invite-message" className="mt-1 text-sm break-all">
+                {copied}
+              </p>
+            )}
+          </div>
+        )
+      }}
+    </AsyncView>
+  )
+}
+
 /** Leaderboard for one group, three ranking tabs. */
 export function GroupBoard() {
   const api = useApi()
@@ -212,6 +260,7 @@ export function GroupBoard() {
       <Link to="/groups" className="font-semibold text-action">
         ← Groups
       </Link>
+      <GroupHeader id={id} />
       <div
         role="tablist"
         aria-label="Rank by"
@@ -234,7 +283,6 @@ export function GroupBoard() {
       <AsyncView load={load} isEmpty={(b) => b.entries.length === 0} empty={<p>No members yet.</p>}>
         {(b) => (
           <>
-            <h1 className="stat text-4xl">{b.group.name}</h1>
             <ol
               data-testid="leaderboard"
               className="divide-y divide-frost overflow-hidden rounded-xl bg-white"
@@ -250,7 +298,7 @@ export function GroupBoard() {
                   >
                     <div className="flex items-center gap-3">
                       <span
-                        className={`stat flex size-8 items-center justify-center rounded-full text-lg ${e.rank === 1 ? 'bg-fire text-white' : 'bg-icy'}`}
+                        className={`stat flex size-8 items-center justify-center rounded-full text-lg ${e.rank === 1 ? 'bg-ember text-white' : 'bg-icy'}`}
                       >
                         {e.rank}
                       </span>
@@ -261,7 +309,7 @@ export function GroupBoard() {
                       <span className="stat text-3xl">
                         {tab.value(e)}
                         {tab.unit && (
-                          <span className="ml-1 text-sm font-semibold not-italic text-navy/60">
+                          <span className="ml-1 text-sm font-semibold not-italic text-navy/70">
                             {tab.unit}
                           </span>
                         )}
@@ -269,7 +317,7 @@ export function GroupBoard() {
                     </div>
                     <div className="mt-2 h-1.5 rounded-full bg-icy" aria-hidden>
                       <div
-                        className={`h-full rounded-full ${e.rank === 1 ? 'bg-fire' : 'bg-action'} motion-safe:transition-[width] motion-safe:duration-500`}
+                        className={`h-full rounded-full ${e.rank === 1 ? 'bg-ember' : 'bg-action'} motion-safe:transition-[width] motion-safe:duration-500`}
                         style={{ width: `${Math.round(share * 100)}%` }}
                       />
                     </div>
@@ -277,7 +325,7 @@ export function GroupBoard() {
                 )
               })}
             </ol>
-            <p className="text-xs text-navy/60" data-testid="board-rule">
+            <p className="text-xs text-navy/70" data-testid="board-rule">
               {tab.rule} Simple rules, not AI. Friends see only these numbers.
             </p>
           </>
@@ -287,7 +335,7 @@ export function GroupBoard() {
         type="button"
         onClick={leave}
         data-testid="leave-group"
-        className="font-semibold text-fire"
+        className="font-semibold text-ember"
       >
         Leave group
       </button>
