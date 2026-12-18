@@ -42,8 +42,31 @@ const METRIC_KEY = {
   determination: 'determinationScore',
 } as const
 
-export const makeGroupsHandler = (repo: GroupRepo, now: () => Date = () => new Date()) =>
-  router({
+type MemberNumbers = Omit<LeaderboardEntry, 'displayName'>
+
+/** Warm-Lambda cache of other members' numbers: a busy group costs ~4 queries per member once a minute, not per view. */
+export const STATS_TTL_MS = 60_000
+
+export const makeGroupsHandler = (repo: GroupRepo, now: () => Date = () => new Date()) => {
+  // shortcut: per-container cache; upgrade to stats stored on MEMBER# items when data-dynamo adds updateMemberStats.
+  const cache = new Map<string, { at: number; numbers: MemberNumbers }>()
+
+  const numbersFor = async (memberId: string, at: Date, fresh: boolean): Promise<MemberNumbers> => {
+    const hit = cache.get(memberId)
+    if (!fresh && hit && at.getTime() - hit.at < STATS_TTL_MS) return hit.numbers
+    const profile = await repo.getProfile(memberId)
+    const s = profile ? await loadSummary(repo, profile, at) : undefined
+    const numbers = {
+      streak: s?.streak ?? 0,
+      consistencyPct: s?.consistencyPct ?? 0,
+      // Only check-ins with a face-verified set that day count here.
+      determinationScore: s?.determination.weekVerifiedPoints ?? 0,
+    }
+    cache.set(memberId, { at: at.getTime(), numbers })
+    return numbers
+  }
+
+  return router({
     'POST /groups': async ({ userId, event }) => {
       const input = parseBody(event, GroupCreateInput)
       const at = now().toISOString()
@@ -107,16 +130,13 @@ export const makeGroupsHandler = (repo: GroupRepo, now: () => Date = () => new D
       const at = now()
       const rows = await Promise.all(
         members.map(async (m) => {
-          const profile = await repo.getProfile(m.userId)
-          const s = profile ? await loadSummary(repo, profile, at) : undefined
+          const isMe = m.userId === userId
+          // The caller always sees their own latest numbers.
           const entry: LeaderboardEntry = {
             displayName: m.displayName,
-            streak: s?.streak ?? 0,
-            consistencyPct: s?.consistencyPct ?? 0,
-            // Only check-ins with a face-verified set that day count here.
-            determinationScore: s?.determination.weekVerifiedPoints ?? 0,
+            ...(await numbersFor(m.userId, at, isMe)),
           }
-          return { entry, isMe: m.userId === userId }
+          return { entry, isMe }
         }),
       )
       const key = METRIC_KEY[metric]
@@ -137,3 +157,4 @@ export const makeGroupsHandler = (repo: GroupRepo, now: () => Date = () => new D
       return noContent()
     },
   })
+}

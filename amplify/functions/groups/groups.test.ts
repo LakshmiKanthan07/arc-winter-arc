@@ -242,3 +242,29 @@ describe('leaderboard', () => {
     ).toBe(400)
   })
 })
+
+describe('leaderboard query budget', () => {
+  it('a second view within a minute re-reads only the caller, not every member', async () => {
+    let clock = new Date('2026-12-17T06:00:00Z')
+    handler = makeGroupsHandler(repo, () => clock)
+    for (const u of ['u1', 'u2', 'u3']) repo.profiles.set(u, profile(u))
+    const g = await create('u1')
+    for (const u of ['u2', 'u3'])
+      await call('POST /groups/join', u, { body: { inviteCode: g.inviteCode, displayName: u } })
+
+    const reads: string[] = []
+    const orig = repo.listSessions
+    repo.listSessions = async (userId, r) => (reads.push(userId), orig(userId, r))
+
+    await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId })
+    expect(reads.sort()).toEqual(['u1', 'u2', 'u3'])
+    reads.length = 0
+    clock = new Date(clock.getTime() + 30_000)
+    await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId })
+    expect(reads).toEqual(['u1'])
+    reads.length = 0
+    clock = new Date(clock.getTime() + 61_000)
+    await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId })
+    expect(reads.sort()).toEqual(['u1', 'u2', 'u3'])
+  })
+})
