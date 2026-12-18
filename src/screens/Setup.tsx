@@ -93,11 +93,11 @@ function SetupContent({ initial }: { initial: Profile }) {
       <article className="rounded-xl bg-white p-4" data-testid="consent-location">
         <h2 className="font-heading text-2xl font-bold">Gym check-in</h2>
         <p className="mt-1 text-sm">
-          ARC reads your location only when you tap Check in. It stores the distance to your gym and
-          whether you were inside, never a location history.
+          ARC reads your location only when you tap Check in or start a workout. It stores the
+          distance to your gym and whether you were inside, never a location history.
         </p>
         {skipped.location ? (
-          <p className="mt-2 text-navy/60">Skipped. You can turn this on later in Settings.</p>
+          <p className="mt-2 text-navy/70">Skipped. You can turn this on later in Settings.</p>
         ) : (
           <>
             <label className="mt-3 flex items-center gap-2">
@@ -153,7 +153,7 @@ function SetupContent({ initial }: { initial: Profile }) {
           time.
         </p>
         {skipped.face ? (
-          <p className="mt-2 text-navy/60">Skipped. Your sets will show as unverified.</p>
+          <p className="mt-2 text-navy/70">Skipped. Your sets will show as unverified.</p>
         ) : (
           <>
             <label className="mt-3 flex items-center gap-2">

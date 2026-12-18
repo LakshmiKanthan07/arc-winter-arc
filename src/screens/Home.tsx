@@ -16,7 +16,7 @@ const OUTCOME_STYLE: Record<DayOutcome, string> = {
   completed: 'bg-action text-white',
   missed: 'bg-fire/20 text-navy',
   pending: 'border-2 border-action text-action',
-  rest: 'bg-navy/5 text-navy/50',
+  rest: 'bg-navy/5 text-navy/70',
 }
 
 export function Home() {
@@ -29,7 +29,7 @@ export function Home() {
         <Link
           to="/live"
           data-testid="start-button"
-          className="mt-5 block rounded-xl bg-fire p-4 text-center font-heading text-2xl font-bold italic text-white"
+          className="mt-5 block rounded-xl bg-ember p-4 text-center font-heading text-2xl font-bold italic text-white"
         >
           Start workout
         </Link>
@@ -162,7 +162,7 @@ function HomeContent({ data: initial }: { data: Insights }) {
             </ul>
           </>
         )}
-        <p className="mt-2 text-xs text-navy/50">
+        <p className="mt-2 text-xs text-navy/70">
           Worked out by simple rules from your logs, not AI.
         </p>
       </article>
@@ -185,10 +185,10 @@ function Stat({
 }) {
   return (
     <div className="px-2">
-      <p className={`stat text-4xl ${fire ? 'text-fire' : ''}`} data-testid={testId}>
+      <p className={`stat text-4xl ${fire ? 'text-ember' : ''}`} data-testid={testId}>
         {value}
       </p>
-      <p className="mt-1 text-xs text-navy/60">{label}</p>
+      <p className="mt-1 text-xs text-navy/70">{label}</p>
     </div>
   )
 }
@@ -216,7 +216,7 @@ function Feed({ sessions }: { sessions: Session[] }) {
         const names = [...new Set(s.sets.map((set) => EXERCISE_TEXT[set.exercise] ?? set.exercise))]
         return (
           <li key={s.sessionId} className="p-4" data-testid="feed-entry">
-            <p className="flex items-center justify-between text-sm text-navy/60">
+            <p className="flex items-center justify-between text-sm text-navy/70">
               {new Date(`${s.date}T00:00:00`).toLocaleDateString(undefined, {
                 weekday: 'short',
                 day: 'numeric',
@@ -258,7 +258,7 @@ function Feed({ sessions }: { sessions: Session[] }) {
 function FeedStat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="flex flex-col-reverse">
-      <dt className="text-xs text-navy/60">{label}</dt>
+      <dt className="text-xs text-navy/70">{label}</dt>
       <dd className="stat text-2xl">{value}</dd>
     </div>
   )
@@ -329,7 +329,7 @@ function SuggestionCard({
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-fire">
+        <p role="alert" className="mt-2 text-ember">
           {error}
         </p>
       )}

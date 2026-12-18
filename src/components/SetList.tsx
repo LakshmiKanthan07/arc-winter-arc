@@ -38,7 +38,7 @@ export function SetList({ saved, pending = [] }: { saved: WorkoutSet[]; pending?
               Unverified: {REASON[x.unverifiedReason ?? 'check_error']}
             </span>
           ) : (
-            <span className="text-navy/60">{x.method === 'timer' ? 'Timer' : 'Manual'}</span>
+            <span className="text-navy/70">{x.method === 'timer' ? 'Timer' : 'Manual'}</span>
           )}
         </li>
       ))}
@@ -53,7 +53,7 @@ export function SetList({ saved, pending = [] }: { saved: WorkoutSet[]; pending?
             {EXERCISE_LABEL[x.exercise]}: {x.reps} reps ({x.method}
             {x.corrected ? ', corrected' : ''})
           </span>
-          <span className="text-navy/60">Checked when you save</span>
+          <span className="text-navy/70">Checked when you save</span>
         </li>
       ))}
     </ul>

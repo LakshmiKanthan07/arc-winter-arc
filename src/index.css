@@ -6,7 +6,10 @@
   --color-icy: #eef3f8;
   --color-navy: #0f2038;
   --color-action: #1f55c4;
+  /* Bright orange: fire canvas and decoration only (2.8:1 on white, too low for text). */
   --color-fire: #f97316;
+  /* Action orange for text and buttons: 5.18:1 on white, 4.64:1 on icy (WCAG AA). */
+  --color-ember: #c2410c;
   /* Hairline dividers between stats and feed entries. */
   --color-frost: #d6e0eb;
   --font-heading: 'Barlow Condensed', sans-serif;

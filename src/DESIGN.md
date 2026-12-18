@@ -5,21 +5,24 @@ with the day's actions; sessions read as a log of activities, each with its own 
 
 ## Colour (tokens in `src/index.css`)
 
-| Token  | Hex       | Use                                                                 |
-| ------ | --------- | ------------------------------------------------------------------- |
-| navy   | `#0F2038` | Ink, Home masthead, tab bar                                         |
-| icy    | `#EEF3F8` | Page ground, chips, empty bars                                      |
-| frost  | `#D6E0EB` | Hairline dividers between stats, feed entries and leaderboard ranks |
-| action | `#1F55C4` | Anything you tap; verified and at-the-gym marks                     |
-| fire   | `#F97316` | Effort only: Start buttons, a live streak, rank 1, points           |
-| white  | `#FFFFFF` | Panels                                                              |
+| Token  | Hex       | Use                                                                                                                            |
+| ------ | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| navy   | `#0F2038` | Ink, Home masthead, tab bar                                                                                                    |
+| icy    | `#EEF3F8` | Page ground, chips, empty bars                                                                                                 |
+| frost  | `#D6E0EB` | Hairline dividers between stats, feed entries and leaderboard ranks                                                            |
+| action | `#1F55C4` | Anything you tap; verified and at-the-gym marks                                                                                |
+| ember  | `#C2410C` | Effort, as text or a button: Start buttons, a live streak, rank 1, points, destructive actions. 5.18:1 on white, 4.64:1 on icy |
+| fire   | `#F97316` | Decoration only: rep fire canvas, active-tab rule, risk-card edge, tints. 2.8:1 on white, never for text                       |
+| white  | `#FFFFFF` | Panels                                                                                                                         |
+
+Secondary text is navy at 70% (`text-navy/70`, 5.81:1 on icy); never lighter for small text.
 
 ## Type
 
 - `stat` utility: Barlow Condensed italic 700, tabular digits, line-height 1. Every number
   (streak, sessions this week, points, reps, time, leaderboard values) and every screen title.
   This slanted race-bib numeral is the one bold move; everything around it stays quiet.
-- Barlow 400–600 for body text. Sentence case everywhere; no all-caps labels.
+- Barlow 400–600 for body text. Both families are self-hosted (no third-party font request). Sentence case everywhere; no all-caps labels.
 
 ## Layout
 

@@ -104,7 +104,7 @@ export function LogWorkout() {
 
   const err = (k: string) =>
     errors[k] && (
-      <p className="text-sm text-fire" data-testid={`log-error-${k}`}>
+      <p className="text-sm text-ember" data-testid={`log-error-${k}`}>
         {errors[k]}
       </p>
     )
@@ -211,7 +211,7 @@ export function LogWorkout() {
         <div data-testid="log-sets">
           <p className="font-semibold">Today’s sets</p>
           {sets.length === 0 && saved.length === 0 ? (
-            <p className="text-sm text-navy/60">
+            <p className="text-sm text-navy/70">
               None recorded. That’s fine: you can log without sets.
             </p>
           ) : (
@@ -219,7 +219,7 @@ export function LogWorkout() {
           )}
         </div>
         {errors.form && (
-          <p role="alert" data-testid="log-error" className="text-fire">
+          <p role="alert" data-testid="log-error" className="text-ember">
             {errors.form}
           </p>
         )}

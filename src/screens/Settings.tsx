@@ -63,7 +63,7 @@ export function Settings() {
         className="rounded-xl bg-white p-4 font-semibold"
       >
         Location and face setup
-        <span className="block text-sm font-normal text-navy/60">
+        <span className="block text-sm font-normal text-navy/70">
           Reset your gym location, or turn either opt-in on or off
         </span>
       </Link>
@@ -151,7 +151,7 @@ function Danger(p: {
             disabled={p.busy}
             onClick={p.onConfirm}
             data-testid={`${p.testId}-confirm`}
-            className="min-h-11 flex-1 rounded-lg bg-fire font-semibold text-white disabled:opacity-60"
+            className="min-h-11 flex-1 rounded-lg bg-ember font-semibold text-white disabled:opacity-60"
           >
             {p.busy ? 'Working…' : p.confirmText}
           </button>
@@ -164,7 +164,7 @@ function Danger(p: {
           type="button"
           onClick={p.onAsk}
           data-testid={p.testId}
-          className="mt-3 min-h-11 rounded-lg border border-fire px-4 font-semibold text-fire"
+          className="mt-3 min-h-11 rounded-lg border border-ember px-4 font-semibold text-ember"
         >
           {p.title}
         </button>
