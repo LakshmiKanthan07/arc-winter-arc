@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from './auth/auth'
 import { cognitoAuth } from './auth/cognito'
 import { mockAuth, type AuthService, type User } from './auth/service'
 import { demoClient } from './api/demo'
-import { DEMO_NAME, demoControls, readDemoFlag } from './demo'
+import { clearDemo, DEMO_NAME, demoControls, readDemoFlag } from './demo'
 import { amplifyOutputs, apiUrl } from './config'
 import { Layout } from './components/Layout'
 import { AuthScreen } from './screens/AuthScreen'
@@ -134,7 +134,8 @@ export default function App() {
         >
           Demo mode: sample data ({DEMO_NAME}).{' '}
           <a
-            href="/?demo=0"
+            href="/auth?demo=0"
+            onClick={clearDemo}
             data-testid="exit-demo"
             className="inline-flex min-h-11 min-w-11 items-center px-3 underline"
           >

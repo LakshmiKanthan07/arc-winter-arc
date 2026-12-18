@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useApi } from '../api/context'
 import { useAuth } from '../auth/auth'
 import { AsyncView } from '../components/AsyncView'
+import { exitDemo, isDemo } from '../demo'
 import { errorText } from '../lib/geo'
 import { clearLocal } from '../lib/todaySets'
 
@@ -47,6 +48,7 @@ export function Settings() {
     }, 'All your data was deleted.')
 
   const signOut = async () => {
+    if (isDemo()) return exitDemo() // signing out of the sample user just leaves demo mode
     await service.signOut()
     clearLocal()
     setUser(null)

@@ -11,6 +11,15 @@ export function readDemoFlag(search = typeof location === 'undefined' ? '' : loc
 
 export const isDemo = () => sessionStorage.getItem(KEY) === '1'
 
+/** Demo and a real account never mix: a real sign-in or sign-up turns demo mode off. */
+export const clearDemo = () => sessionStorage.removeItem(KEY)
+
+/** Leave demo mode with a full page load, so the app restarts on the real (or mock) adapter. */
+export function exitDemo() {
+  clearDemo()
+  location.assign('/auth?demo=0')
+}
+
 export const DEMO_NAME = 'Sample: Arjun'
 
 /** Presenter controls. `teammate`: someone else holds the phone, so mock face checks fail (§14 step 6). */

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { MOCK_RESET_CODE, mockAuth } from '../auth/service'
 import { renderAt } from '../test-utils'
 
 afterEach(cleanup)
+beforeEach(() => sessionStorage.clear())
 
 const type = (id: string, value: string) =>
   fireEvent.change(screen.getByTestId(id), { target: { value } })
@@ -18,7 +19,7 @@ async function toResetScreen(auth = mockAuth()) {
   type('auth-email', 'asha@example.com')
   submit()
   expect((await screen.findByTestId('auth-notice')).textContent).toMatch(
-    /If that email has an account, we sent a code/,
+    /If an account exists for that email, we’ve sent a reset code/,
   )
   return auth
 }
@@ -100,4 +101,73 @@ test('every password field (sign up, log in, new password) has the show-password
 test('the auth screen links to the demo (a full page load so demo mode switches on)', () => {
   renderAt('/auth', undefined, null)
   expect(screen.getByTestId('try-demo').getAttribute('href')).toBe('/?demo=1')
+})
+
+const cognito = (name: string) => () =>
+  Promise.reject(Object.assign(new Error('Cognito raw: User does not exist.'), { name }))
+
+test('forgot password: an unverified email (InvalidParameter) reads the same as success', async () => {
+  const auth = mockAuth()
+  auth.resetPassword = cognito('InvalidParameterException')
+  await toResetScreen(auth)
+  expect(screen.queryByTestId('auth-error')).toBeNull()
+  expect(screen.getByTestId('auth-code')).toBeTruthy()
+})
+
+test('log in with wrong details: a fixed message, never Cognito’s text', async () => {
+  const auth = mockAuth()
+  auth.signIn = cognito('UserNotFoundException')
+  renderAt('/auth', undefined, null, auth)
+  fireEvent.click(screen.getByTestId('auth-toggle'))
+  type('auth-email', 'asha@example.com')
+  type('auth-password', 'Winter-arc1')
+  submit()
+  expect((await screen.findByTestId('auth-error')).textContent).toBe('Incorrect email or password.')
+})
+
+test('log in to an unconfirmed account goes to the confirm step and sends a new code', async () => {
+  const auth = mockAuth()
+  auth.signIn = cognito('UserNotConfirmedException')
+  const resend = vi.spyOn(auth, 'resendSignUpCode')
+  renderAt('/auth', undefined, null, auth)
+  fireEvent.click(screen.getByTestId('auth-toggle'))
+  type('auth-email', 'asha@example.com')
+  type('auth-password', 'Winter-arc1')
+  submit()
+  expect(await screen.findByText(/6-digit code to asha@example.com/)).toBeTruthy()
+  expect(resend).toHaveBeenCalledWith('asha@example.com')
+  fireEvent.click(screen.getByTestId('auth-resend'))
+  expect(resend).toHaveBeenCalledTimes(2)
+  expect((await screen.findByTestId('auth-notice')).textContent).toMatch(/sent a new code/)
+})
+
+test('sign-up with an existing email offers the confirm step with resend', async () => {
+  const auth = mockAuth()
+  auth.signUp = cognito('UsernameExistsException')
+  auth.resendSignUpCode = cognito('UserNotFoundException') // never revealed
+  renderAt('/auth', undefined, null, auth)
+  type('auth-email', 'asha@example.com')
+  type('auth-password', 'Winter-arc1')
+  submit()
+  expect((await screen.findByTestId('auth-error')).textContent).toBe(
+    'That email is already signed up.',
+  )
+  fireEvent.click(screen.getByTestId('auth-confirm-existing'))
+  expect((await screen.findByTestId('auth-notice')).textContent).toMatch(/sent a new code/)
+  expect(screen.getByTestId('auth-resend')).toBeTruthy()
+  expect(screen.queryByTestId('auth-error')).toBeNull()
+})
+
+test('in demo mode the auth screen has no forms, only Exit demo (which clears the flag)', () => {
+  sessionStorage.setItem('arc:demo', '1')
+  renderAt('/auth', undefined, null)
+  expect(screen.getByTestId('auth-demo-notice').textContent).toMatch(
+    /Exit demo to sign up or log in/,
+  )
+  expect(screen.queryByTestId('auth-email')).toBeNull()
+  const exit = screen.getByTestId('auth-exit-demo')
+  expect(exit.getAttribute('href')).toBe('/auth?demo=0')
+  exit.addEventListener('click', (e) => e.preventDefault()) // jsdom can't navigate
+  fireEvent.click(exit)
+  expect(sessionStorage.getItem('arc:demo')).toBeNull()
 })

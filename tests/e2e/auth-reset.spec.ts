@@ -10,7 +10,9 @@ test.describe('forgot password', () => {
     await page.getByTestId('auth-forgot').click()
     await page.getByTestId('auth-email').fill(SAMPLE_USER.email)
     await page.getByTestId('auth-submit').click()
-    await expect(page.getByTestId('auth-notice')).toContainText(/If that email has an account/)
+    await expect(page.getByTestId('auth-notice')).toContainText(
+      /If an account exists for that email/,
+    )
   })
 
   test('code + new password resets it and returns to log in', async ({ page }) => {

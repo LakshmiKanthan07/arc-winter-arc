@@ -1,16 +1,29 @@
-import { NeedsConfirmation, type AuthService } from './service'
+import { isChunkError, reloadOnceForChunk } from '../lib/chunk'
+import { AppUpdated, NeedsConfirmation, type AuthService } from './service'
 
 /**
  * Cognito user pool (email + password) via Amplify Auth v6. Amplify is imported lazily so the
  * mock build never loads it. Config comes only from amplify_outputs.json (no secrets in code).
  */
-export function cognitoAuth(outputs: Record<string, unknown>): AuthService {
+const loadAmplify = () => Promise.all([import('aws-amplify'), import('aws-amplify/auth')])
+
+export function cognitoAuth(
+  outputs: Record<string, unknown>,
+  load: typeof loadAmplify = loadAmplify, // tests pass a failing loader
+): AuthService {
   let ready: Promise<typeof import('aws-amplify/auth')> | null = null
   const auth = () =>
-    (ready ??= Promise.all([import('aws-amplify'), import('aws-amplify/auth')]).then(
+    (ready ??= load().then(
       ([{ Amplify }, mod]) => {
         Amplify.configure(outputs)
         return mod
+      },
+      (e: unknown) => {
+        ready = null // never cache a failed import: the next tap tries again
+        if (!isChunkError(e)) throw e
+        // An old page after a redeploy: its auth file is gone. Reload once to get the new build.
+        reloadOnceForChunk()
+        throw new AppUpdated()
       },
     ))
 
@@ -26,6 +39,9 @@ export function cognitoAuth(outputs: Record<string, unknown>): AuthService {
     },
     async confirmSignUp(email, code) {
       await (await auth()).confirmSignUp({ username: email, confirmationCode: code })
+    },
+    async resendSignUpCode(email) {
+      await (await auth()).resendSignUpCode({ username: email })
     },
     async signIn(email, password) {
       const a = await auth()
