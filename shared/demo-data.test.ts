@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDays } from './rules/dates'
+import { pickSuggestion } from './rules/suggestion'
 import { DEMO_USER_ID, buildDemoData, demoSummary } from './demo-data'
 import { CheckIn, Goal, Group, GroupMember, Profile, Session } from './types'
 
@@ -24,15 +25,15 @@ describe('buildDemoData', () => {
     d.members.forEach((m) => GroupMember.parse(m))
   })
 
-  it('Sample: Arjun does 4 sessions a week for 5 weeks, then 1 in the latest week', () => {
+  it('Sample: Arjun does a usual 4 sessions a week, falling to 1', () => {
     expect(d.profiles.find((p) => p.userId === DEMO_USER_ID)?.name).toBe('Sample: Arjun')
     const mine = d.sessions.filter((s) => s.userId === DEMO_USER_ID)
-    const perWeek = Array.from({ length: 6 }, (_, w) => {
-      const from = addDays(today, -42 + w * 7)
+    const perWeek = Array.from({ length: 7 }, (_, w) => {
+      const from = addDays(today, -49 + w * 7)
       const to = addDays(from, 6)
       return mine.filter((s) => s.date >= from && s.date <= to).length
     })
-    expect(perWeek).toEqual([4, 4, 4, 4, 4, 1])
+    expect(perWeek).toEqual([4, 4, 4, 4, 2, 1, 1])
     expect(mine.every((s) => s.date < today)).toBe(true)
   })
 
@@ -43,6 +44,17 @@ describe('buildDemoData', () => {
       const s = demoSummary(buildDemoData(day), DEMO_USER_ID, day)
       expect(s.risk.level).toBe('high')
       expect(s.risk.reasons).toContain('3 planned sessions missed in a row')
+    },
+  )
+
+  it.each(Array.from({ length: 7 }, (_, i) => addDays(today, i)))(
+    '§14 step 3: the one suggestion is a 2-session weekly target (today=%s)',
+    (day) => {
+      const s = demoSummary(buildDemoData(day), DEMO_USER_ID, day)
+      expect(pickSuggestion(s.suggestionInput)).toMatchObject({
+        type: 'lower_target',
+        proposedGoal: { weeklyGoal: 2 },
+      })
     },
   )
 
