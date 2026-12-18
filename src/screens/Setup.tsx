@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useApi } from '../api/context'
-import type { Profile } from '../api/types.tmp'
+import type { Profile } from '../api/types'
 import { AsyncView } from '../components/AsyncView'
 import { errorText, getPosition } from '../lib/geo'
 

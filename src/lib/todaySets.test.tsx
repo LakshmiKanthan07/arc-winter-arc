@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { mockClient } from '../api/client'
-import type { SetInput } from '../api/types.tmp'
+import type { SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { renderAt } from '../test-utils'
 import { addSet, pendingSets, savedLog } from './todaySets'

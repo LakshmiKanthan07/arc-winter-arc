@@ -13,7 +13,7 @@ import type {
   Session,
   SessionInput,
   SuggestionResponse,
-} from './types.tmp'
+} from './types'
 
 export { sampleInsights }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
-import type { DayOutcome, Insights, RiskLevel, Suggestion } from '../api/types.tmp'
+import type { DayOutcome, Insights, RiskLevel, Suggestion } from '../api/types'
 import { suggestionText } from './copy'
 import { AsyncView } from '../components/AsyncView'
 

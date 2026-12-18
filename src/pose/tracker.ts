@@ -1,4 +1,4 @@
-import type { Exercise, SetInput } from '../api/types.tmp'
+import type { Exercise, SetInput } from '../api/types'
 import { jointAngle, step, type Phase, type Point } from './reps'
 
 /** Tracking lost for longer than this marks the set unverified (spec §6.6). */

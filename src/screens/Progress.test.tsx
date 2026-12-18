@@ -2,7 +2,7 @@
 import { cleanup, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { mockClient } from '../api/client'
-import type { Session } from '../api/types.tmp'
+import type { Session } from '../api/types'
 import { renderAt } from '../test-utils'
 import { repsByWeek, usualDays } from '../lib/progress'
 

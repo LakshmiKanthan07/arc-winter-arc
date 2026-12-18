@@ -1,4 +1,4 @@
-import type { PositionInput } from '../api/types.tmp'
+import type { PositionInput } from '../api/types'
 
 /** One position read, only when the user taps. No watchPosition, no history. */
 export function getPosition(

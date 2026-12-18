@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
-import type { CheckIn as CheckInResult } from '../api/types.tmp'
+import type { CheckIn as CheckInResult } from '../api/types'
 import { errorText, getPosition } from '../lib/geo'
 
 const NOT_CONFIRMED: Record<NonNullable<CheckInResult['notConfirmedReason']>, string> = {
