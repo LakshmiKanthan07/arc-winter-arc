@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from '../fixtures/test'
 import { requireScreens, SAMPLE_USER } from '../fixtures/app'
 
 // Forgot password on the mock auth (its reset code is 123456; a test value, not a credential).

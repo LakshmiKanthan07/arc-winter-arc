@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '../fixtures/test'
 import { logInToHome, openSetup, requireScreens } from '../fixtures/app'
 import { POSITIONS } from '../fixtures/geolocation'
 import { grantCamera, grantGeolocation } from '../fixtures/permissions'
