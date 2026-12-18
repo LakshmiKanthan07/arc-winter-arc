@@ -45,12 +45,15 @@ function faceApi(verify: () => Promise<FaceCheck>) {
   return api
 }
 
+let faceResult: string | null = null
+
 async function cameraSet(api: ReturnType<typeof mockClient>) {
   cam.on = true
   renderAt('/live', api)
   fireEvent.click(await screen.findByTestId('start-camera'))
   await screen.findByTestId('face-badge')
   fireEvent.click(await screen.findByTestId('finish-set'))
+  faceResult = screen.queryByTestId('face-result')?.textContent ?? null
   fireEvent.click(await screen.findByTestId('save-set'))
   await screen.findByText(/sent when you save/)
   return pendingSets(localDate())[0]
@@ -90,6 +93,7 @@ test('each camera set runs a face still check and carries its faceCheckId', asyn
   const set = await cameraSet(api)
   expect(api.verifyFace).toHaveBeenCalledWith({ kind: 'still', imageBase64: 'c3RpbGw=' })
   expect(set).toMatchObject({ method: 'camera', faceCheckId: 'fc-1' })
+  expect(faceResult).toMatch(/Face verified/)
   // The client never sends verified/points; the server decides them.
   expect(set).not.toHaveProperty('verified')
 })
@@ -98,6 +102,7 @@ test('a failed face check never blocks the set; it is saved without a faceCheckI
   const api = faceApi(() => Promise.reject(new Error('network')))
   const set = await cameraSet(api)
   expect(set).toMatchObject({ method: 'camera', reps: 0 })
+  expect(faceResult).toMatch(/unverified\. It still counts in this log/)
   expect(set).not.toHaveProperty('faceCheckId')
 })
 
