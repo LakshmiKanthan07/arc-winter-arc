@@ -42,13 +42,13 @@ interface Person {
   checkIn: { hhmm: string; feelsLikeC: number }
 }
 
-const people = (today: string): Person[] => {
+const people = (today: string, demoUserId: string): Person[] => {
   const lastWeekStart = addDays(today, -7)
   let lastWeekCount = 0
   return [
     {
       // Usual 4/week, then only the first planned day of the latest week → HIGH risk (3 misses in a row).
-      userId: DEMO_USER_ID,
+      userId: demoUserId,
       name: 'Sample: Arjun',
       trainingDays: [1, 2, 4, 6],
       skip: (_i, date) => date >= lastWeekStart && lastWeekCount++ > 0,
@@ -83,7 +83,11 @@ const people = (today: string): Person[] => {
  * Six weeks of sample history. `today` is the local date (Asia/Kolkata).
  * Arjun's history ends yesterday (today is pending); friends already trained this morning.
  */
-export function buildDemoData(today: string): DemoData {
+export function buildDemoData(
+  today: string,
+  /** Put Arjun's records under this id, e.g. a sandbox Cognito sub. Friends stay sample users. */
+  demoUserId: string = DEMO_USER_ID,
+): DemoData {
   const start = addDays(today, -WEEKS * 7)
   const createdAt = at(start, '09:00')
   const data: DemoData = {
@@ -95,7 +99,7 @@ export function buildDemoData(today: string): DemoData {
       groupId: DEMO_GROUP_ID,
       name: 'Winter Arc Crew (sample)',
       inviteCode: DEMO_INVITE_CODE,
-      ownerId: DEMO_USER_ID,
+      ownerId: demoUserId,
       createdAt,
       memberCount: 0,
       sample: true,
@@ -103,8 +107,8 @@ export function buildDemoData(today: string): DemoData {
     members: [],
   }
 
-  for (const p of people(today)) {
-    const isDemoUser = p.userId === DEMO_USER_ID
+  for (const p of people(today, demoUserId)) {
+    const isDemoUser = p.userId === demoUserId
     const weeklyGoal = p.trainingDays.length
     data.profiles.push({
       userId: p.userId,

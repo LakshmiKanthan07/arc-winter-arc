@@ -69,4 +69,23 @@ describe('seed', () => {
     expect(reqs.slice(firstPut).every((r) => r.PutRequest)).toBe(true)
     expect(reqs.length - firstPut).toBe(n)
   })
+  it('--user puts the demo user under the given id and in the sample group', async () => {
+    const sub = '1a2b3c4d-0000-4000-8000-123456789abc'
+    await seed({ today, userId: sub })
+    const pks = requests().map((r) => String(r.PutRequest!.Item.pk))
+    expect(pks).not.toContain('USER#sample-user-arjun')
+    expect(pks).toContain(`USER#${sub}`)
+    const items = requests().map((r) => r.PutRequest!.Item)
+    expect(items).toContainEqual(
+      expect.objectContaining({
+        pk: 'GROUP#sample-group-winter',
+        sk: `MEMBER#${sub}`,
+        gsi1pk: `USER#${sub}`,
+      }),
+    )
+    expect(items).toContainEqual(
+      expect.objectContaining({ pk: `USER#${sub}`, sk: 'PROFILE', name: 'Sample: Arjun' }),
+    )
+    expect(items.filter((i) => String(i.sk).startsWith('MEMBER#sample-friend-'))).toHaveLength(3)
+  })
 })
