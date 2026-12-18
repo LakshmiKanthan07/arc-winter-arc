@@ -24,6 +24,8 @@ const UNVERIFIED_TEXT: Record<string, string> = {
   no_face_enrolled: 'No face enrolled, so this set will be unverified.',
   liveness_failed: 'Face check failed, so this set will be unverified.',
   check_error: 'Face check couldn’t run, so this set will be unverified.',
+  check_reused: 'That face check was already used for another set, so this set will be unverified.',
+  no_consent: 'Face checks are off, so this set will be unverified.',
 }
 
 type Phase = 'pick' | 'liveness' | 'starting' | 'live' | 'timer' | 'review'
