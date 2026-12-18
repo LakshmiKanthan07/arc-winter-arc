@@ -20,6 +20,17 @@ export interface AuthService {
   deleteAccount(): Promise<void>
   /** Bearer token for the API (Cognito ID token). */
   getToken(): Promise<string | null>
+  /** Emails a reset code. Cognito may say the user doesn't exist; the UI must not reveal that. */
+  resetPassword(email: string): Promise<void>
+  confirmResetPassword(email: string, code: string, newPassword: string): Promise<void>
+}
+
+/** Mock reset code. Test value only, not a credential. */
+export const MOCK_RESET_CODE = '123456'
+
+/** An error carrying a Cognito exception name, as Amplify throws them. */
+function cognitoError(name: string, message: string) {
+  return Object.assign(new Error(message), { name })
 }
 
 /** Mock: accepts any well-formed input, holds the session in memory only (no credentials stored). */
@@ -32,6 +43,11 @@ export function mockAuth(): AuthService {
     signOut: async () => {},
     deleteAccount: async () => {},
     getToken: async () => 'mock-token',
+    resetPassword: async () => {},
+    confirmResetPassword: async (_email, code) => {
+      if (code !== MOCK_RESET_CODE)
+        throw cognitoError('CodeMismatchException', 'Invalid verification code provided')
+    },
   }
 }
 

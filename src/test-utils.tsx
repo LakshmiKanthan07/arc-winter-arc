@@ -2,7 +2,7 @@ import { configure, render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { AppRoutes, Providers } from './App'
 import { mockClient, type ApiClient } from './api/client'
-import { mockAuth, type User } from './auth/service'
+import { mockAuth, type AuthService, type User } from './auth/service'
 
 // Lazy-loaded screens (Progress, LiveSet) can take >1 s to import when the whole suite runs.
 configure({ asyncUtilTimeout: 5000 })
@@ -11,9 +11,10 @@ export function renderAt(
   path: string,
   api: ApiClient = mockClient({ delayMs: 0 }),
   user: User | null = { email: 'a@b.co', onboarded: true },
+  auth: AuthService = mockAuth(),
 ) {
   render(
-    <Providers api={api} auth={mockAuth()} user={user}>
+    <Providers api={api} auth={auth} user={user}>
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
       </MemoryRouter>

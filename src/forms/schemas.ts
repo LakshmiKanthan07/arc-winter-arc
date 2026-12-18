@@ -9,6 +9,20 @@ export const authSchema = z.object({
   password: z.string().min(8, 'Password needs at least 8 characters'),
 })
 
+/** Cognito pool policy (Amplify Gen 2 default): 8+ chars, lower, upper, number, symbol. */
+export const newPasswordSchema = z
+  .string()
+  .min(8, 'Password needs at least 8 characters')
+  .regex(/[a-z]/, 'Add a lowercase letter')
+  .regex(/[A-Z]/, 'Add a capital letter')
+  .regex(/[0-9]/, 'Add a number')
+  .regex(/[^A-Za-z0-9]/, 'Add a symbol, like ! or #')
+
+export const resetSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from the email'),
+  password: newPasswordSchema,
+})
+
 export const onboardingSchema = z
   .object({
     name: z.string().trim().min(1, 'Enter your name').max(30, 'Name is 30 characters max'),
