@@ -61,12 +61,66 @@ describe('summarise', () => {
     ])
   })
 
-  it('a skipped session on a planned day is a miss; an unplanned session is rest', () => {
+  it('a skipped session on a planned day is a miss; a skipped unplanned day stays rest', () => {
     const s = summarise(
-      base({ sessions: [session('2026-12-15', { status: 'skipped' }), session('2026-12-16')] }),
+      base({
+        sessions: [
+          session('2026-12-15', { status: 'skipped' }),
+          session('2026-12-16', { status: 'skipped' }),
+        ],
+      }),
     )
     expect(s.week[1]!.outcome).toBe('missed')
     expect(s.week[2]!.outcome).toBe('rest')
+  })
+
+  describe('unplanned-day sessions (spec §6.3: add to totals, never extend or break the streak)', () => {
+    // Plan Mon/Tue/Thu/Fri; Wed 12-16 is unplanned. Mon + Tue done this week.
+    const planned = [session('2026-12-14'), session('2026-12-15')]
+    const without = summarise(
+      base({ sessions: [...every('2026-11-02', '2026-12-14'), ...planned] }),
+    )
+    const withExtra = (status: Session['status']) =>
+      summarise(
+        base({
+          sessions: [
+            ...every('2026-11-02', '2026-12-14'),
+            ...planned,
+            session('2026-12-16', { status }),
+          ],
+        }),
+      )
+    const done = (s: ReturnType<typeof summarise>) =>
+      s.week.filter((d) => d.outcome === 'completed').length
+
+    it.each(['done', 'shorter'] as const)(
+      '%s on an unplanned day counts in the week total',
+      (st) => {
+        expect(done(without)).toBe(2)
+        expect(withExtra(st).week[2]).toEqual({ date: '2026-12-16', outcome: 'completed' })
+        expect(done(withExtra(st))).toBe(3)
+      },
+    )
+    it('skipped on an unplanned day does not count', () => {
+      expect(withExtra('skipped').week[2]!.outcome).toBe('rest')
+      expect(done(withExtra('skipped'))).toBe(2)
+    })
+    it('streak, planned completion %, risk and leaderboard consistency are unchanged', () => {
+      const s = withExtra('done')
+      expect(s.streak).toEqual(without.streak)
+      expect(s.risk).toEqual(without.risk)
+      expect(s.consistencyPct).toBe(without.consistencyPct)
+    })
+    it('progress planned days and the suggestion inputs stay planned-only', () => {
+      const s = withExtra('done')
+      expect(s.progress.at(-1)!.plannedDays).toBe(without.progress.at(-1)!.plannedDays)
+      expect(s.suggestionInput.completedPlannedDates).toEqual(
+        without.suggestionInput.completedPlannedDates,
+      )
+    })
+    it('the Determination weekly cap is unchanged', () => {
+      expect(withExtra('done').determination.weeklyCap).toBe(without.determination.weeklyCap)
+    })
   })
 
   it('consistent user: low risk, streak counts planned days only, no suggestion', () => {
