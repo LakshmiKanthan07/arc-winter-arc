@@ -8,11 +8,14 @@ import {
   INVITE_CODE_ALPHABET,
   InviteCode,
   type Group,
+  type GroupMember,
   type LeaderboardEntry,
+  type MemberStats,
 } from '../../../shared/types'
 import { HttpError, json, noContent, notFound, parseBody, router, validate } from '../_lib/http'
 import type { GroupRepo } from '../_lib/repos'
-import { loadSummary } from '../_lib/summary'
+import { localDate } from '../../../shared/rules/dates'
+import { memberStats } from '../_lib/summary'
 
 const JoinBody = GroupJoinInput.extend({
   inviteCode: z
@@ -44,26 +47,29 @@ const METRIC_KEY = {
 
 type MemberNumbers = Omit<LeaderboardEntry, 'displayName'>
 
-/** Warm-Lambda cache of other members' numbers: a busy group costs ~4 queries per member once a minute, not per view. */
-export const STATS_TTL_MS = 60_000
+const numbers = (s: MemberStats): MemberNumbers => ({
+  streak: s.streak,
+  consistencyPct: s.consistencyPct,
+  determinationScore: s.determinationScore,
+})
 
 export const makeGroupsHandler = (repo: GroupRepo, now: () => Date = () => new Date()) => {
-  // shortcut: per-container cache; upgrade to stats stored on MEMBER# items when data-dynamo adds updateMemberStats.
-  const cache = new Map<string, { at: number; numbers: MemberNumbers }>()
-
-  const numbersFor = async (memberId: string, at: Date, fresh: boolean): Promise<MemberNumbers> => {
-    const hit = cache.get(memberId)
-    if (!fresh && hit && at.getTime() - hit.at < STATS_TTL_MS) return hit.numbers
-    const profile = await repo.getProfile(memberId)
-    const s = profile ? await loadSummary(repo, profile, at) : undefined
-    const numbers = {
-      streak: s?.streak ?? 0,
-      consistencyPct: s?.consistencyPct ?? 0,
-      // Only check-ins with a face-verified set that day count here.
-      determinationScore: s?.determination.weekVerifiedPoints ?? 0,
-    }
-    cache.set(memberId, { at: at.getTime(), numbers })
-    return numbers
+  /**
+   * Stats stored on the membership are exact until the member's local day changes: every write
+   * that moves them refreshes them. Only missing or stale rows cost a recompute (~4 queries).
+   */
+  const numbersFor = async (m: GroupMember, at: Date): Promise<MemberNumbers> => {
+    if (m.stats && m.stats.computedOn === localDate(m.stats.timezone, at)) return numbers(m.stats)
+    const profile = await repo.getProfile(m.userId)
+    if (!profile) return { streak: 0, consistencyPct: 0, determinationScore: 0 }
+    const fresh = await memberStats(repo, profile, at)
+    // Save it so the next viewer today skips the recompute; failure only costs a recompute.
+    await repo.updateMemberStats(m.userId, fresh).catch((err: unknown) =>
+      console.error('stats_writeback_error', {
+        name: err instanceof Error ? err.name : 'unknown',
+      }),
+    )
+    return numbers(fresh)
   }
 
   return router({
@@ -129,15 +135,10 @@ export const makeGroupsHandler = (repo: GroupRepo, now: () => Date = () => new D
 
       const at = now()
       const rows = await Promise.all(
-        members.map(async (m) => {
-          const isMe = m.userId === userId
-          // The caller always sees their own latest numbers.
-          const entry: LeaderboardEntry = {
-            displayName: m.displayName,
-            ...(await numbersFor(m.userId, at, isMe)),
-          }
-          return { entry, isMe }
-        }),
+        members.map(async (m) => ({
+          entry: { displayName: m.displayName, ...(await numbersFor(m, at)) },
+          isMe: m.userId === userId,
+        })),
       )
       const key = METRIC_KEY[metric]
       rows.sort(

@@ -21,6 +21,7 @@ import {
   router,
   validate,
 } from '../_lib/http'
+import { refreshMemberStats } from '../_lib/summary'
 import type { SessionRepo } from '../_lib/repos'
 
 const RangeQuery = z.strictObject({ from: LocalDate.optional(), to: LocalDate.optional() })
@@ -89,6 +90,7 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
         ],
       }
       await repo.putSession(session)
+      await refreshMemberStats(repo, userId, now())
       return json(existing ? 200 : 201, { session: sessionView(session) })
     },
 

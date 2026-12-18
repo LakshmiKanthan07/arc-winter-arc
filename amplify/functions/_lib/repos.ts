@@ -6,12 +6,13 @@ import type {
   Goal,
   Group,
   GroupMember,
+  MemberStats,
   Profile,
   Session,
   Suggestion,
 } from '../../../shared/types'
 
-export interface ProfileRepo {
+export interface ProfileRepo extends StatsRepo {
   getProfile(userId: string): Promise<Profile | undefined>
   putProfile(profile: Profile): Promise<void>
   addGoal(goal: Goal): Promise<void>
@@ -30,7 +31,7 @@ export interface FaceRepo extends FaceCheckRepo {
   putProfile(profile: Profile): Promise<void>
 }
 
-export interface SessionRepo extends Omit<FaceCheckRepo, 'putFaceCheck'> {
+export interface SessionRepo extends Omit<FaceCheckRepo, 'putFaceCheck'>, StatsRepo {
   getProfile(userId: string): Promise<Profile | undefined>
   getSession(userId: string, date: string): Promise<Session | undefined>
   putSession(session: Session): Promise<void>
@@ -38,7 +39,7 @@ export interface SessionRepo extends Omit<FaceCheckRepo, 'putFaceCheck'> {
   getCheckIn(userId: string, checkInId: string): Promise<CheckIn | undefined>
 }
 
-export interface CheckInRepo {
+export interface CheckInRepo extends StatsRepo {
   getProfile(userId: string): Promise<Profile | undefined>
   getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
   putCheckIn(c: CheckIn): Promise<'saved' | 'already_checked_in_today'>
@@ -58,7 +59,12 @@ export interface SummaryRepo {
   listCheckIns(userId: string, range: { from: string; to: string }): Promise<CheckIn[]>
 }
 
-export interface InsightsRepo extends SummaryRepo {
+/** Summarise a user and write the result onto their group memberships. */
+export interface StatsRepo extends SummaryRepo {
+  updateMemberStats(userId: string, stats: MemberStats): Promise<void>
+}
+
+export interface InsightsRepo extends StatsRepo {
   getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
   addGoal(goal: Goal): Promise<void>
   getLatestSuggestion(userId: string): Promise<Suggestion | undefined>
@@ -70,7 +76,7 @@ export interface InsightsRepo extends SummaryRepo {
   ): Promise<RespondResult>
 }
 
-export interface GroupRepo extends SummaryRepo {
+export interface GroupRepo extends StatsRepo {
   createGroup(group: Group, owner: GroupMember): Promise<boolean>
   getGroupIdByInvite(code: string): Promise<string | undefined>
   getGroup(groupId: string): Promise<Group | undefined>

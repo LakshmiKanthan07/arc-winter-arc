@@ -8,6 +8,7 @@ import {
   type ScoreOptions,
 } from '../../../shared/rules/score'
 import { HttpError, json, parseBody, profileRequired, router } from '../_lib/http'
+import { refreshMemberStats } from '../_lib/summary'
 import type { CheckInRepo } from '../_lib/repos'
 import { fetchWeather, type Weather } from '../_lib/weather'
 
@@ -101,6 +102,7 @@ export const makeCheckInsHandler = ({
       // The repository's transaction is the real one-per-day guard (two taps racing).
       if ((await repo.putCheckIn(c)) === 'already_checked_in_today')
         return rejected('already_checked_in_today')
+      await refreshMemberStats(repo, userId, now())
       return json(201, { checkIn: view(c, w.ok ? 'ok' : 'unknown', s.breakdown) })
     },
   })

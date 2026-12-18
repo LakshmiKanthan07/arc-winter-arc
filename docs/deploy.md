@@ -95,5 +95,5 @@ $env:ARC_ALLOWED_ORIGINS = ""; npx ampx sandbox
 ## 6. Known limits
 
 - The open human questions (early bonus when the weather API is down; the "3 in a row" rule) ship with the current defaults. See `docs/api-contract.md`.
-- The leaderboard caches other members' numbers for 60 s per warm Lambda, so a friend's new session can take up to a minute to appear.
+- Leaderboard numbers are stored on each membership and refreshed on every write. If a refresh fails, the old numbers show until that member's next write or the next day.
 - Throttling is per stage, not per user.

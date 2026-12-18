@@ -297,3 +297,27 @@ describe('POST /sessions — face checks and check-in ownership', () => {
     expect((await post({}, { checkInId: 'ci-1' })).statusCode).toBe(201)
   })
 })
+
+describe('member stats refresh', () => {
+  const member = (groupId: string) => ({
+    groupId,
+    userId: 'u1',
+    displayName: 'P',
+    joinedAt: '2026-12-01T00:00:00Z',
+  })
+
+  it("a saved session refreshes the user's stats on every group they belong to", async () => {
+    repo.members.push(member('g1'), member('g2'))
+    expect((await handler(event('POST /sessions', { sub: 'u1', body }))).statusCode).toBe(201)
+    for (const m of repo.members)
+      expect(m.stats).toMatchObject({ computedOn: '2026-12-17', timezone: 'Asia/Kolkata' })
+  })
+
+  it('a failed refresh never fails the save', async () => {
+    repo.updateMemberStats = async () => {
+      throw new Error('ddb down')
+    }
+    expect((await handler(event('POST /sessions', { sub: 'u1', body }))).statusCode).toBe(201)
+    expect(repo.sessions).toHaveLength(1)
+  })
+})

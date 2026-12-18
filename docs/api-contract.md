@@ -447,7 +447,7 @@ Response `200`:
 }
 ```
 
-Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day. Other members' numbers may be up to 60 s old (per-Lambda cache); the caller's own row is always fresh.
+Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day. Numbers come from stats stored on each membership. They are refreshed after POST /sessions, a confirmed POST /checkins, PUT /profile, PUT /goals and an accepted suggestion, and recomputed (then saved) when missing or from an earlier local day. A failed refresh never fails the save.
 Errors: `404 not_found` (no such group **or** caller isn't a member).
 
 ### `DELETE /groups/{id}/me` — Implemented (F15)
@@ -458,6 +458,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-18 — v1.8: leaderboard reads per-member stored stats (data's `MemberStats`); the 60 s cache is gone.
 - 2026-12-18 — v1.7: leaderboard caches other members' numbers for 60 s; HTTP API stage throttled (20 req/s, burst 40 → `429`).
 - 2026-12-17 — v1.6: groups and leaderboard implemented; every §11 route is now built.
 - 2026-12-17 — v1.5: `POST /face/verify` returns `validOn` (local date) instead of `expiresAt`; `DELETE /face` needs no consent; liveness pass sets `livenessPassed` via `POST /sessions`.

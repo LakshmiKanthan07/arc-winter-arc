@@ -3,7 +3,7 @@ import { SuggestionResponseInput, type Suggestion } from '../../../shared/types'
 import { pickSuggestion } from '../../../shared/rules/suggestion'
 import { HttpError, json, notFound, parseBody, profileRequired, router } from '../_lib/http'
 import type { InsightsRepo } from '../_lib/repos'
-import { loadSummary } from '../_lib/summary'
+import { loadSummary, refreshMemberStats } from '../_lib/summary'
 
 const suggestionView = ({ userId: _owner, ...rest }: Suggestion) => rest
 
@@ -73,6 +73,7 @@ export const makeInsightsHandler = (
           trainingDays,
         }
         await repo.addGoal(next) // append-only: past weeks keep their old goal
+        await refreshMemberStats(repo, userId, now())
         const { userId: _owner, ...view } = next
         goal = view
       }
