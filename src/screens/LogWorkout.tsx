@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useApi } from '../api/context'
-import type { Method, SetInput, WorkoutSet } from '../api/types'
+import type { Method, Session, SetInput, WorkoutSet } from '../api/types'
 import { SetList } from '../components/SetList'
 import { combineReason, fieldErrors, localDate, logSchema, REASON_PRESETS } from '../forms/schemas'
 import { markLogged, pendingSets } from '../lib/todaySets'
+import { addDays } from '../../shared/rules/dates'
 
 const STATUSES = [
   { value: 'done', label: 'Done' },
@@ -35,15 +36,19 @@ export function LogWorkout() {
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [preset, setPreset] = useState('')
   const [sets, setSets] = useState(() => pendingSets(localDate()))
-  // Sets already on today's saved session (posted straight after an earlier log), with verification.
-  const [saved, setSaved] = useState<WorkoutSet[]>([])
+  // The server accepts today or yesterday (device time zone). Queued Live-set sets belong to today.
+  const [day, setDay] = useState<'today' | 'yesterday'>('today')
+  const today = localDate()
+  const date = day === 'today' ? today : addDays(today, -1)
+  const daySets = day === 'today' ? sets : []
+  // Saved sessions, to show sets already on the chosen day and warn that it is already logged.
+  const [sessions, setSessions] = useState<Session[]>([])
   useEffect(() => {
-    const today = localDate()
-    api.getSessions().then(
-      (all) => setSaved(all.find((x) => x.date === today)?.sets ?? []),
-      () => {}, // optional extra; logging works without it
-    )
+    api.getSessions().then(setSessions, () => {}) // optional extra; logging works without it
   }, [api])
+  const existing = sessions.find((x) => x.date === date)
+  // Sets on the session just saved, with verification, for the "Logged" screen.
+  const [saved, setSaved] = useState<WorkoutSet[]>([])
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -63,17 +68,17 @@ export function LogWorkout() {
     setState('saving')
     try {
       const { reasonPreset, reason: text, ...rest } = parsed.data
-      const date = localDate()
       const log = {
         ...rest,
         reason: combineReason(reasonPreset, text),
-        durationSec: sets.reduce((n, x) => n + x.durationSec + x.restSec, 0),
-        method: sessionMethod(sets),
+        durationSec: daySets.reduce((n, x) => n + x.durationSec + x.restSec, 0),
+        method: sessionMethod(daySets),
       }
-      const session = await api.postSession({ ...log, date, sets })
+      const session = await api.postSession({ ...log, date, sets: daySets })
       setSaved(session.sets)
+      setSessions((all) => [session, ...all.filter((x) => x.date !== date)])
       markLogged(date, log)
-      setSets([])
+      if (day === 'today') setSets([])
       setState('saved')
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : 'Could not save' })
@@ -113,6 +118,32 @@ export function LogWorkout() {
     <section className="p-4">
       <h1 className="stat text-5xl">Log workout</h1>
       <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-4">
+        <fieldset>
+          <legend className="font-semibold">Which day?</legend>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            {(['today', 'yesterday'] as const).map((d) => (
+              <label key={d} className="cursor-pointer">
+                <input
+                  type="radio"
+                  name="day"
+                  value={d}
+                  checked={day === d}
+                  onChange={() => setDay(d)}
+                  className="peer sr-only"
+                  data-testid={`log-day-${d}`}
+                />
+                <span className="block min-h-11 rounded-lg bg-white p-3 text-center font-semibold peer-checked:bg-navy peer-checked:text-white peer-focus-visible:ring-2">
+                  {d === 'today' ? 'Today' : 'Yesterday'}
+                </span>
+              </label>
+            ))}
+          </div>
+          {existing && (
+            <p data-testid="log-already" className="mt-2 text-sm text-navy/70">
+              You’ve already logged {day}. Saving again updates that log; nothing is lost.
+            </p>
+          )}
+        </fieldset>
         <fieldset>
           <legend className="font-semibold">How did it go?</legend>
           <div className="mt-1 grid grid-cols-3 gap-2">
@@ -209,13 +240,13 @@ export function LogWorkout() {
         {err('reason')}
 
         <div data-testid="log-sets">
-          <p className="font-semibold">Today’s sets</p>
-          {sets.length === 0 && saved.length === 0 ? (
+          <p className="font-semibold">{day === 'today' ? 'Today’s sets' : 'Yesterday’s sets'}</p>
+          {daySets.length === 0 && (existing?.sets.length ?? 0) === 0 ? (
             <p className="text-sm text-navy/70">
               None recorded. That’s fine: you can log without sets.
             </p>
           ) : (
-            <SetList saved={saved} pending={sets} />
+            <SetList saved={existing?.sets ?? []} pending={daySets} />
           )}
         </div>
         {errors.form && (
