@@ -12,9 +12,10 @@ export const SAMPLE_USER = {
  */
 export async function requireScreens(page: Page) {
   await page.goto('/')
-  // Wait for React to render before counting, or a slow first paint looks like "no screens"
-  // and the test skips at random (seen as varying skip counts under parallel load).
-  await expect(page.locator('#root > *').first()).toBeVisible()
+  // Wait for the ARC heading before counting: both the pre-frontend shell and the auth screen render
+  // it in the same paint as their content. (#root > * was not enough: the sample-data banner paints
+  // before the redirect to /auth renders the form, so tests skipped at random.)
+  await expect(page.getByRole('heading', { level: 1, name: 'ARC' })).toBeVisible()
   test.fixme(
     (await page.getByTestId('auth-email').count()) === 0,
     'auth/onboarding/log screens not on this branch yet',
