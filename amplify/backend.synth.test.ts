@@ -11,6 +11,7 @@ import { ROUTES, THROTTLE } from './api'
 import { TABLE_ACTIONS } from './iam'
 
 let out: string
+let rootOutputs = ''
 const templates: Record<string, Template> = {}
 const raw: Record<string, { Resources: Record<string, { Type: string; Properties: any }> }> = {} // eslint-disable-line @typescript-eslint/no-explicit-any -- CloudFormation JSON
 
@@ -39,6 +40,8 @@ beforeAll(() => {
     },
     stdio: 'pipe',
   })
+  const root = readdirSync(out).find((n) => /^amplify-.*\.template\.json$/.test(n))!
+  rootOutputs = JSON.stringify(JSON.parse(readFileSync(join(out, root), 'utf8')).Outputs)
   for (const f of readdirSync(out).filter((n) => n.endsWith('.nested.template.json'))) {
     const role = ['api', 'auth', 'data', 'face', 'function'].find((r) => f.includes(r))
     if (!role) continue
@@ -152,6 +155,11 @@ describe('amplify/backend.ts synth (no AWS credentials)', () => {
       ),
     )
     expect(actions).toEqual(['rekognition:StartFaceLivenessSession'])
+  })
+
+  it('amplify_outputs.json gets the API endpoint, table name and collection id', () => {
+    for (const k of ['arcApi', 'endpoint', 'arcTable', 'arcFaceCollection'])
+      expect(rootOutputs).toContain(`\\"${k}\\"`)
   })
 
   it('Cognito: email sign-in user pool and an identity pool', () => {
