@@ -2,9 +2,10 @@ import { defineBackend } from '@aws-amplify/backend'
 import { Stack } from 'aws-cdk-lib'
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam'
 import { CfnCollection } from 'aws-cdk-lib/aws-rekognition'
-import { allowedOrigins, defineArcApi } from './api'
+import { allowedOrigins, defineArcApi, type RouteGroup } from './api'
 import { auth } from './auth/resource'
 import { defineArcTable } from './data/tables'
+import { grantTable } from './iam'
 import { checkinsFn } from './functions/checkins/resource'
 import { faceFn } from './functions/face/resource'
 import { groupsFn } from './functions/groups/resource'
@@ -42,17 +43,21 @@ const { api, stage } = defineArcApi(apiStack, {
 // ---------- DynamoDB (single table, owned by data-dynamo) ----------
 
 const { table } = defineArcTable(backend.createStack('data'))
-// Least privilege: each function gets only this table.
-for (const fn of [
-  backend.profileFn,
-  backend.sessionsFn,
-  backend.checkinsFn,
-  backend.insightsFn,
-  backend.faceFn,
-  backend.groupsFn,
-]) {
+// Least privilege: each function gets only this table, and only the actions it uses (amplify/iam.ts).
+const tableUsers = {
+  profile: backend.profileFn,
+  sessions: backend.sessionsFn,
+  checkins: backend.checkinsFn,
+  insights: backend.insightsFn,
+  face: backend.faceFn,
+  groups: backend.groupsFn,
+} as const
+for (const [group, fn] of Object.entries(tableUsers) as [
+  RouteGroup,
+  (typeof tableUsers)[RouteGroup],
+][]) {
   fn.addEnvironment('ARC_TABLE', table.tableName)
-  table.grantReadWriteData(fn.resources.lambda)
+  grantTable(table, fn.resources.lambda, group)
 }
 
 // ---------- Rekognition (face vectors only; no images stored) ----------

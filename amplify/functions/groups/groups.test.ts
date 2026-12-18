@@ -205,6 +205,17 @@ describe('leaderboard', () => {
     expect(JSON.stringify(out)).not.toMatch(/secret reason|risk|sleep|motivation|energy|userId|u2"/)
   })
 
+  it('streak and consistency count only verified sessions (QA B3)', async () => {
+    const g = await setup()
+    const out = parse(await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId }))
+    const byName = Object.fromEntries(
+      out.entries.map((e: { displayName: string }) => [e.displayName, e]),
+    )
+    expect(byName['u1-name'].streak).toBeGreaterThan(0)
+    // u2 logged 12-16 as done, but with no verified set it doesn't count here.
+    expect(byName.Teammate).toMatchObject({ streak: 0, consistencyPct: 0 })
+  })
+
   it('determination ranks only verified points; unverified teammate gets 0', async () => {
     const g = await setup()
     const out = parse(
@@ -243,28 +254,63 @@ describe('leaderboard', () => {
   })
 })
 
-describe('leaderboard query budget', () => {
-  it('a second view within a minute re-reads only the caller, not every member', async () => {
-    let clock = new Date('2026-12-17T06:00:00Z')
-    handler = makeGroupsHandler(repo, () => clock)
+describe('leaderboard stored stats', () => {
+  const setup = async () => {
     for (const u of ['u1', 'u2', 'u3']) repo.profiles.set(u, profile(u))
     const g = await create('u1')
     for (const u of ['u2', 'u3'])
       await call('POST /groups/join', u, { body: { inviteCode: g.inviteCode, displayName: u } })
-
     const reads: string[] = []
     const orig = repo.listSessions
     repo.listSessions = async (userId, r) => (reads.push(userId), orig(userId, r))
+    return { g, reads }
+  }
 
+  it('missing stats are computed once, saved, and the next view reads no records', async () => {
+    const { g, reads } = await setup()
     await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId })
     expect(reads.sort()).toEqual(['u1', 'u2', 'u3'])
+    expect(repo.members.every((m) => m.stats?.computedOn === '2026-12-17')).toBe(true)
     reads.length = 0
-    clock = new Date(clock.getTime() + 30_000)
-    await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId })
-    expect(reads).toEqual(['u1'])
-    reads.length = 0
-    clock = new Date(clock.getTime() + 61_000)
-    await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId })
-    expect(reads.sort()).toEqual(['u1', 'u2', 'u3'])
+    await call('GET /groups/{id}/leaderboard', 'u2', { id: g.groupId })
+    expect(reads).toEqual([])
+  })
+
+  it('fresh stored stats are served as-is; stale (yesterday) are recomputed', async () => {
+    const { g, reads } = await setup()
+    const stats = (computedOn: string, streak: number) => ({
+      streak,
+      consistencyPct: 50,
+      determinationScore: 20,
+      computedOn,
+      timezone: 'Asia/Kolkata',
+    })
+    for (const m of repo.members)
+      m.stats = m.userId === 'u3' ? stats('2026-12-16', 9) : stats('2026-12-17', 4)
+    const out = parse(await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId }))
+    expect(reads).toEqual(['u3'])
+    const byName = Object.fromEntries(
+      out.entries.map((e: { displayName: string }) => [e.displayName, e]),
+    )
+    expect(byName.u2).toMatchObject({ streak: 4, consistencyPct: 50, determinationScore: 20 })
+    expect(byName.u3.streak).toBe(0) // recomputed from (no) records, not yesterday's 9
+    expect(Object.keys(byName.u2).sort()).toEqual([
+      'consistencyPct',
+      'determinationScore',
+      'displayName',
+      'isMe',
+      'rank',
+      'streak',
+    ])
+  })
+
+  it('a failed write-back still returns the board', async () => {
+    const { g } = await setup()
+    repo.updateMemberStats = async () => {
+      throw new Error('ddb down')
+    }
+    const res = await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId })
+    expect(res.statusCode).toBe(200)
+    expect(parse(res).entries).toHaveLength(3)
   })
 })

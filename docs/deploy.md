@@ -65,14 +65,15 @@ $env:ARC_ALLOWED_ORIGINS = ""; npx ampx sandbox
 
 ## 3. What the deploy creates (and what to check)
 
-| Resource                                                     | Where                             | Check after deploy                                                                               |
-| ------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Cognito user pool (email login) + identity pool              | `amplify/auth/resource.ts`        | Sign up a test user; the authenticated role may call only `rekognition:StartFaceLivenessSession` |
-| HTTP API `arcApi`, JWT authoriser on every route             | `amplify/api.ts`                  | `curl <endpoint>/profile` with no token → **401**                                                |
-| Stage throttling 20 req/s, burst 40 (account-wide per stage) | `amplify/api.ts` `THROTTLE`       | Raise only if the demo hits 429s                                                                 |
-| 6 Lambdas, Node 22, 10 s, 256 MB                             | `amplify/functions/*/resource.ts` | CloudWatch logs contain no names, emails, coordinates or images                                  |
-| DynamoDB table + `byUser` GSI, TTL on `ttl`                  | `amplify/data/tables.ts`          | Face-check records expire on their own                                                           |
-| Rekognition collection `arc-faces-<stack>`                   | `amplify/backend.ts`              | Created by CDK, deleted with the stack. Do not create it by hand                                 |
+| Resource                                                                  | Where                             | Check after deploy                                                                                                                                |
+| ------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cognito user pool (email login) + identity pool                           | `amplify/auth/resource.ts`        | Sign up a test user; the authenticated role may call only `rekognition:StartFaceLivenessSession`                                                  |
+| HTTP API `arcApi`, JWT authoriser on every route                          | `amplify/api.ts`                  | `curl <endpoint>/profile` with no token → **401**                                                                                                 |
+| Stage throttling 20 req/s, burst 40 (account-wide per stage)              | `amplify/api.ts` `THROTTLE`       | Raise only if the demo hits 429s                                                                                                                  |
+| 6 Lambdas, Node 22, 10 s, 256 MB                                          | `amplify/functions/*/resource.ts` | CloudWatch logs contain no names, emails, coordinates or images                                                                                   |
+| Per-function DynamoDB actions on the table and its indexes only (no Scan) | `amplify/iam.ts`                  | An `AccessDeniedException` in a Lambda log means a repo call outgrew its list: update `TABLE_ACTIONS` and `REPO_ACTIONS` in `amplify/iam.test.ts` |
+| DynamoDB table + `byUser` GSI, TTL on `ttl`                               | `amplify/data/tables.ts`          | Face-check records expire on their own                                                                                                            |
+| Rekognition collection `arc-faces-<stack>`                                | `amplify/backend.ts`              | Created by CDK, deleted with the stack. Do not create it by hand                                                                                  |
 
 ## 4. Smoke test (sandbox or hosted)
 
@@ -95,5 +96,5 @@ $env:ARC_ALLOWED_ORIGINS = ""; npx ampx sandbox
 ## 6. Known limits
 
 - The open human questions (early bonus when the weather API is down; the "3 in a row" rule) ship with the current defaults. See `docs/api-contract.md`.
-- The leaderboard caches other members' numbers for 60 s per warm Lambda, so a friend's new session can take up to a minute to appear.
+- Leaderboard numbers are stored on each membership and refreshed on every write. If a refresh fails, the old numbers show until that member's next write or the next day.
 - Throttling is per stage, not per user.

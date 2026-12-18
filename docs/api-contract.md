@@ -30,6 +30,7 @@ Each route says **Day 1** / **Implemented** when built on `agent/backend`; a day
 | ------ | ------------------- | ---------------------------------------------------------------------------------------- |
 | 400    | `invalid_json`      | Body isn't valid JSON                                                                    |
 | 400    | `validation_failed` | Body/query fails the schema (message names the first bad field)                          |
+| 400    | `date_out_of_range` | `POST /sessions` for a date older than yesterday (user's timezone)                       |
 | 401    | `unauthorized`      | No `sub` claim reached the Lambda (defence in depth; normally API Gateway answers first) |
 | 403    | `consent_required`  | Location or face route without the matching consent flag                                 |
 | 404    | `not_found`         | Record doesn't exist **or belongs to someone else** (we never say which)                 |
@@ -59,6 +60,7 @@ type UnverifiedReason =
   | 'tracking_lost'
   | 'second_person'
   | 'check_error'
+  | 'check_reused'
   | 'no_consent'
 type RiskLevel = 'insufficient_data' | 'low' | 'moderate' | 'high'
 type SuggestionType =
@@ -171,7 +173,7 @@ Deletes the face from the Rekognition collection, every group membership (deleti
 
 ### `POST /sessions` — Day 1 (F3, F13, F16)
 
-Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `energy`, `motivation`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own).
+Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `energy`, `motivation`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own). `date` may be today or yesterday in the user's timezone (`MAX_BACKFILL_DAYS = 1`); a future date is `400 validation_failed`, an older one `400 date_out_of_range`.
 
 Request:
 
@@ -261,7 +263,7 @@ Set verification (spec §6.6), first match wins:
 3. No `faceConsent` → `no_consent`.
 4. No face enrolled → `no_face_enrolled`.
 5. No `faceCheckId` → `check_error`.
-6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
+6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. One check verifies one set: a verified set stores its `faceCheckId`, and any later set (in this request or a later post for the same date) carrying that id → `check_reused`. A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
 
 A failed verification never rejects the request.
 
@@ -447,7 +449,7 @@ Response `200`:
 }
 ```
 
-Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day. Other members' numbers may be up to 60 s old (per-Lambda cache); the caller's own row is always fresh.
+Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day. `streak` and `consistencyPct` here count only sessions with at least one face-verified set (§6.7); Home (`GET /insights`) still counts every session. Numbers come from stats stored on each membership. They are refreshed after POST /sessions, a confirmed POST /checkins, PUT /profile, PUT /goals and an accepted suggestion, and recomputed (then saved) when missing or from an earlier local day. A failed refresh never fails the save.
 Errors: `404 not_found` (no such group **or** caller isn't a member).
 
 ### `DELETE /groups/{id}/me` — Implemented (F15)
@@ -458,6 +460,11 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-18 — v1.12: face checks are single-use across posts; new reason `check_reused`; verified sets return `faceCheckId` (QA B1).
+- 2026-12-18 — v1.11: leaderboard streak/consistency count verified sessions only (QA B3).
+- 2026-12-18 — v1.10: POST /sessions accepts only today and yesterday (QA B2; default pending the human).
+- 2026-12-18 — v1.9: a face check verifies only one set (QA B1).
+- 2026-12-18 — v1.8: leaderboard reads per-member stored stats (data's `MemberStats`); the 60 s cache is gone.
 - 2026-12-18 — v1.7: leaderboard caches other members' numbers for 60 s; HTTP API stage throttled (20 req/s, burst 40 → `429`).
 - 2026-12-17 — v1.6: groups and leaderboard implemented; every §11 route is now built.
 - 2026-12-17 — v1.5: `POST /face/verify` returns `validOn` (local date) instead of `expiresAt`; `DELETE /face` needs no consent; liveness pass sets `livenessPassed` via `POST /sessions`.

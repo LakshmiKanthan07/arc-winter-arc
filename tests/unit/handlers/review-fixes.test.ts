@@ -60,7 +60,7 @@ describe('B1: one face check verifies one set (spec §6.6)', () => {
     expect(res.session.sets.map((s: { verified: boolean }) => s.verified)).toEqual([true])
   })
 
-  it.fails('reusing one faceCheckId on 3 sets verifies at most 1 of them', async () => {
+  it('reusing one faceCheckId on 3 sets verifies at most 1 of them', async () => {
     passedCheck('fc1', 'u1', '2026-12-17')
     const res = parse(
       await post(
@@ -75,7 +75,7 @@ describe('B1: one face check verifies one set (spec §6.6)', () => {
     expect(verified.length).toBeLessThanOrEqual(1)
   })
 
-  it.fails('reusing a faceCheckId in a later POST does not verify again', async () => {
+  it('reusing a faceCheckId in a later POST does not verify again', async () => {
     passedCheck('fc1', 'u1', '2026-12-17')
     await post('u1', log('2026-12-17', { method: 'camera', sets: [cameraSet('fc1')] }))
     const res = parse(
@@ -92,7 +92,7 @@ describe('B2: log only today or yesterday (default until the human decides)', ()
   it('yesterday → 201', async () => {
     expect((await post('u1', log('2026-12-16'))).statusCode).toBe(201)
   })
-  it.fails('2 days ago → 400', async () => {
+  it('2 days ago → 400', async () => {
     expect((await post('u1', log('2026-12-15'))).statusCode).toBe(400)
   })
   it('tomorrow → 400 (already enforced)', async () => {
@@ -145,7 +145,7 @@ describe('B3: leaderboard streak and consistency count only verified sessions (s
     expect(row('Verified').streak).toBe(3)
   })
 
-  it.fails('manual-only (unverified) sessions → streak 0 and consistency 0', async () => {
+  it('manual-only (unverified) sessions → streak 0 and consistency 0', async () => {
     await logEachDay('u2', false)
     const row = await board()
     expect(row('Manual')).toMatchObject({ streak: 0, consistencyPct: 0 })

@@ -5,6 +5,7 @@ import type {
   Goal,
   Group,
   GroupMember,
+  MemberStats,
   Profile,
   Session,
   Suggestion,
@@ -81,6 +82,9 @@ export const memoryRepo = () => {
       members
         .filter((m) => m.userId === userId)
         .map((member) => ({ group: groups.get(member.groupId)!, member })),
+    updateMemberStats: async (userId: string, stats: MemberStats) => {
+      for (const m of members) if (m.userId === userId) m.stats = stats
+    },
     removeGroupMember: async (groupId: string, userId: string) => {
       const i = members.findIndex((m) => m.groupId === groupId && m.userId === userId)
       if (i < 0) return false

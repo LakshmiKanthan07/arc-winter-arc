@@ -1,13 +1,19 @@
 // Loads one user's records and runs the pure summary. Shared by insights and the leaderboard.
-import type { Profile } from '../../../shared/types'
+import type { MemberStats, Profile } from '../../../shared/types'
 import { addDays, localDate, weekStart } from '../../../shared/rules/dates'
 import { summarise } from '../../../shared/rules/insights'
-import type { SummaryRepo } from './repos'
+import type { StatsRepo, SummaryRepo } from './repos'
 
 /** 6 progress weeks (Mon-aligned) + the 21-day move-day lookback fit in 48 days. */
 const LOOKBACK_DAYS = 48
 
-export const loadSummary = async (repo: SummaryRepo, profile: Profile, now: Date) => {
+export const loadSummary = async (
+  repo: SummaryRepo,
+  profile: Profile,
+  now: Date,
+  /** Leaderboard: only sessions with a face-verified set count (§6.7). Home counts all. */
+  verifiedOnly = false,
+) => {
   const today = localDate(profile.timezone, now)
   const [goals, sessions, checkIns] = await Promise.all([
     repo.listGoals(profile.userId),
@@ -23,8 +29,35 @@ export const loadSummary = async (repo: SummaryRepo, profile: Profile, now: Date
       startDate: localDate(profile.timezone, new Date(profile.createdAt)),
       goals: own(goals),
       fallbackTrainingDays: profile.trainingDays,
-      sessions: own(sessions),
+      sessions: own(sessions).filter((x) => !verifiedOnly || x.sets.some((set) => set.verified)),
       checkIns: own(checkIns),
     }),
+  }
+}
+
+/** The only numbers a group may see about a member. */
+export const memberStats = async (
+  repo: SummaryRepo,
+  profile: Profile,
+  now: Date,
+): Promise<MemberStats> => {
+  const s = await loadSummary(repo, profile, now, true)
+  return {
+    streak: s.streak,
+    consistencyPct: s.consistencyPct,
+    // Only check-ins with a face-verified set that day count here.
+    determinationScore: s.determination.weekVerifiedPoints,
+    computedOn: s.today,
+    timezone: profile.timezone,
+  }
+}
+
+/** Best-effort after a write: a failure here never fails the user's save; the leaderboard recomputes stale stats. */
+export const refreshMemberStats = async (repo: StatsRepo, userId: string, now: Date) => {
+  try {
+    const profile = await repo.getProfile(userId)
+    if (profile) await repo.updateMemberStats(userId, await memberStats(repo, profile, now))
+  } catch (err) {
+    console.error('stats_refresh_error', { name: err instanceof Error ? err.name : 'unknown' })
   }
 }

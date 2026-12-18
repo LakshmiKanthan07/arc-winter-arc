@@ -18,6 +18,7 @@ import {
   profileRequired,
   router,
 } from '../_lib/http'
+import { refreshMemberStats } from '../_lib/summary'
 import type { ProfileRepo } from '../_lib/repos'
 
 const profileView = (p: Profile) => ({
@@ -76,6 +77,7 @@ export const makeProfileHandler = (
         delete merged.faceId
       }
       await repo.putProfile(merged)
+      await refreshMemberStats(repo, userId, now()) // training days or timezone change the numbers
       return json(200, { profile: profileView(merged) })
     },
 
@@ -114,6 +116,7 @@ export const makeProfileHandler = (
       if (!profile) throw profileRequired()
       const goal: Goal = { userId, effectiveFrom: localDate(profile.timezone, now()), ...input }
       await repo.addGoal(goal)
+      await refreshMemberStats(repo, userId, now())
       return json(200, { goal: goalView(goal) })
     },
   })

@@ -93,6 +93,16 @@ describe('POST /sessions', () => {
     expect(parse(res).error.message).toMatch(/future/)
   })
 
+  it.each([
+    ['yesterday', '2026-12-16', 201],
+    ['two days ago', '2026-12-15', 400],
+    ['last month', '2026-11-17', 400],
+  ])('backfill: %s → %i (QA B2)', async (_l, date, status) => {
+    const res = await handler(event('POST /sessions', { sub: 'u1', body: { ...body, date } }))
+    expect(res.statusCode).toBe(status)
+    if (status === 400) expect(parse(res).error.code).toBe('date_out_of_range')
+  })
+
   it('409 profile_required without a profile', async () => {
     const res = await handler(event('POST /sessions', { sub: 'nobody', body }))
     expect(res.statusCode).toBe(409)
@@ -268,6 +278,32 @@ describe('POST /sessions — face checks and check-in ownership', () => {
       unverifiedReason: 'check_error',
     })
   })
+  it('one passed check verifies only the first set that carries it (QA B1)', async () => {
+    repo.faceChecks.push(check())
+    const res = await handler(
+      event('POST /sessions', {
+        sub: 'u1',
+        body: { ...body, sets: Array.from({ length: 5 }, () => ({ ...set, faceCheckId: 'fc1' })) },
+      }),
+    )
+    expect(parse(res).session.sets.map((x: { verified: boolean }) => x.verified)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ])
+    expect(parse(res).session.sets[1].unverifiedReason).toBe('check_reused')
+  })
+  it('a check used by a stored set cannot verify a set in a later post (QA B1)', async () => {
+    repo.faceChecks.push(check())
+    const first = parse(await post({ faceCheckId: 'fc1' })).session.sets[0]
+    expect(first).toMatchObject({ verified: true, faceCheckId: 'fc1' })
+    const second = parse(await post({ faceCheckId: 'fc1' })).session.sets[1]
+    expect(second).toMatchObject({ verified: false, unverifiedReason: 'check_reused' })
+    expect(second).not.toHaveProperty('faceCheckId')
+  })
+
   it('a passed liveness check today marks livenessPassed', async () => {
     repo.faceChecks.push(check({ kind: 'liveness' }))
     expect(parse(await post({})).session.livenessPassed).toBe(true)
@@ -295,5 +331,29 @@ describe('POST /sessions — face checks and check-in ownership', () => {
       points: 10,
     })
     expect((await post({}, { checkInId: 'ci-1' })).statusCode).toBe(201)
+  })
+})
+
+describe('member stats refresh', () => {
+  const member = (groupId: string) => ({
+    groupId,
+    userId: 'u1',
+    displayName: 'P',
+    joinedAt: '2026-12-01T00:00:00Z',
+  })
+
+  it("a saved session refreshes the user's stats on every group they belong to", async () => {
+    repo.members.push(member('g1'), member('g2'))
+    expect((await handler(event('POST /sessions', { sub: 'u1', body }))).statusCode).toBe(201)
+    for (const m of repo.members)
+      expect(m.stats).toMatchObject({ computedOn: '2026-12-17', timezone: 'Asia/Kolkata' })
+  })
+
+  it('a failed refresh never fails the save', async () => {
+    repo.updateMemberStats = async () => {
+      throw new Error('ddb down')
+    }
+    expect((await handler(event('POST /sessions', { sub: 'u1', body }))).statusCode).toBe(201)
+    expect(repo.sessions).toHaveLength(1)
   })
 })
