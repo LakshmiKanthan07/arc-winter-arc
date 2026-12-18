@@ -1,5 +1,25 @@
 # ARC test report
 
+## Run 8 — 2026-12-18 (tests for review findings B1–B3)
+
+New `tests/unit/handlers/review-fixes.test.ts`: black-box through the real sessions and groups handlers on one shared in-memory repo. While a bug is still present, its test is `it.fails`. That keeps the build green, and the test turns red as soon as the fix lands, so it has to be flipped to `it`. Every `it.fails` was probed as a plain `it` to confirm it fails on the bug assertion itself, not on setup.
+
+| Test                                                       | main @e3b1d9b                  | `agent/backend` (with 3de162d)                                          |
+| ---------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------- |
+| B1 control: own passed check → verified                    | pass                           | pass                                                                    |
+| B1 one faceCheckId on 3 sets → ≤ 1 verified                | expected fail (got 3)          | **fixed** → shows as a failure until flipped to `it`                    |
+| B1 same faceCheckId in a later POST → not verified again   | expected fail (`[true, true]`) | expected fail (backend needs `WorkoutSet.faceCheckId` from data-dynamo) |
+| B2 today → 201, yesterday → 201, tomorrow → 400            | pass                           | pass                                                                    |
+| B2 2 days ago → 400                                        | expected fail (got 201)        | expected fail (waiting on the human)                                    |
+| B3 control: verified sessions on 3 planned days → streak 3 | pass                           | pass                                                                    |
+| B3 manual-only sessions → streak 0, consistency 0          | expected fail                  | expected fail (waiting on the human, per backend)                       |
+
+On this branch: `npx vitest run tests/unit/handlers` → **7 passed, 4 expected fail, 0 failed**.
+
+**Merge note:** when `agent/backend` @3de162d (or later) lands, flip `it.fails('reusing one faceCheckId on 3 sets …')` to `it`. It will fail on main until then, by design.
+
+B4 is closed as won't-fix for now. Every function writes to the table (backend-api), so read-write is the narrowest grant at table level; leading-key IAM conditions would be later hardening.
+
 ## Run 7 — 2026-12-18 (main @e3b1d9b + `agent/qa` @7af4816)
 
 | Command                              | Result                                                                                                                                                                                                                                                                                    |
