@@ -1,6 +1,6 @@
 # ARC test report
 
-## Run 11 — 2026-12-18 (full retest: main @9b10a33, live site + local mock)
+## Run 11 — 2026-12-18 (full retest: main @9b10a33, rebased to a7718d4; live site + local mock)
 
 **Targets:**
 
@@ -29,7 +29,30 @@ Screenshots are in `tests/screenshots/run11/`.
 
 **Every spec Must is present:** F1–F10, F12, F13 and F17. Live sign-up/login (F1) isn't verified end to end, because we have no test account; that's the user's decision. F18 (Could) isn't built.
 
-Already known and not re-filed: no forgot password, no show-password toggle, "Remove my face" stays visible after removal.
+**Fixed since the sweep (a7718d4, frontend), re-checked:**
+
+- Forgot password: on the live `/auth` → "Forgot password?", the reset screen opens ("Enter your email and we'll send a code…"). Checked by probe with no email entered; e2e `auth-reset.spec.ts` covers it on mocks.
+- Show-password toggle: on live, the button switches the field from `password` to `text` (`aria-pressed` false → true). No console errors.
+- Settings face state: e2e `settings.spec.ts` (frontend) passes on mocks. On the live site it is covered by the signed-in spec below, which hasn't been run yet.
+
+**Signed-in flows on the live site:** they're in `tests/e2e/live/signed-in.live.spec.ts`. The walk:
+
+1. log in → onboarding → setup (location opt-in near 28.6139, 77.209; face skipped)
+2. Home shows "Not enough data yet"
+3. manual log → Recent sessions
+4. check in → result
+5. create a group → leaderboard JSON holds only the allowed keys
+6. Settings: no face enrolled
+7. sign out → log in → data still there
+8. no API ≥400, failed requests or console errors
+9. Delete all my data, then the same login must fail
+
+About the spec:
+
+- It runs only with `npx playwright test --project=live`. `npm run test:e2e` ignores `*.live.spec.ts`, and the live project starts no dev server.
+- Credentials come from `.env.qa.local` (gitignored) or the environment. It skips if they're missing; verified with blank vars: 1 skipped.
+- Trace, screenshots and video are off for this project, so the password can't land in artifacts.
+- **Not run by qa-tester:** it types a password into the deployed `main` site. The user starts it.
 
 ### Bugs
 
@@ -73,9 +96,21 @@ New tests are in `tests/e2e/run11-findings.spec.ts`. Each asserts the correct be
 - A **"Log yesterday"** toggle (fills G2).
 - An offline/pending indicator for sets saved on the phone but not yet sent.
 
-### Checks this run
+### Checks this run (on a7718d4 + this branch, after a clean `npm ci`)
 
-See the table below, filled in once the final runs finish.
+| Check                                                    | Result                                                                                                                                                  |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`                                           | exit 0, no warnings                                                                                                                                     |
+| `npm run typecheck`                                      | exit 0                                                                                                                                                  |
+| `npm test`                                               | 49 files, **516 passed**, 2 todo                                                                                                                        |
+| `npm run test:e2e` (run 1)                               | **110 passed**, 4 skipped, 0 failed (3.1 min)                                                                                                           |
+| `npm run test:e2e` (run 2)                               | **110 passed**, 4 skipped, 0 failed (3.0 min)                                                                                                           |
+| `--project=live`, creds blank                            | 1 skipped (gate works)                                                                                                                                  |
+| `run11-findings.spec.ts` with every `test.fail` stripped | **12 of 12 fail** on their bug assertion (6 bugs × Chromium + WebKit); with `test.fail` in place they count as expected failures and the suite is green |
+
+The 4 skips are the existing `fixme`/env-gated tests from earlier runs (unchanged).
+
+**Test infrastructure change:** a new `tests/fixtures/test.ts` auto-fixture answers `fonts.googleapis.com` / `fonts.gstatic.com` with an empty stylesheet. Every spec imports `test` from it. Before it, `page.goto` waited on the Google Fonts CDN (up to 10.7 s per file here) and 7 tests timed out at random in two separate runs. The demo-video project keeps the real fonts.
 
 ## Run 10 — 2026-12-18 (main @1cd49db + §14 demo walk on `?demo=1`)
 
