@@ -25,13 +25,15 @@ Everyone starts a "Winter Arc" in December. By week three, college or work press
 
 ## 4. Live demo (2 min 30 s): spec §14, sample data, labelled on screen
 
-1. Sample user: a usual 4 sessions/week falls to 1, and ARC flags **High risk** and shows _why_.
+1. Sample user "Arjun": a steady 4 sessions/week slides to 2, then 1. ARC flags **High risk** and shows _why_: "Only 2 of 8 planned sessions done in the last 14 days" and "3 planned sessions missed in a row".
 2. Accept the suggestion: a 2-session weekly target. The goal history doesn't rewrite past weeks.
 3. Cold-morning check-in: points breakdown (base + cold + early).
 4. Face check passes, then live squats with a target of 3. The fire builds, the last rep flares, and the set logs as **Verified**.
 5. Hand the phone to a teammate: the face match fails and the set saves as **unverified**. It never blocks the workout.
 6. The friends' leaderboard updates (verified data only).
-   Backup: the recorded demo video (`demo-video` Playwright project).
+
+**Live demo:** open the app at `/?demo=1`.
+**Backup:** `demo-assets/arc-demo-backup-2026-12-18.webm` (local, not in git). Re-record with `npx playwright test --project=demo-video`.
 
 ## 5. How it's built (40 s)
 

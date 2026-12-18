@@ -37,3 +37,4 @@ coverage
 .claude/worktrees
 .serena/
 *.tsbuildinfo
+demo-assets/
