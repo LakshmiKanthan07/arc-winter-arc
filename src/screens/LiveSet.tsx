@@ -207,7 +207,7 @@ export function LiveSet() {
       ? 'Checking face…'
       : face.status === 'done'
         ? face.passed
-          ? 'Face matched'
+          ? '✓ Verified'
           : UNVERIFIED_TEXT[face.reason ?? 'check_error']
         : null
 
@@ -305,11 +305,17 @@ export function LiveSet() {
           muted
           className="aspect-[3/4] w-full -scale-x-100 object-cover"
         />
-        {phase === 'live' && <FireCanvas run={run} flare={reps === target} now={now} />}
+        {phase === 'live' && (
+          <FireCanvas run={run} flare={reps >= target} now={now} target={target} />
+        )}
         <div className="absolute inset-x-0 top-0 flex justify-between p-3 text-white">
           <span data-testid="live-timer-camera">{mmss(elapsed)}</span>
           {faceBadge && (
-            <span data-testid="face-badge" className="rounded bg-navy/70 px-2 text-sm">
+            <span
+              data-testid="face-badge"
+              data-passed={face.status === 'done' && face.passed}
+              className={`max-w-[70%] rounded-full px-3 py-1 text-sm font-semibold ${face.status === 'done' && face.passed ? 'bg-action' : 'bg-navy/80'}`}
+            >
               {faceBadge}
             </span>
           )}
@@ -379,6 +385,16 @@ export function LiveSet() {
 
       {phase === 'review' && (
         <>
+          {method === 'camera' && face.status === 'done' && (
+            <p
+              data-testid="face-result"
+              className={`rounded-lg p-3 ${face.passed ? 'bg-action/10' : 'bg-white'}`}
+            >
+              {face.passed
+                ? '✓ Face verified. This set can count on the leaderboard.'
+                : `${UNVERIFIED_TEXT[face.reason ?? 'check_error']} It still counts in this log; only the leaderboard needs verified sets.`}
+            </p>
+          )}
           <p>
             {ex.label}, {mmss(duration)}.{' '}
             {method === 'camera' ? 'Fix the count if the camera missed any.' : ''}
