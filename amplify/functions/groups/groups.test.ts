@@ -205,6 +205,17 @@ describe('leaderboard', () => {
     expect(JSON.stringify(out)).not.toMatch(/secret reason|risk|sleep|motivation|energy|userId|u2"/)
   })
 
+  it('streak and consistency count only verified sessions (QA B3)', async () => {
+    const g = await setup()
+    const out = parse(await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId }))
+    const byName = Object.fromEntries(
+      out.entries.map((e: { displayName: string }) => [e.displayName, e]),
+    )
+    expect(byName['u1-name'].streak).toBeGreaterThan(0)
+    // u2 logged 12-16 as done, but with no verified set it doesn't count here.
+    expect(byName.Teammate).toMatchObject({ streak: 0, consistencyPct: 0 })
+  })
+
   it('determination ranks only verified points; unverified teammate gets 0', async () => {
     const g = await setup()
     const out = parse(

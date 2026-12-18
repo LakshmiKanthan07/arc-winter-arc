@@ -7,7 +7,13 @@ import type { StatsRepo, SummaryRepo } from './repos'
 /** 6 progress weeks (Mon-aligned) + the 21-day move-day lookback fit in 48 days. */
 const LOOKBACK_DAYS = 48
 
-export const loadSummary = async (repo: SummaryRepo, profile: Profile, now: Date) => {
+export const loadSummary = async (
+  repo: SummaryRepo,
+  profile: Profile,
+  now: Date,
+  /** Leaderboard: only sessions with a face-verified set count (§6.7). Home counts all. */
+  verifiedOnly = false,
+) => {
   const today = localDate(profile.timezone, now)
   const [goals, sessions, checkIns] = await Promise.all([
     repo.listGoals(profile.userId),
@@ -23,7 +29,7 @@ export const loadSummary = async (repo: SummaryRepo, profile: Profile, now: Date
       startDate: localDate(profile.timezone, new Date(profile.createdAt)),
       goals: own(goals),
       fallbackTrainingDays: profile.trainingDays,
-      sessions: own(sessions),
+      sessions: own(sessions).filter((x) => !verifiedOnly || x.sets.some((set) => set.verified)),
       checkIns: own(checkIns),
     }),
   }
@@ -35,7 +41,7 @@ export const memberStats = async (
   profile: Profile,
   now: Date,
 ): Promise<MemberStats> => {
-  const s = await loadSummary(repo, profile, now)
+  const s = await loadSummary(repo, profile, now, true)
   return {
     streak: s.streak,
     consistencyPct: s.consistencyPct,

@@ -448,7 +448,7 @@ Response `200`:
 }
 ```
 
-Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day. Numbers come from stats stored on each membership. They are refreshed after POST /sessions, a confirmed POST /checkins, PUT /profile, PUT /goals and an accepted suggestion, and recomputed (then saved) when missing or from an earlier local day. A failed refresh never fails the save.
+Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day. `streak` and `consistencyPct` here count only sessions with at least one face-verified set (§6.7); Home (`GET /insights`) still counts every session. Numbers come from stats stored on each membership. They are refreshed after POST /sessions, a confirmed POST /checkins, PUT /profile, PUT /goals and an accepted suggestion, and recomputed (then saved) when missing or from an earlier local day. A failed refresh never fails the save.
 Errors: `404 not_found` (no such group **or** caller isn't a member).
 
 ### `DELETE /groups/{id}/me` — Implemented (F15)
@@ -459,6 +459,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-18 — v1.11: leaderboard streak/consistency count verified sessions only (QA B3).
 - 2026-12-18 — v1.10: POST /sessions accepts only today and yesterday (QA B2; default pending the human).
 - 2026-12-18 — v1.9: a face check verifies only one set (QA B1).
 - 2026-12-18 — v1.8: leaderboard reads per-member stored stats (data's `MemberStats`); the 60 s cache is gone.
