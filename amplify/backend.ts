@@ -23,6 +23,21 @@ const backend = defineBackend({
   groupsFn,
 })
 
+// ---------- Cognito hardening (SEC-003/SEC-006) ----------
+// Pinned in code, not left to Amplify defaults: the same rule as src/forms newPasswordSchema,
+// and sign-in/reset errors that don't reveal whether an email has an account.
+const { cfnUserPool, cfnUserPoolClient } = backend.auth.resources.cfnResources
+cfnUserPool.policies = {
+  passwordPolicy: {
+    minimumLength: 8,
+    requireUppercase: true,
+    requireLowercase: true,
+    requireNumbers: true,
+    requireSymbols: true,
+  },
+}
+cfnUserPoolClient.preventUserExistenceErrors = 'ENABLED'
+
 // ---------- HTTP API + Cognito JWT authoriser (amplify/api.ts) ----------
 
 const apiStack = backend.createStack('api')
