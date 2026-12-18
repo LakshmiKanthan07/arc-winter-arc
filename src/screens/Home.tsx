@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
+import { localDate } from '../forms/schemas'
 import type { DayOutcome, Insights, RiskLevel, Session, Suggestion } from '../api/types'
 import { suggestionText } from './copy'
 import { AsyncView } from '../components/AsyncView'
@@ -108,17 +109,28 @@ function HomeContent({ data: initial }: { data: Insights }) {
         </div>
         <ol aria-label="This week" className="flex justify-between gap-1 border-t border-frost p-3">
           {data.week.map((d) => {
+            const today = localDate()
             const day = new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, {
               weekday: 'narrow',
             })
+            const isToday = d.date === today
             return (
               <li
                 key={d.date}
                 title={`${d.date}: ${d.outcome}`}
-                className={`flex h-9 flex-1 items-center justify-center rounded-full text-sm font-semibold ${OUTCOME_STYLE[d.outcome]}`}
+                aria-current={isToday ? 'date' : undefined}
+                data-testid={isToday ? 'week-today' : undefined}
+                className={`relative flex h-9 flex-1 items-center justify-center rounded-full text-sm font-semibold ${OUTCOME_STYLE[d.outcome]}`}
               >
                 {day}
-                <span className="sr-only"> {d.outcome}</span>
+                <span className="sr-only">
+                  {' '}
+                  {d.outcome}
+                  {isToday && ', today'}
+                </span>
+                {isToday && (
+                  <span aria-hidden className="absolute -bottom-2 size-1.5 rounded-full bg-navy" />
+                )}
               </li>
             )
           })}
@@ -200,10 +212,11 @@ const STATUS_TEXT: Record<Session['status'], string> = {
 }
 const EXERCISE_TEXT: Record<string, string> = { squat: 'Squats', pushup: 'Push-ups', curl: 'Curls' }
 
-const clock = (sec: number) =>
-  sec >= 3600
-    ? `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')} h`
-    : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+/** Session length with a unit: "40 min", "1 h 5 min". */
+const minutes = (sec: number) => {
+  const m = Math.round(sec / 60)
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`
+}
 
 /** Recent sessions as a training log: newest first, one panel, hairline between entries. */
 function Feed({ sessions }: { sessions: Session[] }) {
@@ -235,11 +248,12 @@ function Feed({ sessions }: { sessions: Session[] }) {
                   ? names.join(', ')
                   : 'Logged by hand'}
             </h3>
-            {s.status !== 'skipped' && (
+            {/* Hand logs have no sets or time: show only numbers that were recorded. */}
+            {s.status !== 'skipped' && (s.sets.length > 0 || s.durationSec > 0) && (
               <dl className="mt-2 flex gap-5">
-                <FeedStat label="Reps" value={reps} />
-                <FeedStat label="Time" value={clock(s.durationSec)} />
-                <FeedStat label="Sets" value={s.sets.length} />
+                {s.sets.length > 0 && <FeedStat label="Reps" value={reps} />}
+                {s.durationSec > 0 && <FeedStat label="Time" value={minutes(s.durationSec)} />}
+                {s.sets.length > 0 && <FeedStat label="Sets" value={s.sets.length} />}
               </dl>
             )}
             {(s.checkInId || verified > 0) && (
