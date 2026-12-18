@@ -42,6 +42,9 @@ export interface ApiClient {
   deleteMe(): Promise<void>
 }
 
+/** Dispatched on window when the API answers 401; AuthProvider signs the user out. */
+export const UNAUTHORIZED_EVENT = 'arc:unauthorized'
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -64,6 +67,7 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
+    if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as {
         error?: { code: string; message: string }

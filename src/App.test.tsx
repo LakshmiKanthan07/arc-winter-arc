@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AppRoutes, Providers } from './App'
-import { mockClient, sampleInsights, type ApiClient } from './api/client'
+import { mockClient, sampleInsights, UNAUTHORIZED_EVENT, type ApiClient } from './api/client'
 import { mockAuth, type User } from './auth/service'
 
 afterEach(cleanup)
@@ -25,7 +25,7 @@ function renderAt(
 
 test('signed-out user is sent to auth; sign up leads to onboarding', async () => {
   renderAt('/', undefined, null)
-  fireEvent.change(screen.getByTestId('auth-email'), { target: { value: 'not-an-email' } })
+  fireEvent.change(await screen.findByTestId('auth-email'), { target: { value: 'not-an-email' } })
   fireEvent.click(screen.getByTestId('auth-submit'))
   expect((await screen.findByTestId('auth-error')).textContent).toMatch(/valid email/)
   fireEvent.change(screen.getByTestId('auth-email'), { target: { value: 'asha@example.com' } })
@@ -111,4 +111,43 @@ test('log workout: status required; then posts a manual session with no server-o
   })
   expect(body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   for (const k of ['userId', 'verified', 'points', 'riskLevel']) expect(body).not.toHaveProperty(k)
+})
+
+test('Cognito-style sign-up: email code step, then onboarding', async () => {
+  const auth = mockAuth()
+  const confirm = vi.fn(async () => {})
+  auth.signUp = async () => ({ needsConfirmation: true })
+  auth.confirmSignUp = confirm
+  render(
+    <Providers api={mockClient({ delayMs: 0 })} auth={auth} user={null}>
+      <MemoryRouter initialEntries={['/auth']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  )
+  fireEvent.change(screen.getByTestId('auth-email'), { target: { value: 'asha@example.com' } })
+  fireEvent.change(screen.getByTestId('auth-password'), { target: { value: 'longenough' } })
+  fireEvent.click(screen.getByTestId('auth-submit'))
+  fireEvent.change(await screen.findByTestId('auth-code'), { target: { value: '12' } })
+  fireEvent.click(screen.getByTestId('auth-submit'))
+  expect((await screen.findByTestId('auth-error')).textContent).toMatch(/6-digit/)
+  fireEvent.change(screen.getByTestId('auth-code'), { target: { value: '123456' } })
+  fireEvent.click(screen.getByTestId('auth-submit'))
+  expect(await screen.findByTestId('onboarding-submit')).toBeTruthy()
+  expect(confirm).toHaveBeenCalledWith('asha@example.com', '123456')
+})
+
+test('a restored session skips auth; a 401 from the API signs out', async () => {
+  const auth = mockAuth()
+  auth.currentUser = async () => ({ email: 'asha@example.com' })
+  render(
+    <Providers api={mockClient({ delayMs: 0 })} auth={auth} user={null}>
+      <MemoryRouter initialEntries={['/']}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  )
+  expect(await screen.findByTestId('home-screen')).toBeTruthy()
+  window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+  expect(await screen.findByTestId('auth-submit')).toBeTruthy()
 })
