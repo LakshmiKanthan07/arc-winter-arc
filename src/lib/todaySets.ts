@@ -8,7 +8,7 @@ import type { SessionInput, SetInput } from '../api/types'
 
 type CheckInFields = Omit<SessionInput, 'sets' | 'date'>
 
-const key = (kind: 'sets' | 'log' | 'liveness', date: string) => `arc:${kind}:${date}`
+const key = (kind: 'sets' | 'log' | 'liveness' | 'checkin', date: string) => `arc:${kind}:${date}`
 
 function read<T>(k: string): T | null {
   try {
@@ -59,11 +59,15 @@ export async function addSet(
   return 'queued'
 }
 
-/** Wipe every ARC key on this device (used by "Delete all my data" and sign-out). */
 /** Workout-start liveness runs once per day (spec §6.6); pass or fail, it isn't repeated. */
 export const livenessDone = (date: string) => localStorage.getItem(key('liveness', date)) !== null
 export const markLiveness = (date: string) => localStorage.setItem(key('liveness', date), '1')
 
+/** A confirmed gym check-in today, so starting a workout doesn't read location again. */
+export const checkedInToday = (date: string) => localStorage.getItem(key('checkin', date)) !== null
+export const markCheckedIn = (date: string) => localStorage.setItem(key('checkin', date), '1')
+
+/** Wipe every ARC key on this device (used by "Delete all my data" and sign-out). */
 export function clearLocal() {
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('arc:')) localStorage.removeItem(k)

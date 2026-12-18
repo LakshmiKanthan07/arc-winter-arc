@@ -4,6 +4,8 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { localDate } from '../forms/schemas'
 import { pendingSets } from '../lib/todaySets'
 import { mockClient } from '../api/client'
+import { demoClient } from '../api/demo'
+import { sampleCheckIn } from '../api/sample'
 import type { FaceCheck } from '../api/types'
 import { renderAt } from '../test-utils'
 
@@ -218,4 +220,135 @@ test('outside demo mode R does nothing and there is no teammate toggle', async (
   fireEvent.keyDown(window, { key: 'r' })
   expect(screen.getByTestId('rep-count').textContent).toBe('0')
   expect(screen.queryByTestId('demo-teammate')).toBeNull()
+})
+
+// --- Auto gym check-in when a workout starts (location read only on the start tap, spec §8) ---
+
+/** Fake geolocation whose getCurrentPosition is a spy; 'denied' fails like a blocked prompt. */
+function geoSpy(result: 'ok' | 'denied' = 'ok') {
+  const getCurrentPosition = vi.fn((ok: PositionCallback, fail: PositionErrorCallback) =>
+    result === 'denied'
+      ? fail({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError)
+      : ok({ coords: { latitude: 13.08, longitude: 80.27, accuracy: 20 } } as GeolocationPosition),
+  )
+  Object.defineProperty(navigator, 'geolocation', {
+    value: { getCurrentPosition },
+    configurable: true,
+  })
+  return getCurrentPosition
+}
+
+/** Mock API whose user opted in to location and saved a gym. */
+function gymApi() {
+  const api = mockClient({ delayMs: 0 })
+  const getProfile = api.getProfile.bind(api)
+  api.getProfile = async () => ({ ...(await getProfile()), locationConsent: true, gymSaved: true })
+  return api
+}
+
+const gymStatus = () => screen.findByTestId('gym-status')
+
+test('gym check-in: consented + confirmed shows points and breakdown; the workout runs alongside', async () => {
+  const geo = geoSpy()
+  const api = gymApi()
+  vi.spyOn(api, 'postCheckIn').mockResolvedValue(sampleCheckIn())
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-timer'))
+  // The set starts at once; the check runs in parallel.
+  expect(screen.getByTestId('live-timer')).toBeTruthy()
+  await waitFor(async () => expect((await gymStatus()).dataset.state).toBe('ok'))
+  const status = (await gymStatus()).textContent
+  expect(status).toMatch(/At your gym ✓ \+30 pts/)
+  expect(status).toMatch(/Gym visit \+10 · Cold: feels like 4 °C \+15 · Early: before 8 am \+5/)
+  expect(geo).toHaveBeenCalledTimes(1)
+  expect(api.postCheckIn).toHaveBeenCalledWith({ lat: 13.08, lng: 80.27, accuracyM: 20 })
+  // A second set on this screen doesn't read location again.
+  fireEvent.click(screen.getByTestId('finish-set'))
+  fireEvent.click(await screen.findByTestId('save-set'))
+  fireEvent.click(await screen.findByTestId('start-timer'))
+  expect(geo).toHaveBeenCalledTimes(1)
+})
+
+test('gym check-in: outside the radius says how far, and the workout still counts', async () => {
+  geoSpy()
+  const api = gymApi()
+  vi.spyOn(api, 'postCheckIn').mockResolvedValue({
+    ...sampleCheckIn(),
+    distanceM: 412.4,
+    confirmed: false,
+    notConfirmedReason: 'outside_radius',
+    points: 0,
+  })
+  cam.on = true
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
+  await waitFor(async () =>
+    expect((await gymStatus()).textContent).toBe(
+      'Not at your gym (412 m away) — workout still counts',
+    ),
+  )
+  expect(localStorage.getItem(`arc:checkin:${localDate()}`)).toBeNull()
+})
+
+test('gym check-in: a geolocation error never blocks the set', async () => {
+  geoSpy('denied')
+  const api = gymApi()
+  const post = vi.spyOn(api, 'postCheckIn')
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-timer'))
+  await waitFor(async () =>
+    expect((await gymStatus()).textContent).toBe('Location unavailable — workout still counts'),
+  )
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByTestId('finish-set'))
+  expect(await screen.findByTestId('save-set')).toBeTruthy()
+})
+
+test('gym check-in: no consent or no gym saved reads no location and links to Setup', async () => {
+  const geo = geoSpy()
+  const api = mockClient({ delayMs: 0 })
+  const post = vi.spyOn(api, 'postCheckIn')
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-timer'))
+  const link = await gymStatus()
+  expect(link.textContent).toBe('Save your gym in Setup to verify visits')
+  expect(link.getAttribute('href')).toBe('/setup')
+  expect(geo).not.toHaveBeenCalled()
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('gym check-in: already checked in today skips the location read', async () => {
+  const geo = geoSpy()
+  const api = gymApi()
+  const post = vi.spyOn(api, 'postCheckIn')
+  localStorage.setItem(`arc:checkin:${localDate()}`, '1')
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-timer'))
+  expect((await gymStatus()).textContent).toBe('Checked in today ✓')
+  expect(geo).not.toHaveBeenCalled()
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('a confirmed check-in from the Check in screen is remembered for workout start', async () => {
+  geoSpy()
+  const api = gymApi()
+  vi.spyOn(api, 'postCheckIn').mockResolvedValue(sampleCheckIn())
+  renderAt('/checkin', api)
+  fireEvent.click(screen.getByTestId('checkin-now'))
+  await screen.findByTestId('checkin-result')
+  expect(localStorage.getItem(`arc:checkin:${localDate()}`)).toBe('1')
+})
+
+test('gym check-in in demo mode uses the demo check-in, with no real geolocation', async () => {
+  const geo = geoSpy()
+  sessionStorage.setItem('arc:demo', '1')
+  const api = demoClient({ delayMs: 0 })
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-timer'))
+  await waitFor(async () => expect((await gymStatus()).dataset.state).toBe('ok'))
+  expect((await gymStatus()).textContent).toMatch(/At your gym ✓ \+\d+ pts/)
+  expect(geo).not.toHaveBeenCalled()
+  expect(localStorage.getItem(`arc:checkin:${localDate()}`)).toBeNull()
+  sessionStorage.clear()
 })
