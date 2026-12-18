@@ -6,7 +6,8 @@ import type { Exercise, FaceCheck, Profile, SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { FireCanvas } from '../fx/FireCanvas'
 import { emptyRun, onRep, type Run } from '../fx/run'
-import { addSet } from '../lib/todaySets'
+import { Liveness } from '../face/Liveness'
+import { addSet, livenessDone, markLiveness } from '../lib/todaySets'
 import { captureStill, loadLandmarker, startCamera, stopCamera } from '../pose/camera'
 import { initialTrack, track, type TrackState } from '../pose/tracker'
 
@@ -23,9 +24,11 @@ const UNVERIFIED_TEXT: Record<string, string> = {
   no_face_enrolled: 'No face enrolled, so this set will be unverified.',
   liveness_failed: 'Face check failed, so this set will be unverified.',
   check_error: 'Face check couldn’t run, so this set will be unverified.',
+  check_reused: 'That face check was already used for another set, so this set will be unverified.',
+  no_consent: 'Face checks are off, so this set will be unverified.',
 }
 
-type Phase = 'pick' | 'starting' | 'live' | 'timer' | 'review'
+type Phase = 'pick' | 'liveness' | 'starting' | 'live' | 'timer' | 'review'
 type Face = { status: 'none' } | { status: 'checking' } | ({ status: 'done' } & FaceCheck)
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -93,7 +96,21 @@ export function LiveSet() {
     setPhase('timer')
   }
 
+  // Workout start (spec §6.6): a full liveness check once a day before the first camera set.
+  // The server marks the day's session livenessPassed from it. Skipping or failing never blocks.
   async function startCameraSet() {
+    const me = profile ?? (await api.getProfile().catch(() => null))
+    if (me?.faceConsent && me.faceEnrolled && !livenessDone(localDate())) setPhase('liveness')
+    else await runCameraSet()
+  }
+
+  async function afterLiveness(sessionId: string | null) {
+    markLiveness(localDate())
+    if (sessionId) await api.verifyFace({ kind: 'liveness', sessionId }).catch(() => null)
+    await runCameraSet()
+  }
+
+  async function runCameraSet() {
     reset('camera')
     setPhase('starting')
     const video = videoRef.current
@@ -198,6 +215,15 @@ export function LiveSet() {
     <section className="flex flex-col gap-4 p-4">
       <h1 className="font-heading text-4xl font-bold uppercase">Live set</h1>
 
+      {phase === 'liveness' && (
+        <>
+          <p>
+            A quick face check starts today’s workout, so your sets can count on the leaderboard.
+          </p>
+          <Liveness onDone={afterLiveness} onCancel={() => afterLiveness(null)} />
+        </>
+      )}
+
       {phase === 'pick' && (
         <>
           {note && (
@@ -281,7 +307,7 @@ export function LiveSet() {
         />
         {phase === 'live' && <FireCanvas run={run} flare={reps === target} now={now} />}
         <div className="absolute inset-x-0 top-0 flex justify-between p-3 text-white">
-          <span data-testid="live-timer">{mmss(elapsed)}</span>
+          <span data-testid="live-timer-camera">{mmss(elapsed)}</span>
           {faceBadge && (
             <span data-testid="face-badge" className="rounded bg-navy/70 px-2 text-sm">
               {faceBadge}

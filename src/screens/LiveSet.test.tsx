@@ -40,6 +40,7 @@ function faceApi(verify: () => Promise<FaceCheck>) {
   const api = mockClient({ delayMs: 0 })
   const getProfile = api.getProfile.bind(api)
   api.getProfile = async () => ({ ...(await getProfile()), faceConsent: true, faceEnrolled: true })
+  api.createLivenessSession = async () => ({ sessionId: 'ls-1', region: 'us-east-1' })
   api.verifyFace = vi.fn(verify)
   return api
 }
@@ -115,9 +116,45 @@ test('the set timer counts up while the set runs', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'Date'] })
   renderAt('/live')
   fireEvent.click(await screen.findByTestId('start-timer'))
-  // The camera overlay keeps its own (hidden) timer; the timer-mode one is last.
-  const timer = () => screen.getAllByTestId('live-timer').at(-1)!.textContent
+  const timer = () => screen.getByTestId('live-timer').textContent
   expect(timer()).toBe('0:00')
   act(() => vi.advanceTimersByTime(65_000))
   expect(timer()).toBe('1:05')
+})
+
+test('workout start runs liveness once a day, then the per-set still check', async () => {
+  const api = faceApi(async () => ({
+    faceCheckId: 'fc-1',
+    passed: true,
+    reason: null,
+    validOn: localDate(),
+  }))
+  await cameraSet(api)
+  expect(api.verifyFace).toHaveBeenCalledWith({ kind: 'liveness', sessionId: 'ls-1' })
+  expect(vi.mocked(api.verifyFace).mock.calls.map(([b]) => b.kind)).toEqual(['liveness', 'still'])
+  // Second set the same day: still check only.
+  fireEvent.click(screen.getByTestId('start-camera'))
+  fireEvent.click(await screen.findByTestId('finish-set'))
+  expect(vi.mocked(api.verifyFace).mock.calls.map(([b]) => b.kind)).toEqual([
+    'liveness',
+    'still',
+    'still',
+  ])
+})
+
+test('a liveness error never blocks the workout: skip goes straight to the set', async () => {
+  const api = faceApi(async () => ({
+    faceCheckId: 'fc-1',
+    passed: true,
+    reason: null,
+    validOn: localDate(),
+  }))
+  api.createLivenessSession = () => Promise.reject(new Error('Rekognition is unavailable'))
+  cam.on = true
+  renderAt('/live', api)
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  expect((await screen.findByTestId('liveness-error')).textContent).toMatch(/unavailable/)
+  fireEvent.click(screen.getByTestId('liveness-cancel'))
+  await screen.findByTestId('finish-set')
+  expect(vi.mocked(api.verifyFace).mock.calls.map(([b]) => b.kind)).toEqual(['still'])
 })

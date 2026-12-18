@@ -8,7 +8,7 @@ import type { SessionInput, SetInput } from '../api/types'
 
 type CheckInFields = Omit<SessionInput, 'sets' | 'date'>
 
-const key = (kind: 'sets' | 'log', date: string) => `arc:${kind}:${date}`
+const key = (kind: 'sets' | 'log' | 'liveness', date: string) => `arc:${kind}:${date}`
 
 function read<T>(k: string): T | null {
   try {
@@ -60,6 +60,10 @@ export async function addSet(
 }
 
 /** Wipe every ARC key on this device (used by "Delete all my data" and sign-out). */
+/** Workout-start liveness runs once per day (spec §6.6); pass or fail, it isn't repeated. */
+export const livenessDone = (date: string) => localStorage.getItem(key('liveness', date)) !== null
+export const markLiveness = (date: string) => localStorage.setItem(key('liveness', date), '1')
+
 export function clearLocal() {
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('arc:')) localStorage.removeItem(k)
