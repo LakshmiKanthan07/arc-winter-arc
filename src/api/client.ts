@@ -13,7 +13,9 @@ import type {
   Session,
   SessionInput,
   SuggestionResponse,
+  UnverifiedReason,
 } from './types'
+import { decideSetVerification } from '../../shared/rules/verification'
 
 export { sampleInsights }
 
@@ -107,7 +109,14 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
 }
 
 /** In-memory mock adapter used until the backend is deployed. All data is labelled sample. */
-export function mockClient(opts: { delayMs?: number; insights?: () => Insights } = {}): ApiClient {
+export function mockClient(
+  opts: {
+    delayMs?: number
+    insights?: () => Insights
+    /** Demo: the teammate is holding the phone, so face checks fail. */
+    faceMismatch?: () => boolean
+  } = {},
+): ApiClient {
   const wait = () => new Promise<void>((r) => setTimeout(r, opts.delayMs ?? 300))
   const insights = opts.insights ?? sampleInsights
   let profile: Profile = {
@@ -124,6 +133,10 @@ export function mockClient(opts: { delayMs?: number; insights?: () => Insights }
   let sessions = sampleSessions()
   let groups: GroupSummary[] = []
   let answered: Exclude<SuggestionResponse, 'pending'> | null = null
+  const faceChecks = new Map<
+    string,
+    { passed: boolean; reason?: UnverifiedReason; used: boolean }
+  >()
   let n = 0
   const needConsent = (ok: boolean) => {
     if (!ok) throw new ApiError(403, 'consent_required', 'Consent required')
@@ -167,18 +180,32 @@ export function mockClient(opts: { delayMs?: number; insights?: () => Insights }
     },
     async postSession(b) {
       await wait()
-      const sessionId = `mock-${++n}`
+      // Like the server: one session per date; a re-post replaces the fields and appends sets.
+      const existing = sessions.find((x) => x.date === b.date)
+      const sessionId = existing?.sessionId ?? `mock-${++n}`
       const s: Session = {
         ...b,
         sessionId,
-        livenessPassed: false,
-        sets: (b.sets ?? []).map((set, i) => ({
-          ...set,
-          setId: `${sessionId}-${i}`,
-          sessionId,
-          verified: false,
-          ...(set.method === 'camera' ? { unverifiedReason: 'check_error' as const } : {}),
-        })),
+        livenessPassed: existing?.livenessPassed ?? false,
+        sets: [
+          ...(existing?.sets ?? []),
+          ...(b.sets ?? []).map((set, i) => {
+            const check = set.faceCheckId ? faceChecks.get(set.faceCheckId) : undefined
+            const v = decideSetVerification({
+              ...set,
+              faceConsent: profile.faceConsent,
+              faceEnrolled: profile.faceEnrolled,
+              ...(check && { faceCheck: check, faceCheckUsed: check.used }),
+            })
+            if (check) check.used = true
+            return {
+              ...set,
+              setId: `${sessionId}-${(existing?.sets.length ?? 0) + i}`,
+              sessionId,
+              ...v,
+            }
+          }),
+        ],
       }
       sessions = [s, ...sessions.filter((x) => x.date !== b.date)]
       return s
@@ -219,11 +246,17 @@ export function mockClient(opts: { delayMs?: number; insights?: () => Insights }
     async verifyFace() {
       await wait()
       needConsent(profile.faceConsent)
-      const passed = profile.faceEnrolled
+      const reason = !profile.faceEnrolled
+        ? ('no_face_enrolled' as const)
+        : opts.faceMismatch?.()
+          ? ('face_mismatch' as const)
+          : null
+      const faceCheckId = `mock-face-${++n}`
+      faceChecks.set(faceCheckId, { passed: !reason, ...(reason && { reason }), used: false })
       return {
-        faceCheckId: 'mock-face',
-        passed,
-        reason: passed ? null : 'no_face_enrolled',
+        faceCheckId,
+        passed: !reason,
+        reason,
         validOn: new Date().toLocaleDateString('en-CA'),
       }
     },

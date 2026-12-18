@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useApi } from '../api/context'
-import type { Method, SetInput } from '../api/types'
+import type { Method, SetInput, WorkoutSet } from '../api/types'
+import { SetList } from '../components/SetList'
 import { combineReason, fieldErrors, localDate, logSchema, REASON_PRESETS } from '../forms/schemas'
 import { markLogged, pendingSets } from '../lib/todaySets'
 
@@ -20,8 +21,6 @@ const PRESET_LABEL: Record<(typeof REASON_PRESETS)[number], string> = {
 
 const SCALE = [1, 2, 3, 4, 5]
 
-const EXERCISE_LABEL = { squat: 'Squats', pushup: 'Push-ups', curl: 'Curls' } as const
-
 /** Session method: camera if any set used it, else timer, else manual. */
 const sessionMethod = (sets: SetInput[]): Method =>
   sets.some((x) => x.method === 'camera')
@@ -36,6 +35,15 @@ export function LogWorkout() {
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [preset, setPreset] = useState('')
   const [sets, setSets] = useState(() => pendingSets(localDate()))
+  // Sets already on today's saved session (posted straight after an earlier log), with verification.
+  const [saved, setSaved] = useState<WorkoutSet[]>([])
+  useEffect(() => {
+    const today = localDate()
+    api.getSessions().then(
+      (all) => setSaved(all.find((x) => x.date === today)?.sets ?? []),
+      () => {}, // optional extra; logging works without it
+    )
+  }, [api])
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -62,7 +70,8 @@ export function LogWorkout() {
         durationSec: sets.reduce((n, x) => n + x.durationSec + x.restSec, 0),
         method: sessionMethod(sets),
       }
-      await api.postSession({ ...log, date, sets })
+      const session = await api.postSession({ ...log, date, sets })
+      setSaved(session.sets)
       markLogged(date, log)
       setSets([])
       setState('saved')
@@ -77,6 +86,11 @@ export function LogWorkout() {
       <section className="p-4" data-testid="log-saved" role="status">
         <h1 className="font-heading text-4xl font-bold uppercase">Logged</h1>
         <p className="mt-2">Saved. Showing up and logging it is what keeps the arc going.</p>
+        {saved.length > 0 && (
+          <div className="mt-3">
+            <SetList saved={saved} />
+          </div>
+        )}
         {preset === 'pain_injury' && <PainAdvice />}
         <button
           type="button"
@@ -196,19 +210,12 @@ export function LogWorkout() {
 
         <div data-testid="log-sets">
           <p className="font-semibold">Today’s sets</p>
-          {sets.length === 0 ? (
+          {sets.length === 0 && saved.length === 0 ? (
             <p className="text-sm text-navy/60">
               None recorded. That’s fine: you can log without sets.
             </p>
           ) : (
-            <ul className="text-sm">
-              {sets.map((x, i) => (
-                <li key={i}>
-                  {EXERCISE_LABEL[x.exercise]}: {x.reps} reps ({x.method}
-                  {x.corrected ? ', corrected' : ''})
-                </li>
-              ))}
-            </ul>
+            <SetList saved={saved} pending={sets} />
           )}
         </div>
         {errors.form && (
