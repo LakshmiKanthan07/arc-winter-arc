@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { AppRoutes, Providers } from './App'
 import { mockClient, sampleInsights, type ApiClient } from './api/client'
-import { mockAuth, type User } from './auth/auth'
+import { mockAuth, type User } from './auth/service'
 
 afterEach(cleanup)
 
@@ -47,7 +47,7 @@ test('onboarding blocks a weekly goal above training days, then saves', async ()
   expect(putGoals).not.toHaveBeenCalled()
   fireEvent.change(screen.getByTestId('weekly-goal'), { target: { value: '2' } })
   fireEvent.click(screen.getByTestId('onboarding-submit'))
-  expect(await screen.findByTestId('home-screen')).toBeTruthy()
+  expect(await screen.findByTestId('setup-screen')).toBeTruthy()
   expect(putGoals).toHaveBeenCalledWith({ weeklyGoal: 2, dailyGoal: 6, trainingDays: [1, 3, 5] })
 })
 
@@ -59,7 +59,7 @@ test('home shows loading, then risk, reasons, streak and suggestion; accept is s
   expect((await screen.findByTestId('risk-level')).textContent).toBe('High risk')
   expect(screen.getByTestId('risk-reasons').textContent).toMatch(/in a row/)
   expect(screen.getByTestId('streak').textContent).toBe('0')
-  expect(screen.getByTestId('suggestion').textContent).toMatch(/to 2 sessions/)
+  expect(screen.getByTestId('suggestion').textContent).toMatch(/Try 2 a week/)
   fireEvent.click(screen.getByTestId('suggestion-accept'))
   expect((await screen.findByTestId('suggestion-response')).textContent).toMatch(/Accepted/)
   expect(respond).toHaveBeenCalledWith('sample-1', 'accepted')

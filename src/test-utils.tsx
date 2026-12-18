@@ -1,0 +1,33 @@
+import { render } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { AppRoutes, Providers } from './App'
+import { mockClient, type ApiClient } from './api/client'
+import { mockAuth, type User } from './auth/service'
+
+export function renderAt(
+  path: string,
+  api: ApiClient = mockClient({ delayMs: 0 }),
+  user: User | null = { email: 'a@b.co', onboarded: true },
+) {
+  render(
+    <Providers api={api} auth={mockAuth()} user={user}>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>
+    </Providers>,
+  )
+  return api
+}
+
+/** Stub navigator.geolocation with one fixed reading (or a denial). */
+export function stubGeolocation(result: { accuracy: number } | 'denied') {
+  const geo = {
+    getCurrentPosition: (ok: PositionCallback, fail: PositionErrorCallback) =>
+      result === 'denied'
+        ? fail({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError)
+        : ok({
+            coords: { latitude: 13.08, longitude: 80.27, accuracy: result.accuracy },
+          } as GeolocationPosition),
+  }
+  Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true })
+}

@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { useApi } from '../api/context'
+import type { Method, SetInput } from '../api/types.tmp'
 import { combineReason, fieldErrors, localDate, logSchema, REASON_PRESETS } from '../forms/schemas'
+import { markLogged, pendingSets } from '../lib/todaySets'
 
 const STATUSES = [
   { value: 'done', label: 'Done' },
@@ -18,11 +20,22 @@ const PRESET_LABEL: Record<(typeof REASON_PRESETS)[number], string> = {
 
 const SCALE = [1, 2, 3, 4, 5]
 
+const EXERCISE_LABEL = { squat: 'Squats', pushup: 'Push-ups', curl: 'Curls' } as const
+
+/** Session method: camera if any set used it, else timer, else manual. */
+const sessionMethod = (sets: SetInput[]): Method =>
+  sets.some((x) => x.method === 'camera')
+    ? 'camera'
+    : sets.some((x) => x.method === 'timer')
+      ? 'timer'
+      : 'manual'
+
 export function LogWorkout() {
   const api = useApi()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [preset, setPreset] = useState('')
+  const [sets, setSets] = useState(() => pendingSets(localDate()))
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -42,14 +55,16 @@ export function LogWorkout() {
     setState('saving')
     try {
       const { reasonPreset, reason: text, ...rest } = parsed.data
-      await api.postSession({
+      const date = localDate()
+      const log = {
         ...rest,
         reason: combineReason(reasonPreset, text),
-        date: localDate(),
-        durationSec: 0,
-        method: 'manual',
-        sets: [],
-      })
+        durationSec: sets.reduce((n, x) => n + x.durationSec + x.restSec, 0),
+        method: sessionMethod(sets),
+      }
+      await api.postSession({ ...log, date, sets })
+      markLogged(date, log)
+      setSets([])
       setState('saved')
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : 'Could not save' })
@@ -179,6 +194,23 @@ export function LogWorkout() {
         </label>
         {err('reason')}
 
+        <div data-testid="log-sets">
+          <p className="font-semibold">Today’s sets</p>
+          {sets.length === 0 ? (
+            <p className="text-sm text-navy/60">
+              None recorded. That’s fine: you can log without sets.
+            </p>
+          ) : (
+            <ul className="text-sm">
+              {sets.map((x, i) => (
+                <li key={i}>
+                  {EXERCISE_LABEL[x.exercise]}: {x.reps} reps ({x.method}
+                  {x.corrected ? ', corrected' : ''})
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         {errors.form && (
           <p role="alert" data-testid="log-error" className="text-fire">
             {errors.form}

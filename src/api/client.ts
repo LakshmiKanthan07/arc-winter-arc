@@ -1,18 +1,45 @@
+import { sampleCheckIn, sampleInsights, sampleLeaderboard, sampleSessions } from './sample'
 import type {
+  CheckIn,
+  FaceCheck,
   GoalInput,
+  GroupSummary,
   Insights,
+  Leaderboard,
+  LeaderboardMetric,
+  PositionInput,
+  Profile,
   ProfileInput,
+  Session,
   SessionInput,
   SuggestionResponse,
 } from './types.tmp'
 
-/** Phase 1 subset of spec §11. Later routes (checkins, face, groups, me) join as their screens land. */
+export { sampleInsights }
+
+/** Spec §11 routes as in docs/api-contract.md (agent/backend), plus the proposed GET /groups. */
 export interface ApiClient {
-  putProfile(body: ProfileInput): Promise<void>
+  getProfile(): Promise<Profile>
+  putProfile(body: ProfileInput): Promise<Profile>
   putGoals(body: GoalInput): Promise<void>
-  postSession(body: SessionInput): Promise<{ sessionId: string }>
+  putGym(body: PositionInput): Promise<{ gymSaved: boolean; gymRadiusM: number }>
+  postCheckIn(body: PositionInput): Promise<CheckIn>
+  postSession(body: SessionInput): Promise<Session>
+  getSessions(): Promise<Session[]>
   getInsights(): Promise<Insights>
   respondSuggestion(id: string, response: Exclude<SuggestionResponse, 'pending'>): Promise<void>
+  createLivenessSession(): Promise<{ sessionId: string; region: string }>
+  enrollFace(sessionId: string): Promise<void>
+  verifyFace(
+    body: { kind: 'liveness'; sessionId: string } | { kind: 'still'; imageBase64: string },
+  ): Promise<FaceCheck>
+  deleteFace(): Promise<void>
+  listGroups(): Promise<GroupSummary[]>
+  createGroup(body: { name: string; displayName: string }): Promise<GroupSummary>
+  joinGroup(body: { inviteCode: string; displayName: string }): Promise<GroupSummary>
+  getLeaderboard(groupId: string, metric: LeaderboardMetric): Promise<Leaderboard>
+  leaveGroup(groupId: string): Promise<void>
+  deleteMe(): Promise<void>
 }
 
 export class ApiError extends Error {
@@ -49,70 +76,111 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
     }
     return res.status === 204 ? (undefined as T) : ((await res.json()) as T)
   }
+  const id = encodeURIComponent
   return {
-    putProfile: (b) => call('PUT', '/profile', b),
+    getProfile: async () =>
+      (await call<{ profile: Profile; goal: Profile['goal'] }>('GET', '/profile')).profile,
+    putProfile: async (b) => (await call<{ profile: Profile }>('PUT', '/profile', b)).profile,
     putGoals: (b) => call('PUT', '/goals', b),
-    postSession: (b) => call('POST', '/sessions', b),
+    putGym: (b) => call('PUT', '/gym', b),
+    postCheckIn: async (b) => (await call<{ checkIn: CheckIn }>('POST', '/checkins', b)).checkIn,
+    postSession: async (b) => (await call<{ session: Session }>('POST', '/sessions', b)).session,
+    getSessions: async () => (await call<{ sessions: Session[] }>('GET', '/sessions')).sessions,
     getInsights: () => call('GET', '/insights'),
-    respondSuggestion: (id, response) =>
-      call('POST', `/suggestions/${encodeURIComponent(id)}/response`, { response }),
+    respondSuggestion: (sid, response) =>
+      call('POST', `/suggestions/${id(sid)}/response`, { response }),
+    createLivenessSession: () => call('POST', '/face/liveness-session', {}),
+    enrollFace: (sessionId) => call('POST', '/face/enroll', { sessionId }),
+    verifyFace: (b) => call('POST', '/face/verify', b),
+    deleteFace: () => call('DELETE', '/face'),
+    listGroups: async () => (await call<{ groups: GroupSummary[] }>('GET', '/groups')).groups,
+    createGroup: async (b) => (await call<{ group: GroupSummary }>('POST', '/groups', b)).group,
+    joinGroup: async (b) => (await call<{ group: GroupSummary }>('POST', '/groups/join', b)).group,
+    getLeaderboard: (gid, metric) => call('GET', `/groups/${id(gid)}/leaderboard?metric=${metric}`),
+    leaveGroup: (gid) => call('DELETE', `/groups/${id(gid)}/me`),
+    deleteMe: () => call('DELETE', '/me'),
   }
 }
 
-/** Sample data (labelled as such in the UI): demo user slipping from 4 to 1 session a week. */
-export function sampleInsights(): Insights {
-  const reasons = [
-    'Only 1 of 8 planned sessions done in the last 14 days',
-    '3 planned sessions missed in a row',
-  ]
-  return {
-    risk: {
-      level: 'high',
-      reasons,
-      completionPct: 12.5,
-      plannedDays: 8,
-      completedDays: 1,
-      missedInARow: 3,
-    },
-    suggestion: {
-      suggestionId: 'sample-1',
-      type: 'lower_target',
-      riskLevel: 'high',
-      reasons,
-      response: 'pending',
-      date: '2026-12-17',
-      proposedGoal: { weeklyGoal: 2 },
-    },
-    streak: 0,
-    consistencyPct: 12.5,
-    determination: { weekPoints: 25, weekVerifiedPoints: 0, weeklyCap: 3, checkInsCounted: 1 },
-    week: [
-      { date: '2026-12-14', outcome: 'missed' },
-      { date: '2026-12-15', outcome: 'rest' },
-      { date: '2026-12-16', outcome: 'completed' },
-      { date: '2026-12-17', outcome: 'pending' },
-      { date: '2026-12-18', outcome: 'rest' },
-      { date: '2026-12-19', outcome: 'pending' },
-      { date: '2026-12-20', outcome: 'rest' },
-    ],
-  }
-}
-
-/** In-memory mock adapter used until the backend is deployed. */
+/** In-memory mock adapter used until the backend is deployed. All data is labelled sample. */
 export function mockClient(opts: { delayMs?: number; insights?: () => Insights } = {}): ApiClient {
   const wait = () => new Promise<void>((r) => setTimeout(r, opts.delayMs ?? 300))
   const insights = opts.insights ?? sampleInsights
+  let profile: Profile = {
+    name: 'Aria (sample)',
+    trainingDays: [1, 3, 5],
+    timezone: 'Asia/Kolkata',
+    locationConsent: false,
+    faceConsent: false,
+    gymSaved: false,
+    gymRadiusM: 150,
+    faceEnrolled: false,
+    createdAt: '2026-11-01T06:00:00.000Z',
+  }
+  let sessions = sampleSessions()
+  let groups: GroupSummary[] = []
   let n = 0
+  const needConsent = (ok: boolean) => {
+    if (!ok) throw new ApiError(403, 'consent_required', 'Consent required')
+  }
+  const group = (name: string, displayName: string, inviteCode = 'WNTR26'): GroupSummary => ({
+    groupId: `g-${++n}`,
+    name,
+    inviteCode,
+    memberCount: 4,
+    myDisplayName: displayName,
+  })
   return {
-    async putProfile() {
+    async getProfile() {
       await wait()
+      return profile
+    },
+    async putProfile(b) {
+      await wait()
+      profile = {
+        ...profile,
+        ...b,
+        gymSaved: b.locationConsent && profile.gymSaved,
+        faceEnrolled: b.faceConsent && profile.faceEnrolled,
+      }
+      return profile
     },
     async putGoals() {
       await wait()
     },
-    async postSession() {
+    async putGym() {
       await wait()
-      return { sessionId: `mock-${++n}` }
+      needConsent(profile.locationConsent)
+      profile = { ...profile, gymSaved: true }
+      return { gymSaved: true, gymRadiusM: 150 }
+    },
+    async postCheckIn(b) {
+      await wait()
+      needConsent(profile.locationConsent)
+      if (!profile.gymSaved) throw new ApiError(409, 'gym_not_set', 'Save your gym first')
+      return { ...sampleCheckIn(), accuracyM: b.accuracyM }
+    },
+    async postSession(b) {
+      await wait()
+      const sessionId = `mock-${++n}`
+      const s: Session = {
+        ...b,
+        sessionId,
+        livenessPassed: false,
+        sets: (b.sets ?? []).map((set, i) => ({
+          ...set,
+          setId: `${sessionId}-${i}`,
+          sessionId,
+          verified: false,
+          ...(set.method === 'camera' ? { unverifiedReason: 'check_error' as const } : {}),
+        })),
+      }
+      sessions = [s, ...sessions.filter((x) => x.date !== b.date)]
+      return s
+    },
+    async getSessions() {
+      await wait()
+      return sessions
     },
     async getInsights() {
       await wait()
@@ -120,6 +188,64 @@ export function mockClient(opts: { delayMs?: number; insights?: () => Insights }
     },
     async respondSuggestion() {
       await wait()
+    },
+    async createLivenessSession() {
+      await wait()
+      needConsent(profile.faceConsent)
+      return { sessionId: 'mock-liveness', region: 'us-east-1' }
+    },
+    async enrollFace() {
+      await wait()
+      needConsent(profile.faceConsent)
+      profile = { ...profile, faceEnrolled: true }
+    },
+    async verifyFace() {
+      await wait()
+      needConsent(profile.faceConsent)
+      const passed = profile.faceEnrolled
+      return {
+        faceCheckId: 'mock-face',
+        passed,
+        reason: passed ? null : 'no_face_enrolled',
+        validOn: new Date().toLocaleDateString('en-CA'),
+      }
+    },
+    async deleteFace() {
+      await wait()
+      profile = { ...profile, faceEnrolled: false }
+    },
+    async listGroups() {
+      await wait()
+      return groups
+    },
+    async createGroup(b) {
+      await wait()
+      const g = { ...group(b.name, b.displayName, 'K7M2QX'), memberCount: 1 }
+      groups = [...groups, g]
+      return g
+    },
+    async joinGroup(b) {
+      await wait()
+      if (b.inviteCode.toUpperCase() !== 'WNTR26')
+        throw new ApiError(404, 'not_found', 'No group with that code')
+      const g = group('Winter Arc Crew (sample)', b.displayName)
+      groups = [...groups.filter((x) => x.inviteCode !== 'WNTR26'), g]
+      return g
+    },
+    async getLeaderboard(groupId, metric) {
+      await wait()
+      const g = groups.find((x) => x.groupId === groupId)
+      if (!g) throw new ApiError(404, 'not_found', 'Group not found')
+      return sampleLeaderboard(g, metric)
+    },
+    async leaveGroup(groupId) {
+      await wait()
+      groups = groups.filter((x) => x.groupId !== groupId)
+    },
+    async deleteMe() {
+      await wait()
+      sessions = []
+      groups = []
     },
   }
 }

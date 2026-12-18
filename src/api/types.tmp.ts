@@ -43,7 +43,7 @@ export interface SessionInput {
   reason?: string
   durationSec: number
   method: Method
-  sets?: []
+  sets?: SetInput[]
 }
 
 export interface Suggestion {
@@ -53,7 +53,10 @@ export interface Suggestion {
   reasons: string[]
   response: SuggestionResponse
   date: string
-  proposedGoal?: { weeklyGoal: number }
+  /** lower_target only. */
+  proposedWeeklyGoal?: number
+  /** move_day: the planned weekday (0 = Sun) that keeps being missed. */
+  weekday?: number
 }
 
 /** GET /insights response (docs/api-contract.md on agent/backend). */
@@ -75,6 +78,112 @@ export interface Insights {
     weeklyCap: number
     checkInsCounted: number
   }
+  /** Last 6 weeks, oldest first. */
+  progress: {
+    weekStart: string
+    plannedDays: number
+    completedDays: number
+    reps: number
+    bestSet: { exercise: Exercise; reps: number } | null
+  }[]
   /** Current week Mon→Sun in the user's timezone (contract v1.2). */
   week: { date: string; outcome: DayOutcome }[]
+}
+
+export type Exercise = 'squat' | 'pushup' | 'curl'
+export type UnverifiedReason =
+  | 'no_face_enrolled'
+  | 'liveness_failed'
+  | 'face_mismatch'
+  | 'tracking_lost'
+  | 'second_person'
+  | 'check_error'
+  | 'no_consent'
+
+/** GET/PUT /profile response. Raw gym coordinates and faceId are never returned. */
+export interface Profile extends ProfileInput {
+  gymSaved: boolean
+  gymRadiusM: number
+  faceEnrolled: boolean
+  createdAt: string
+  goal?: (GoalInput & { effectiveFrom: string }) | null
+}
+
+/** PUT /gym and POST /checkins body; coordinates are read only on tap and never stored. */
+export interface PositionInput {
+  lat: number
+  lng: number
+  accuracyM: number
+}
+
+export interface CheckIn {
+  checkInId: string
+  timestamp: string
+  date: string
+  distanceM: number
+  accuracyM: number
+  confirmed: boolean
+  notConfirmedReason: 'outside_radius' | 'low_accuracy' | 'already_checked_in_today' | null
+  weather: { status: 'ok' | 'unknown' | 'skipped'; feelsLikeC: number | null; rain: boolean | null }
+  points: number
+  breakdown: { base: number; cold: number; early: number; rain: number; cappedOut: boolean }
+}
+
+export interface SetInput {
+  exercise: Exercise
+  reps: number
+  durationSec: number
+  restSec: number
+  corrected: boolean
+  method: Method
+  faceCheckId?: string
+  trackingIssue?: 'tracking_lost' | 'second_person'
+}
+
+export interface WorkoutSet extends SetInput {
+  setId: string
+  sessionId: string
+  verified: boolean
+  unverifiedReason?: UnverifiedReason
+}
+
+export interface Session extends Omit<SessionInput, 'sets'> {
+  sessionId: string
+  livenessPassed: boolean
+  sets: WorkoutSet[]
+}
+
+export interface FaceCheck {
+  faceCheckId: string
+  passed: boolean
+  reason: 'liveness_failed' | 'face_mismatch' | 'no_face_enrolled' | 'check_error' | null
+  /** Local date the check counts for: only on sets of that day's session (contract v1.5). */
+  validOn: string
+}
+
+export interface GroupSummary {
+  groupId: string
+  name: string
+  inviteCode: string
+  memberCount: number
+  /** Proposed GET /groups field (asked backend-api). */
+  myDisplayName?: string
+}
+
+export type LeaderboardMetric = 'streak' | 'consistency' | 'determination'
+
+/** Only these four public fields plus rank/isMe; never risk, reasons, sleep, motivation or logs. */
+export interface LeaderboardEntry {
+  rank: number
+  displayName: string
+  streak: number
+  consistencyPct: number
+  determinationScore: number
+  isMe: boolean
+}
+
+export interface Leaderboard {
+  group: { groupId: string; name: string; memberCount: number }
+  metric: LeaderboardMetric
+  entries: LeaderboardEntry[]
 }

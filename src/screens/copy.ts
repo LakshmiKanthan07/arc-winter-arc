@@ -1,15 +1,23 @@
 import type { Suggestion, SuggestionType } from '../api/types.tmp'
 
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
 /** UI copy for each suggestion type (the rule that picks it lives on the server). */
-export function suggestionText(s: Pick<Suggestion, 'type' | 'proposedGoal'>): string {
+export function suggestionText(
+  s: Pick<Suggestion, 'type' | 'proposedWeeklyGoal' | 'weekday'>,
+): string {
+  const goal = s.proposedWeeklyGoal
+  const day = s.weekday === undefined ? 'This day' : DAY_NAMES[s.weekday]
   const text: Record<SuggestionType, string> = {
     see_professional:
       'Rest it and see a qualified professional (doctor or physio) about the pain before training again.',
     restart_gradually: 'Welcome back. Restart gently: a short, easy session this time.',
     lighter_or_rest: 'You’re low on energy or sleep. Go lighter today, or take a rest day.',
     shorter_workout: 'Short on time? A 20-minute session still counts.',
-    move_day: 'This day keeps getting missed. Try moving it to a day that suits you better.',
-    lower_target: `Lower your weekly target to ${s.proposedGoal?.weeklyGoal ?? 'fewer'} sessions for now. You can raise it again any time.`,
+    move_day: `${day} keeps getting missed. Try moving it to a day that suits you better.`,
+    lower_target: goal
+      ? `Try ${goal} a week for now. You can raise it again any time.`
+      : 'Try a lower weekly target for now. You can raise it again any time.',
   }
   return text[s.type]
 }

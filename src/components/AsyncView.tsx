@@ -1,25 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 type State<T> = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ok'; data: T }
 
-/** Loads data once and renders loading / error (with retry) / empty / content. */
-export function useAsync<T>(load: () => Promise<T>) {
-  const [state, setState] = useState<State<T>>({ kind: 'loading' })
-  const run = useCallback(() => {
-    setState({ kind: 'loading' })
-    load().then(
-      (data) => setState({ kind: 'ok', data }),
-      (e: unknown) =>
-        setState({
-          kind: 'error',
-          message: e instanceof Error ? e.message : 'Something went wrong',
-        }),
-    )
-  }, [load])
-  useEffect(run, [run])
-  return { state, retry: run }
-}
-
+/** Loads data and renders loading / error (with retry) / empty / content. */
 export function AsyncView<T>({
   load,
   isEmpty,
@@ -31,7 +14,30 @@ export function AsyncView<T>({
   empty?: ReactNode
   children: (data: T) => ReactNode
 }) {
-  const { state, retry } = useAsync(load)
+  const [state, setState] = useState<State<T>>({ kind: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let alive = true
+    load().then(
+      (data) => alive && setState({ kind: 'ok', data }),
+      (e: unknown) =>
+        alive &&
+        setState({
+          kind: 'error',
+          message: e instanceof Error ? e.message : 'Something went wrong',
+        }),
+    )
+    return () => {
+      alive = false
+    }
+  }, [load, attempt])
+
+  const retry = () => {
+    setState({ kind: 'loading' })
+    setAttempt((n) => n + 1)
+  }
+
   if (state.kind === 'loading')
     return (
       <p role="status" data-testid="loading" className="p-6 text-center text-navy/60">
