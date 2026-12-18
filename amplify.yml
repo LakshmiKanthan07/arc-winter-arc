@@ -1,0 +1,30 @@
+# Amplify Hosting build for ARC (Gen 2). Backend first: pipeline-deploy deploys amplify/ and writes
+# amplify_outputs.json, which the Vite build then bundles. Set ARC_ALLOWED_ORIGINS in the console
+# (App settings → Environment variables) — backend.ts reads it at synth time for CORS.
+# The SPA rewrite (deep links like /live) is a console setting, not part of this file: see docs/deploy.md.
+version: 1
+backend:
+  phases:
+    preBuild:
+      commands:
+        - nvm install 22 && nvm use 22 # Lambdas run on Node 22; build with the same
+    build:
+      commands:
+        - npm ci --cache .npm --prefer-offline
+        - npx ampx pipeline-deploy --branch $AWS_BRANCH --app-id $AWS_APP_ID
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm use 22
+    build:
+      commands:
+        - npm run build
+  artifacts:
+    baseDirectory: dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - .npm/**/*
+      - node_modules/**/*

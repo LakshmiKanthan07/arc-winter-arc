@@ -101,5 +101,8 @@ backend.addOutput({
     API: {
       arcApi: { endpoint: stage.url, region: Stack.of(api).region, apiName: 'arcApi' },
     },
+    // For the seed script and smoke test (docs/deploy.md). Names, not secrets.
+    arcTable: table.tableName,
+    arcFaceCollection: collection.ref,
   },
 })
