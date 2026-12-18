@@ -52,11 +52,76 @@ export function Home() {
   )
 }
 
-function HomeContent({ data }: { data: Insights }) {
+const RISK_STYLE: Record<RiskLevel, string> = {
+  insufficient_data: 'bg-white',
+  low: 'bg-white border-l-4 border-action',
+  moderate: 'bg-white border-l-4 border-fire/60',
+  high: 'bg-fire/10 border-l-4 border-fire',
+}
+
+const RISK_LEAD: Partial<Record<RiskLevel, string>> = {
+  high: 'Your routine is slipping. One small change can get it back on track.',
+  moderate: 'A few sessions slipped. Worth a small adjustment.',
+  low: 'Your routine is holding up well.',
+}
+
+function HomeContent({ data: initial }: { data: Insights }) {
+  const api = useApi()
+  const [data, setData] = useState(initial)
+  // After an answer, reload so an accepted target shows in the weekly goal straight away.
+  const refresh = () => api.getInsights().then(setData, () => {})
+  const { risk } = data
+  const doneThisWeek = data.week.filter((d) => d.outcome === 'completed').length
+
   return (
     <>
-      {data.week && (
-        <ol aria-label="This week" className="flex justify-between gap-1">
+      <article className={`rounded-xl p-4 ${RISK_STYLE[risk.level]}`} data-testid="risk-card">
+        <h2
+          className="font-heading text-3xl font-bold uppercase"
+          data-testid="risk-level"
+          data-risk={risk.level}
+        >
+          {RISK_LABEL[risk.level]}
+        </h2>
+        {risk.level === 'insufficient_data' ? (
+          <p className="text-navy/70">
+            Log a couple of weeks and ARC will show how your routine is holding up.
+          </p>
+        ) : (
+          <>
+            {RISK_LEAD[risk.level] && <p className="mt-1">{RISK_LEAD[risk.level]}</p>}
+            {(risk.plannedDays !== undefined || risk.missedInARow) && (
+              <div className="mt-3 flex flex-wrap gap-2" data-testid="risk-stats">
+                {risk.plannedDays !== undefined && (
+                  <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold">
+                    {risk.completedDays ?? 0} of {risk.plannedDays} done · 14 days
+                  </span>
+                )}
+                {!!risk.missedInARow && (
+                  <span className="rounded-full bg-white px-3 py-1 text-sm font-semibold">
+                    {risk.missedInARow} missed in a row
+                  </span>
+                )}
+              </div>
+            )}
+            <h3 className="mt-3 text-sm font-semibold text-navy/70">Why</h3>
+            <ul data-testid="risk-reasons" className="list-disc pl-5">
+              {risk.reasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="mt-2 text-xs text-navy/50">
+          Worked out by simple rules from your logs, not AI.
+        </p>
+      </article>
+
+      {data.suggestion && <SuggestionCard suggestion={data.suggestion} onAnswered={refresh} />}
+
+      <article className="rounded-xl bg-white p-4">
+        <WeekArc done={doneThisWeek} goal={data.determination.weeklyCap} />
+        <ol aria-label="This week" className="mt-3 flex justify-between gap-1">
           {data.week.map((d) => {
             const day = new Date(`${d.date}T00:00:00`).toLocaleDateString(undefined, {
               weekday: 'narrow',
@@ -73,7 +138,7 @@ function HomeContent({ data }: { data: Insights }) {
             )
           })}
         </ol>
-      )}
+      </article>
 
       <div className="grid grid-cols-2 gap-3">
         <Stat label="Streak" value={data.streak} testId="streak" />
@@ -83,35 +148,43 @@ function HomeContent({ data }: { data: Insights }) {
           testId="determination-score"
         />
       </div>
-
-      <article
-        className={`rounded-xl bg-white p-4 ${data.risk.level === 'high' ? 'border-l-4 border-fire' : ''}`}
-      >
-        <h2
-          className="font-heading text-2xl font-bold uppercase"
-          data-testid="risk-level"
-          data-risk={data.risk.level}
-        >
-          {RISK_LABEL[data.risk.level]}
-        </h2>
-        {data.risk.level === 'insufficient_data' ? (
-          <p className="text-navy/70">
-            Log a couple of weeks and ARC will show how your routine is holding up.
-          </p>
-        ) : (
-          <ul data-testid="risk-reasons" className="mt-1 list-disc pl-5">
-            {data.risk.reasons.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-2 text-xs text-navy/50">
-          Worked out by simple rules from your logs, not AI.
-        </p>
-      </article>
-
-      {data.suggestion && <SuggestionCard suggestion={data.suggestion} />}
     </>
+  )
+}
+
+/** Half-ring showing this week's sessions against the weekly goal. */
+function WeekArc({ done, goal }: { done: number; goal: number }) {
+  const pct = goal > 0 ? Math.min(1, done / goal) : 0
+  return (
+    <div className="relative mx-auto w-56" data-testid="week-arc">
+      <svg viewBox="0 0 200 110" className="w-full" aria-hidden>
+        <path
+          d="M 15 100 A 85 85 0 0 1 185 100"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="16"
+          strokeLinecap="round"
+          className="text-navy/10"
+        />
+        <path
+          d="M 15 100 A 85 85 0 0 1 185 100"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="16"
+          strokeLinecap="round"
+          pathLength={100}
+          strokeDasharray="100"
+          strokeDashoffset={100 - pct * 100}
+          className={`${pct >= 1 ? 'text-fire' : 'text-action'} motion-safe:transition-[stroke-dashoffset] motion-safe:duration-700`}
+        />
+      </svg>
+      <p className="absolute inset-x-0 bottom-0 text-center">
+        <span className="font-heading text-4xl font-bold" data-testid="weekly-goal">
+          {done} of {goal}
+        </span>
+        <span className="block text-sm text-navy/60">sessions this week</span>
+      </p>
+    </div>
   )
 }
 
@@ -126,7 +199,13 @@ function Stat({ label, value, testId }: { label: string; value: number; testId: 
   )
 }
 
-function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
+function SuggestionCard({
+  suggestion,
+  onAnswered,
+}: {
+  suggestion: Suggestion
+  onAnswered: () => void
+}) {
   const api = useApi()
   const [response, setResponse] = useState(suggestion.response)
   const [busy, setBusy] = useState(false)
@@ -138,6 +217,7 @@ function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
     try {
       await api.respondSuggestion(suggestion.suggestionId, r)
       setResponse(r)
+      onAnswered()
     } catch {
       setError('Couldn’t save your answer. Try again.')
     } finally {
@@ -149,9 +229,9 @@ function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
     <article
       data-testid="suggestion"
       data-type={suggestion.type}
-      className="rounded-xl bg-white p-4"
+      className="-mt-2 rounded-xl border-2 border-action bg-white p-4"
     >
-      <h2 className="font-heading text-xl font-bold uppercase">One thing to try</h2>
+      <h2 className="font-heading text-xl font-bold uppercase text-action">One thing to try</h2>
       <p className="mt-1">{suggestionText(suggestion)}</p>
       {response === 'pending' ? (
         <div className="mt-3 flex gap-3">
@@ -176,7 +256,11 @@ function SuggestionCard({ suggestion }: { suggestion: Suggestion }) {
         </div>
       ) : (
         <p className="mt-2 font-semibold" data-testid="suggestion-response">
-          {response === 'accepted' ? 'Accepted. Nice.' : 'No problem, maybe later.'}
+          {response === 'rejected'
+            ? 'No problem, maybe later.'
+            : suggestion.type === 'lower_target' && suggestion.proposedWeeklyGoal
+              ? `Accepted. Your weekly goal is now ${suggestion.proposedWeeklyGoal}.`
+              : 'Accepted. Nice.'}
         </p>
       )}
       {error && (
