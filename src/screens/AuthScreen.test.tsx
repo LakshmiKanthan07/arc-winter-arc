@@ -96,3 +96,8 @@ test('every password field (sign up, log in, new password) has the show-password
   fireEvent.click(screen.getByTestId('auth-toggle')) // sign up
   expect(screen.getByTestId('auth-password-toggle')).toBeTruthy()
 })
+
+test('the auth screen links to the demo (a full page load so demo mode switches on)', () => {
+  renderAt('/auth', undefined, null)
+  expect(screen.getByTestId('try-demo').getAttribute('href')).toBe('/?demo=1')
+})
