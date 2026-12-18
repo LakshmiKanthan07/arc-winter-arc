@@ -78,9 +78,10 @@ export const summarise = (s: SummaryInput) => {
     })),
   )
 
+  // §6.3: a session on an unplanned day adds to totals (Home's "n of goal"); streak/risk above ignore it.
   const week = range(thisWeek, addDays(thisWeek, 6)).map((date) => ({
     date,
-    outcome: outcome(date),
+    outcome: !plannedOn(date) && completedOn(date) ? ('completed' as const) : outcome(date),
   }))
 
   const progress = Array.from({ length: PROGRESS_WEEKS }, (_, i) => {
