@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useApi } from '../api/context'
 import { useAuth } from '../auth/auth'
+import { AsyncView } from '../components/AsyncView'
 import { errorText } from '../lib/geo'
 import { clearLocal } from '../lib/todaySets'
 
@@ -13,6 +14,8 @@ export function Settings() {
   const [confirm, setConfirm] = useState<'face' | 'all' | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  // Set after a removal so the block updates without reloading the profile.
+  const [faceRemoved, setFaceRemoved] = useState(false)
 
   async function act(fn: () => Promise<void>, done: string) {
     setBusy(true)
@@ -29,7 +32,10 @@ export function Settings() {
   }
 
   const removeFace = () =>
-    act(() => api.deleteFace(), 'Your face was removed. Sets will now show as unverified.')
+    act(async () => {
+      await api.deleteFace()
+      setFaceRemoved(true)
+    }, 'Your face was removed. Sets will now show as unverified.')
 
   const deleteAll = () =>
     act(async () => {
@@ -62,17 +68,36 @@ export function Settings() {
         </span>
       </Link>
 
-      <Danger
-        title="Remove my face"
-        body="Deletes your face data from Amazon Rekognition. You can enrol again later."
-        confirmText="Yes, remove my face"
-        open={confirm === 'face'}
-        busy={busy}
-        onAsk={() => setConfirm('face')}
-        onCancel={() => setConfirm(null)}
-        onConfirm={removeFace}
-        testId="remove-face"
-      />
+      <AsyncView load={api.getProfile}>
+        {(profile) =>
+          profile.faceEnrolled && !faceRemoved ? (
+            <Danger
+              title="Remove my face"
+              body="Deletes your face data from Amazon Rekognition. You can enrol again later."
+              confirmText="Yes, remove my face"
+              open={confirm === 'face'}
+              busy={busy}
+              onAsk={() => setConfirm('face')}
+              onCancel={() => setConfirm(null)}
+              onConfirm={removeFace}
+              testId="remove-face"
+            />
+          ) : (
+            <article className="rounded-xl bg-white p-4" data-testid="face-not-enrolled">
+              <h2 className="font-semibold">No face enrolled</h2>
+              <p className="mt-1 text-sm text-navy/70">
+                ARC holds no face data for you. Your sets show as unverified.
+              </p>
+              <Link
+                to="/setup"
+                className="mt-2 inline-block min-h-11 py-2 font-semibold text-action"
+              >
+                Enrol your face in Setup
+              </Link>
+            </article>
+          )
+        }
+      </AsyncView>
 
       <Danger
         title="Delete all my data"
