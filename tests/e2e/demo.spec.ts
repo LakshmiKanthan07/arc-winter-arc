@@ -1,44 +1,158 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { logInToHome, openSetup, requireScreens } from '../fixtures/app'
 import { POSITIONS } from '../fixtures/geolocation'
 import { grantCamera, grantGeolocation } from '../fixtures/permissions'
+import { cachePoseAssets } from '../fixtures/pose-cache'
 
 // Spec §14 demo, end to end. The `demo-video` project (playwright.config.ts) runs this file with
 // video on and slowMo to record the backup demo video (§14 step 8; docs/test-plan.md says where it lands).
 //
-// Today this runs on the mock adapter's sample data. Steps 5–6 need frontend-ui's `?demo=1` mode
-// (data-dynamo's buildDemoData dataset with face consent and a scripted rep count): the fake camera
-// shows no person, and the mock adapter marks every camera set unverified (src/api/client.ts).
-// When demo mode lands, switch the walk to `/?demo=1`, drop the fixmes and fold 5–6 into the walk.
+// The full walk uses frontend-ui's `?demo=1` mode: it signs in as "Sample: Arjun" on the mock adapter,
+// with location and face opted in, gym saved and the sample group joined. In demo mode only, the R key
+// counts a rep, because the fake camera shows no person. It self-unlocks once demo mode is on the build.
+// The first camera set needs the pose model from the CDN, so run with network access.
 const PRIVATE = /risk|reason|sleep|motivation|energy|missed/i
 
+async function enterDemo(page: Page): Promise<boolean> {
+  await page.goto('/?demo=1')
+  await expect(page.getByTestId('sample-data-banner')).toBeVisible()
+  return (await page.locator('[data-testid="sample-data-banner"][data-demo="true"]').count()) > 0
+}
+
+async function checkHighRiskAndAccept(page: Page) {
+  await test.step('2. attendance falls to 1 → high risk, with reasons', async () => {
+    await expect(page.getByTestId('risk-level')).toHaveAttribute('data-risk', 'high')
+    const reasons = page.getByTestId('risk-reasons')
+    await expect(reasons).toContainText(/\d+ of \d+ planned/i)
+    await expect(reasons).toContainText(/in a row/i)
+    await expect(page.getByText(/simple rules.*not AI/i)).toBeVisible()
+  })
+  await test.step('3. accept the 2-session target', async () => {
+    await expect(page.getByTestId('suggestion')).toContainText(/try 2 a week/i)
+    await page.getByTestId('suggestion-accept').click()
+    await expect(page.getByTestId('suggestion-response')).toHaveText(/accepted/i)
+  })
+}
+
+async function checkInCold(page: Page) {
+  await page.getByTestId('checkin-button').click()
+  await page.getByTestId('checkin-now').click()
+  await expect(page.getByTestId('checkin-result')).toHaveAttribute('data-confirmed', 'true')
+  await expect(page.getByTestId('checkin-breakdown')).toContainText(
+    /Cold: feels like -?\d+ °C\s*\+\d+/,
+  )
+  const points = Number(
+    (await page.getByTestId('checkin-points').innerText()).replace(/[^\d]/g, ''),
+  )
+  expect(points, 'cold bonus on top of the 10-point base').toBeGreaterThan(10)
+}
+
+async function checkLeaderboard(page: Page) {
+  await page.getByTestId('board-tab-determination').click()
+  const board = page.getByTestId('leaderboard')
+  await expect(page.getByTestId('leaderboard-row')).toHaveCount(4)
+  await expect(board).toContainText('(you)')
+  await expect(board).not.toContainText(PRIVATE)
+  await expect(page.getByText(/face-verified/i).first()).toBeVisible()
+}
+
+/** Live set in demo mode: R counts reps (fake camera), then save. */
+async function cameraSet(page: Page, reps: number, teammate: boolean) {
+  await page.getByTestId('nav-home').click()
+  await page.getByRole('link', { name: 'Start workout' }).click()
+  await page.getByTestId('exercise-squat').click()
+  await page.getByTestId('target-reps').fill(String(reps))
+  if (teammate) await page.getByTestId('demo-teammate').check()
+  await page.getByTestId('start-camera').click()
+  // Liveness runs first on the day's first camera set and completes on its own in demo mode.
+  await expect(page.getByTestId('face-badge')).toHaveAttribute('data-passed', String(!teammate), {
+    timeout: 90_000,
+  })
+  const count = page.getByTestId('rep-count')
+  await expect(count).toHaveText('0')
+  // The R listener attaches just after the live phase renders: retry the first rep until it counts.
+  await expect(async () => {
+    await page.keyboard.press('r')
+    await expect(count).toHaveText('1', { timeout: 500 })
+  }).toPass()
+  for (let i = 2; i <= reps; i++) {
+    await page.keyboard.press('r')
+    await expect(count).toHaveText(String(i))
+  }
+  await expect(page.getByTestId('target-reached')).toBeVisible()
+  await page.getByTestId('finish-set').click()
+  await page.getByTestId('save-set').click()
+  await expect(page.getByText(/set (added to today’s log|saved on this phone)/i)).toBeVisible()
+}
+
 test.describe('spec §14 demo', () => {
-  test('steps 1–4 and 7: sample user, high risk, 2-session target, cold check-in, leaderboard', async ({
-    page,
-    context,
-  }) => {
+  test('demo mode walk, steps 1–7 (the backup video)', async ({ page, context, browserName }) => {
+    test.fixme(!(await enterDemo(page)), 'frontend-ui ?demo=1 mode not on this build yet')
+    test.setTimeout(180_000) // the pose model downloads from the CDN on the first camera set
+    await grantGeolocation(context, POSITIONS.inside149m)
+
+    await test.step('1. fictional user, labelled as sample data', async () => {
+      await expect(page.getByTestId('home-screen')).toBeVisible()
+      await expect(page.getByTestId('sample-data-banner')).toContainText(/sample/i)
+    })
+    await checkHighRiskAndAccept(page)
+    await test.step('4. check in at the gym on a cold morning → Determination points', () =>
+      checkInCold(page))
+
+    // The fake camera device is Chromium-only (WebKit on Windows has no mediaDevices).
+    if (browserName === 'chromium') {
+      await grantCamera(context)
+      await cachePoseAssets(page)
+      await test.step('5. face check passes, live squats hit a low target, logged as verified', async () => {
+        await cameraSet(page, 3, false)
+        // No session yet today, so the set waits on the phone until the day's log is saved.
+        await page.getByTestId('nav-log').click()
+        await expect(page.locator('[data-testid="set-row"][data-verified="pending"]')).toHaveCount(
+          1,
+        )
+        await page.locator('label', { has: page.getByTestId('log-status-done') }).click()
+        await expect(page.getByTestId('log-status-done')).toBeChecked()
+        await page.getByTestId('log-submit').click()
+        const row = page.getByTestId('log-saved').locator('[data-testid="set-row"]')
+        await expect(row).toHaveCount(1)
+        await expect(row).toHaveAttribute('data-verified', 'true')
+        await expect(row).toContainText(/verified/i)
+      })
+      await test.step('6. teammate takes the phone → face check fails, set saved unverified', async () => {
+        await cameraSet(page, 2, true)
+        // Today's session exists now, so this set posts straight away and the log loads it.
+        await page.getByTestId('nav-log').click()
+        const rows = page.getByTestId('set-row')
+        await expect(rows).toHaveCount(2)
+        await expect(rows.filter({ hasText: /didn’t match/i })).toHaveAttribute(
+          'data-verified',
+          'false',
+        )
+        await expect(page.locator('[data-testid="set-row"][data-verified="true"]')).toHaveCount(1)
+      })
+    } else {
+      test.info().annotations.push({
+        type: 'skipped steps',
+        description: '5–6 need the fake camera device (Chromium only)',
+      })
+    }
+
+    await test.step('7. friends’ leaderboard', async () => {
+      await page.getByTestId('nav-groups').click()
+      await page.getByRole('link', { name: /Winter Arc Crew/ }).click()
+      await checkLeaderboard(page)
+    })
+  })
+
+  test('mock adapter (no demo mode), steps 1–4 and 7', async ({ page, context }) => {
     await requireScreens(page)
     await logInToHome(page)
 
     await test.step('1. fictional user, labelled as sample data', async () => {
       await expect(page.getByTestId('sample-data-banner')).toBeVisible()
     })
-
-    await test.step('2. attendance falls to 1 → high risk, with reasons', async () => {
-      await expect(page.getByTestId('risk-level')).toHaveAttribute('data-risk', 'high')
-      const reasons = page.getByTestId('risk-reasons')
-      await expect(reasons).toContainText(/1 of \d+ planned/i)
-      await expect(reasons).toContainText(/in a row/i)
-      await expect(page.getByText(/simple rules.*not AI/i)).toBeVisible()
-    })
-
-    await test.step('3. accept the 2-session target', async () => {
-      await expect(page.getByTestId('suggestion')).toContainText(/try 2 a week/i)
-      await page.getByTestId('suggestion-accept').click()
-      await expect(page.getByTestId('suggestion-response')).toHaveText(/accepted/i)
-    })
-
-    await test.step('4. check in at the gym on a cold morning → Determination points', async () => {
+    await checkHighRiskAndAccept(page)
+    await test.step('4. opt in, save gym, cold check-in → Determination points', async () => {
       await grantGeolocation(context, POSITIONS.inside149m)
       await openSetup(page)
       await page.getByTestId('consent-location-optin').click()
@@ -46,71 +160,14 @@ test.describe('spec §14 demo', () => {
       await page.getByTestId('gym-save').click()
       await expect(page.getByTestId('location-message')).not.toContainText(/denied|couldn/i)
       await page.getByTestId('setup-done').click()
-
-      await page.getByTestId('checkin-button').click()
-      await page.getByTestId('checkin-now').click()
-      await expect(page.getByTestId('checkin-result')).toHaveAttribute('data-confirmed', 'true')
-      await expect(page.getByTestId('checkin-breakdown')).toContainText(
-        /Cold: feels like -?\d+ °C\s*\+\d+/,
-      )
-      const points = Number((await page.getByTestId('checkin-points').innerText()).replace('+', ''))
-      expect(points, 'cold bonus on top of the 10-point base').toBeGreaterThan(10)
+      await checkInCold(page)
     })
-
-    await test.step('7. friends’ leaderboard', async () => {
+    await test.step('7. join the sample group → leaderboard', async () => {
       await page.getByTestId('nav-groups').click()
       await page.getByTestId('join-code').fill('WNTR26')
       await page.getByTestId('join-name').fill('Aria (sample)')
       await page.getByTestId('join-submit').click()
-      await page.getByTestId('board-tab-determination').click()
-      const board = page.getByTestId('leaderboard')
-      await expect(page.getByTestId('leaderboard-row')).toHaveCount(4)
-      await expect(board).toContainText('(you)')
-      await expect(board).not.toContainText(PRIVATE)
-      await expect(page.getByText(/face-verified/i)).toBeVisible()
+      await checkLeaderboard(page)
     })
-  })
-
-  test('step 5: face check passes, live squats hit a low target with fire, set logged as verified', async ({
-    page,
-    context,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'fake camera device is Chromium-only')
-    test.fixme(
-      true,
-      'needs ?demo=1 (frontend-ui): scripted reps + passing face check; the log shows no verified flag yet',
-    )
-    await grantCamera(context)
-    await page.goto('/?demo=1')
-    await page.getByRole('link', { name: 'Start workout' }).click()
-    await page.getByTestId('exercise-squat').click()
-    await page.getByTestId('target-reps').fill('3')
-    await page.getByTestId('start-camera').click()
-    await expect(page.getByTestId('face-badge')).toHaveText(/face matched/i)
-    await expect(page.getByTestId('target-reached')).toBeVisible({ timeout: 30_000 })
-    await page.getByTestId('finish-set').click()
-    await page.getByTestId('save-set').click()
-    await page.getByTestId('nav-log').click()
-    await expect(page.getByTestId('log-sets')).toContainText(/verified/i)
-    await expect(page.getByTestId('log-sets')).not.toContainText(/unverified/i)
-  })
-
-  test('step 6: teammate takes the phone → face check fails, set saved as unverified', async ({
-    page,
-    context,
-    browserName,
-  }) => {
-    test.skip(browserName !== 'chromium', 'fake camera device is Chromium-only')
-    test.fixme(true, 'needs ?demo=1 (frontend-ui) with a teammate/mismatch path')
-    await grantCamera(context)
-    await page.goto('/?demo=1')
-    await page.getByRole('link', { name: 'Start workout' }).click()
-    await page.getByTestId('start-camera').click()
-    await expect(page.getByTestId('face-badge')).toHaveText(/didn’t match/i)
-    await page.getByTestId('finish-set').click()
-    await page.getByTestId('save-set').click()
-    await page.getByTestId('nav-log').click()
-    await expect(page.getByTestId('log-sets')).toContainText(/unverified/i)
   })
 })
