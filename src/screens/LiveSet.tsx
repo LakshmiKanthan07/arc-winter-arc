@@ -305,7 +305,7 @@ export function LiveSet() {
         />
         {phase === 'live' && <FireCanvas run={run} flare={reps === target} now={now} />}
         <div className="absolute inset-x-0 top-0 flex justify-between p-3 text-white">
-          <span data-testid="live-timer">{mmss(elapsed)}</span>
+          <span data-testid="live-timer-camera">{mmss(elapsed)}</span>
           {faceBadge && (
             <span data-testid="face-badge" className="rounded bg-navy/70 px-2 text-sm">
               {faceBadge}

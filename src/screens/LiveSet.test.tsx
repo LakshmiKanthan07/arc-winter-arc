@@ -116,8 +116,7 @@ test('the set timer counts up while the set runs', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'Date'] })
   renderAt('/live')
   fireEvent.click(await screen.findByTestId('start-timer'))
-  // The camera overlay keeps its own (hidden) timer; the timer-mode one is last.
-  const timer = () => screen.getAllByTestId('live-timer').at(-1)!.textContent
+  const timer = () => screen.getByTestId('live-timer').textContent
   expect(timer()).toBe('0:00')
   act(() => vi.advanceTimersByTime(65_000))
   expect(timer()).toBe('1:05')
