@@ -16,10 +16,12 @@ test.describe('onboarding (F2)', () => {
     await page.getByTestId('onboarding-name').fill('Sample User')
   })
 
-  test('saves name, training days, weekly and daily goal and lands on Home', async ({ page }) => {
+  test('saves name, training days, weekly goal and plan (§6.9) and lands on Home', async ({
+    page,
+  }) => {
     await expect(page.getByTestId('training-day-1')).toHaveAttribute('aria-pressed', 'true')
     await page.getByTestId('weekly-goal').fill('3')
-    await page.getByTestId('daily-goal').fill('4')
+    await page.getByTestId('plan-sets-squat').fill('4')
     await page.getByTestId('onboarding-submit').click()
     await finishSetup(page)
     await expect(page.getByTestId('home-screen')).toBeVisible()
@@ -30,24 +32,24 @@ test.describe('onboarding (F2)', () => {
     await expect(page.getByTestId('training-day-5')).toHaveAttribute('aria-pressed', 'false')
     await page.getByTestId('weekly-goal').fill('3')
     await page.getByTestId('onboarding-submit').click()
-    await expect(page.getByTestId('onboarding-error-weeklyGoal')).toBeVisible()
+    await expect(page.getByTestId('plan-error-weeklyGoal')).toBeVisible()
     await expect(page.getByTestId('home-screen')).toHaveCount(0)
   })
 
-  for (const daily of ['0', '31']) {
-    test(`rejects daily goal ${daily} (allowed 1–30)`, async ({ page }) => {
+  for (const sets of ['0', '11']) {
+    test(`rejects ${sets} sets (allowed 1–10, §6.9)`, async ({ page }) => {
       await page.getByTestId('weekly-goal').fill('1')
-      await page.getByTestId('daily-goal').fill(daily)
+      await page.getByTestId('plan-sets-squat').fill(sets)
       await page.getByTestId('onboarding-submit').click()
-      await expect(page.getByTestId('onboarding-error-dailyGoal')).toBeVisible()
+      await expect(page.getByTestId('plan-error-sets-squat')).toBeVisible()
       await expect(page.getByTestId('home-screen')).toHaveCount(0)
     })
   }
 
-  for (const daily of ['1', '30']) {
-    test(`accepts daily goal ${daily}`, async ({ page }) => {
+  for (const sets of ['1', '10']) {
+    test(`accepts ${sets} sets`, async ({ page }) => {
       await page.getByTestId('weekly-goal').fill('1')
-      await page.getByTestId('daily-goal').fill(daily)
+      await page.getByTestId('plan-sets-squat').fill(sets)
       await page.getByTestId('onboarding-submit').click()
       await finishSetup(page)
       await expect(page.getByTestId('home-screen')).toBeVisible()

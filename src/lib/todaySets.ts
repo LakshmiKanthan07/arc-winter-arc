@@ -1,12 +1,12 @@
 import type { ApiClient } from '../api/client'
-import type { SessionInput, SetInput } from '../api/types'
+import type { NewSession, SetInput } from '../api/types'
 
 // Per-device queue of finished sets, keyed by local date, so F13 survives a reload.
 // Agreed with backend-api: POST /sessions needs the check-in fields, so sets wait here until
 // a log exists, and afterwards are appended by re-posting the user's own saved check-in.
 // No video, images or location here: only counts and durations.
 
-type CheckInFields = Omit<SessionInput, 'sets' | 'date'>
+type CheckInFields = Omit<NewSession, 'sets' | 'date'>
 
 const key = (kind: 'sets' | 'log' | 'liveness' | 'checkin', date: string) => `arc:${kind}:${date}`
 
@@ -46,8 +46,17 @@ export async function addSet(
   date: string,
   set: SetInput,
 ): Promise<'posted' | 'queued'> {
-  const log = savedLog(date)
-  if (log) {
+  const stored = savedLog(date)
+  if (stored) {
+    // A log saved before §6.9 may still carry energy/motivation; the API no longer takes them.
+    const {
+      energy: _e,
+      motivation: _m,
+      ...log
+    } = stored as CheckInFields & {
+      energy?: number
+      motivation?: number
+    }
     try {
       await api.postSession({ ...log, date, sets: [set] })
       return 'posted'

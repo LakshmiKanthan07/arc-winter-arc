@@ -41,8 +41,6 @@ test('§14 demo flow on the sample dataset: risk, accept, cold check-in, verifie
   const s1 = await api.postSession({
     date: DAY,
     status: 'done',
-    energy: 3,
-    motivation: 3,
     sleep: 7,
     durationSec: 20,
     method: 'camera',
@@ -57,8 +55,6 @@ test('§14 demo flow on the sample dataset: risk, accept, cold check-in, verifie
   const s2 = await api.postSession({
     date: DAY,
     status: 'done',
-    energy: 3,
-    motivation: 3,
     sleep: 7,
     durationSec: 40,
     method: 'camera',

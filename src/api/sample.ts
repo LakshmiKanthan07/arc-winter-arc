@@ -110,8 +110,6 @@ export function sampleSessions(today = new Date()): Session[] {
       sessionId,
       date: iso(d),
       status: back % 5 === 0 ? 'shorter' : 'done',
-      energy: recent ? 2 : 4,
-      motivation: recent ? 2 : 4,
       sleep: recent ? 5.5 : 7.5,
       durationSec: 2400,
       method: 'camera',

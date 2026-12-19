@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useApi } from '../api/context'
-import type { Method, Session, SetInput, WorkoutSet } from '../api/types'
+import type { Exercise, Method, Profile, Session, SetInput, WorkoutSet } from '../api/types'
 import { SetList } from '../components/SetList'
 import { combineReason, fieldErrors, localDate, logSchema, REASON_PRESETS } from '../forms/schemas'
 import { markLogged, pendingSets } from '../lib/todaySets'
 import { addDays } from '../../shared/rules/dates'
+import { EXERCISE_TEXT, logRows, manualRow, type LogRow } from '../lib/plan'
 
 const STATUSES = [
   { value: 'done', label: 'Done' },
@@ -19,8 +20,6 @@ const PRESET_LABEL: Record<(typeof REASON_PRESETS)[number], string> = {
   pain_injury: 'Pain or injury',
   other: 'Other',
 }
-
-const SCALE = [1, 2, 3, 4, 5]
 
 /** Session method: camera if any set used it, else timer, else manual. */
 const sessionMethod = (sets: SetInput[]): Method =>
@@ -49,6 +48,23 @@ export function LogWorkout() {
   const existing = sessions.find((x) => x.date === date)
   // Sets on the session just saved, with verification, for the "Logged" screen.
   const [saved, setSaved] = useState<WorkoutSet[]>([])
+  // §6.9: today's plan → one row per planned set. Logging works without it.
+  const [profile, setProfile] = useState<Profile | null | 'error'>(null)
+  const loadPlan = () => {
+    setProfile(null)
+    api.getProfile().then(setProfile, () => setProfile('error'))
+  }
+  useEffect(loadPlan, [api]) // eslint-disable-line react-hooks/exhaustive-deps
+  // shortcut: yesterday also uses the plan in effect today; they differ only on a Monday
+  // right after a plan change. Read the goal history if that matters.
+  const plan = profile && profile !== 'error' ? (profile.currentGoal?.plan ?? []) : []
+  const [rows, setRows] = useState<LogRow[]>([])
+  useEffect(
+    () => setRows(logRows(plan, existing?.sets ?? [], daySets)),
+    // Rebuild when the day, plan or recorded sets change; edits in between are the user's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [day, profile, existing, sets],
+  )
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -57,24 +73,50 @@ export function LogWorkout() {
     const reason = String(fd.get('reason') ?? '').trim()
     const parsed = logSchema.safeParse({
       status: fd.get('status') ?? undefined,
-      energy: Number(fd.get('energy')),
-      motivation: Number(fd.get('motivation')),
       sleep: sleepRaw === '' ? undefined : Number(sleepRaw),
       reasonPreset: preset || undefined,
       reason: reason || undefined,
     })
-    if (!parsed.success) return setErrors(fieldErrors(parsed.error))
+    const rowErrors: Record<string, string> = {}
+    for (const r of rows)
+      if (
+        (r.kind === 'manual' && !/^\d+$/.test(r.reps.trim())) ||
+        (r.kind === 'manual' && Number(r.reps) > 500)
+      )
+        rowErrors[`row-${r.id}`] = 'Reps is 0–500'
+    if (!parsed.success || Object.keys(rowErrors).length)
+      return setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), ...rowErrors })
     setErrors({})
+    // Skipped saves no sets (§6.9). Otherwise: recorded Live-set sets + the planned rows done.
+    const done: SetInput[] =
+      parsed.data.status === 'skipped'
+        ? []
+        : rows.flatMap((r): SetInput[] =>
+            r.kind === 'pending'
+              ? [r.set]
+              : r.kind === 'manual' && Number(r.reps) > 0
+                ? [
+                    {
+                      exercise: r.exercise,
+                      reps: Number(r.reps),
+                      durationSec: 0,
+                      restSec: 0,
+                      corrected: false,
+                      method: 'manual',
+                    },
+                  ]
+                : [],
+          )
     setState('saving')
     try {
       const { reasonPreset, reason: text, ...rest } = parsed.data
       const log = {
         ...rest,
         reason: combineReason(reasonPreset, text),
-        durationSec: daySets.reduce((n, x) => n + x.durationSec + x.restSec, 0),
-        method: sessionMethod(daySets),
+        durationSec: done.reduce((n, x) => n + x.durationSec + x.restSec, 0),
+        method: sessionMethod(done),
       }
-      const session = await api.postSession({ ...log, date, sets: daySets })
+      const session = await api.postSession({ ...log, date, sets: done })
       setSaved(session.sets)
       setSessions((all) => [session, ...all.filter((x) => x.date !== date)])
       markLogged(date, log)
@@ -165,35 +207,6 @@ export function LogWorkout() {
         </fieldset>
         {err('status')}
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1">
-            Energy (1–5)
-            <select
-              name="energy"
-              defaultValue={3}
-              data-testid="log-energy"
-              className="rounded-lg border border-navy/20 bg-white p-3"
-            >
-              {SCALE.map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            Motivation (1–5)
-            <select
-              name="motivation"
-              defaultValue={3}
-              data-testid="log-motivation"
-              className="rounded-lg border border-navy/20 bg-white p-3"
-            >
-              {SCALE.map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-
         <label className="flex flex-col gap-1">
           Sleep last night (hours)
           <input
@@ -239,16 +252,14 @@ export function LogWorkout() {
         </label>
         {err('reason')}
 
-        <div data-testid="log-sets">
-          <p className="font-semibold">{day === 'today' ? 'Today’s sets' : 'Yesterday’s sets'}</p>
-          {daySets.length === 0 && (existing?.sets.length ?? 0) === 0 ? (
-            <p className="text-sm text-navy/70">
-              None recorded. That’s fine: you can log without sets.
-            </p>
-          ) : (
-            <SetList saved={existing?.sets ?? []} pending={daySets} />
-          )}
-        </div>
+        <PlannedSets
+          day={day}
+          profile={profile}
+          rows={rows}
+          setRows={setRows}
+          errors={errors}
+          onRetry={loadPlan}
+        />
         {errors.form && (
           <p role="alert" data-testid="log-error" className="text-ember">
             {errors.form}
@@ -273,5 +284,141 @@ function PainAdvice() {
       Please don’t train through pain. If it continues, see a qualified professional such as a
       doctor or physiotherapist.
     </p>
+  )
+}
+
+/** §6.9 rows: planned sets prefilled with planned reps; Live-set sets fill their rows. */
+function PlannedSets({
+  day,
+  profile,
+  rows,
+  setRows,
+  errors,
+  onRetry,
+}: {
+  day: 'today' | 'yesterday'
+  profile: Profile | null | 'error'
+  rows: LogRow[]
+  setRows: (f: (rows: LogRow[]) => LogRow[]) => void
+  errors: Record<string, string>
+  onRetry: () => void
+}) {
+  const plan = profile && profile !== 'error' ? (profile.currentGoal?.plan ?? []) : []
+  const groups: Exercise[] = [
+    ...new Set<Exercise>([
+      ...plan.map((p) => p.exercise),
+      ...rows.map((r) => r.exercise),
+      ...(plan.length === 0 ? (['squat', 'pushup', 'curl'] as const) : []),
+    ]),
+  ]
+  const reps = (e: Exercise) => plan.find((p) => p.exercise === e)?.reps ?? 10
+  const add = (e: Exercise) =>
+    setRows((rs) => {
+      const last = rs.map((r) => r.exercise).lastIndexOf(e)
+      const row = manualRow(e, reps(e))
+      return last < 0 ? [...rs, row] : [...rs.slice(0, last + 1), row, ...rs.slice(last + 1)]
+    })
+
+  return (
+    <div data-testid="log-sets" className="flex flex-col gap-3">
+      <p className="font-semibold">{day === 'today' ? 'Today’s sets' : 'Yesterday’s sets'}</p>
+      {profile === null && (
+        <p className="text-sm text-navy/70" data-testid="plan-loading">
+          Loading your plan…
+        </p>
+      )}
+      {profile === 'error' && (
+        <p className="text-sm" role="alert" data-testid="plan-load-error">
+          Couldn’t load your plan. You can still add sets below.{' '}
+          <button type="button" onClick={onRetry} className="font-semibold text-action">
+            Try again
+          </button>
+        </p>
+      )}
+      {profile && profile !== 'error' && plan.length === 0 && (
+        <p className="text-sm text-navy/70" data-testid="plan-none">
+          No plan yet: add any sets you did, or set a plan in Settings.
+        </p>
+      )}
+      {groups.map((e) => {
+        const mine = rows.filter((r) => r.exercise === e)
+        const saved = mine.flatMap((r) => (r.kind === 'saved' ? [r.set] : []))
+        const pending = mine.flatMap((r) => (r.kind === 'pending' ? [r.set] : []))
+        const manual = mine.filter((r) => r.kind === 'manual')
+        const offset = saved.length + pending.length
+        return (
+          <div key={e} className="rounded-lg bg-white p-3" data-testid={`log-group-${e}`}>
+            <p className="font-semibold">{EXERCISE_TEXT[e]}</p>
+            {offset > 0 && (
+              <div className="mt-1">
+                <SetList saved={saved} pending={pending} />
+              </div>
+            )}
+            <ol className="mt-1 flex flex-col gap-1">
+              {manual.map((r, j) => {
+                const i = offset + j
+                return (
+                  <li
+                    key={r.kind === 'manual' ? r.id : i}
+                    className="flex min-h-11 items-center gap-2 text-sm"
+                    data-testid={`log-row-${e}`}
+                    data-kind={r.kind}
+                  >
+                    <span className="w-12 text-navy/70">Set {i + 1}</span>
+                    {r.kind === 'manual' ? (
+                      <>
+                        <label className="flex flex-1 items-center gap-2">
+                          <input
+                            inputMode="numeric"
+                            aria-label={`${EXERCISE_TEXT[e]} set ${i + 1} reps`}
+                            value={r.reps}
+                            onChange={(ev) =>
+                              setRows((rs) =>
+                                rs.map((x) =>
+                                  x.kind === 'manual' && x.id === r.id
+                                    ? { ...x, reps: ev.target.value }
+                                    : x,
+                                ),
+                              )
+                            }
+                            data-testid={`log-reps-${e}-${i}`}
+                            className="w-20 rounded-lg border border-navy/20 bg-white p-2 text-right text-base"
+                          />
+                          reps
+                        </label>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${EXERCISE_TEXT[e]} set ${i + 1}`}
+                          onClick={() =>
+                            setRows((rs) =>
+                              rs.filter((x) => !(x.kind === 'manual' && x.id === r.id)),
+                            )
+                          }
+                          data-testid={`log-remove-${e}-${i}`}
+                          className="min-h-11 min-w-11 font-semibold text-action"
+                        >
+                          Remove
+                        </button>
+                      </>
+                    ) : null}
+                    {r.kind === 'manual' && errors[`row-${r.id}`] && (
+                      <span className="text-ember">{errors[`row-${r.id}`]}</span>
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+            <button
+              type="button"
+              onClick={() => add(e)}
+              data-testid={`log-add-${e}`}
+              className="mt-1 min-h-11 font-semibold text-action"
+            >
+              Add a set
+            </button>
+          </div>
+        )
+      })}
+    </div>
   )
 }
