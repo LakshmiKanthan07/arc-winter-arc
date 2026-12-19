@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { mockClient } from '../api/client'
 import { MOCK_RESET_CODE, mockAuth } from '../auth/service'
 import { renderAt } from '../test-utils'
 
@@ -170,4 +171,33 @@ test('in demo mode the auth screen has no forms, only Exit demo (which clears th
   exit.addEventListener('click', (e) => e.preventDefault()) // jsdom can't navigate
   fireEvent.click(exit)
   expect(sessionStorage.getItem('arc:demo')).toBeNull()
+})
+
+test('the Log in button says "Logging in…" for the whole wait', async () => {
+  const auth = mockAuth()
+  let finish = () => {}
+  auth.signIn = (email) =>
+    new Promise((ok) => {
+      finish = () => ok({ email })
+    })
+  renderAt('/auth', undefined, null, auth)
+  fireEvent.click(screen.getByTestId('auth-toggle'))
+  type('auth-email', 'asha@example.com')
+  type('auth-password', 'Winter-arc1')
+  submit()
+  expect((await screen.findByText('Logging in…')).getAttribute('aria-busy')).toBe('true')
+  finish()
+  expect(await screen.findByTestId('nav-home')).toBeTruthy()
+})
+
+test('a failing profile check after a good sign-in still signs in (no error)', async () => {
+  const api = mockClient({ delayMs: 0 })
+  api.getProfile = () => Promise.reject(new Error('cold start timeout'))
+  renderAt('/auth', api, null)
+  fireEvent.click(screen.getByTestId('auth-toggle'))
+  type('auth-email', 'asha@example.com')
+  type('auth-password', 'Winter-arc1')
+  submit()
+  expect(await screen.findByTestId('nav-home')).toBeTruthy()
+  expect(screen.queryByTestId('auth-error')).toBeNull()
 })

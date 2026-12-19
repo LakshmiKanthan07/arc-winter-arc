@@ -23,6 +23,15 @@ const SUBMIT: Record<Mode, string> = {
   reset: 'Set new password',
 }
 
+/** The button says what's happening for the whole wait (download, Cognito, profile check). */
+const BUSY: Record<Mode, string> = {
+  signup: 'Signing up…',
+  login: 'Logging in…',
+  confirm: 'Confirming…',
+  forgot: 'Sending…',
+  reset: 'Saving…',
+}
+
 /** Cognito's error names, e.g. UserNotFoundException. */
 const cognitoName = (e: unknown) => {
   const n = (e as { name?: unknown } | null)?.name
@@ -128,7 +137,9 @@ function AuthForms() {
     await service.signIn(email, password)
     creds.current = null
     clearDemo()
-    const onboarded = isNew ? false : await checkOnboarded()
+    // Signed in already: a slow or failing profile check must not turn that into an error.
+    // Home has its own loading and retry states.
+    const onboarded = isNew ? false : await checkOnboarded().catch(() => true)
     setUser({ email, onboarded })
     navigate(onboarded ? '/' : '/onboarding', { replace: true })
   }
@@ -256,10 +267,11 @@ function AuthForms() {
         <button
           type="submit"
           disabled={busy}
+          aria-busy={busy}
           data-testid="auth-submit"
           className="rounded-lg bg-action p-3 font-semibold text-white disabled:opacity-60"
         >
-          {SUBMIT[mode]}
+          {busy ? BUSY[mode] : SUBMIT[mode]}
         </button>
         {mode === 'confirm' && (
           <button

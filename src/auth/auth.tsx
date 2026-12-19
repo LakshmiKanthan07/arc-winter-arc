@@ -52,7 +52,21 @@ export function AuthProvider({
   }, [])
 
   return (
-    <AuthContext value={{ service, user, ready, setUser, checkOnboarded }}>{children}</AuthContext>
+    <AuthContext
+      value={{
+        service,
+        user,
+        ready,
+        // A fresh sign-in needn't wait for the page-load session restore to finish.
+        setUser: (u) => {
+          setUser(u)
+          setReady(true)
+        },
+        checkOnboarded,
+      }}
+    >
+      {children}
+    </AuthContext>
   )
 }
 
