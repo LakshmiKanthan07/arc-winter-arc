@@ -173,3 +173,20 @@ test('squat: the knee angle changing without the hips dropping (e.g. a leg swing
     ]).reps,
   ).toBe(0)
 })
+
+test('side-on: the far side at 0.4 still counts; 0.6 on the counted side does not', () => {
+  // Counted side is the right (index 1): left landmarks are the far side.
+  const sideOn = (lm: Point[], far: number, near = 1) =>
+    lm.map((p, i) =>
+      [11, 13, 15, 23, 25, 27].includes(i)
+        ? { ...p, visibility: far }
+        : [12, 14, 16, 24, 26, 28].includes(i)
+          ? { ...p, visibility: near }
+          : p,
+    )
+  const seq = (far: number, near = 1) =>
+    squatRep.map(([[lm], n]) => [[sideOn(lm!, far, near)], n] as [Point[][], number])
+  expect(run('squat', seq(0.4)).reps).toBe(1)
+  expect(run('squat', seq(0.2)).reps).toBe(0) // far side missing entirely
+  expect(run('squat', seq(0.4, 0.6)).reps).toBe(0)
+})

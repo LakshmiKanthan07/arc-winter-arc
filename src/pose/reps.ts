@@ -40,6 +40,8 @@ const JOINTS: Record<Exercise, [number, number, number][]> = {
 
 /** Below this a landmark is treated as a guess (MediaPipe invents joints when nobody is there). */
 export const MIN_VISIBILITY = 0.7
+/** The far side, seen side-on, only has to be there. */
+export const FAR_SIDE_VISIBILITY = 0.3
 
 const vis = (p: Point | undefined) => (p ? (p.visibility ?? 1) : 0)
 
@@ -76,10 +78,14 @@ export interface Measure {
 }
 
 export function measure(exercise: Exercise, lm: Point[]): Measure | null {
-  // A real person: both shoulders and both hips clearly visible.
-  if ([11, 12, 23, 24].some((i) => vis(lm[i]) < MIN_VISIBILITY)) return null
   const side = bestSide(exercise, lm, MIN_VISIBILITY)
   if (side === null) return null
+  // A real person, side-on: the counted side's shoulder and hip clear, the far side's at least
+  // present (MediaPipe reports the hidden side low, but not near zero, when someone is there).
+  const far = 1 - side
+  if (vis(lm[11 + side]) < MIN_VISIBILITY || vis(lm[23 + side]) < MIN_VISIBILITY) return null
+  if (vis(lm[11 + far]) < FAR_SIDE_VISIBILITY || vis(lm[23 + far]) < FAR_SIDE_VISIBILITY)
+    return null
   const [i, j, k] = JOINTS[exercise][side]!
   const shoulder = lm[11 + side]!
   const hip = lm[23 + side]!
