@@ -28,6 +28,10 @@ export const keys = {
     pk: userPk(userId),
     sk: `FACECHECK#${checkId}`,
   }),
+  weight: (userId: string, localDate: string) => ({
+    pk: userPk(userId),
+    sk: `WEIGHT#${localDate}`,
+  }),
   group: (groupId: string) => ({ pk: groupPk(groupId), sk: 'META' }),
   member: (groupId: string, userId: string) => ({
     pk: groupPk(groupId),
