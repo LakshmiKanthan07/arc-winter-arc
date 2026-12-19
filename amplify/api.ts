@@ -20,6 +20,7 @@ export const ROUTES: [HttpMethod, string, RouteGroup][] = [
   [HttpMethod.GET, '/sessions', 'sessions'],
   [HttpMethod.POST, '/checkins', 'checkins'],
   [HttpMethod.GET, '/insights', 'insights'],
+  [HttpMethod.GET, '/recap', 'insights'],
   [HttpMethod.POST, '/suggestions/{id}/response', 'insights'],
   [HttpMethod.POST, '/face/liveness-session', 'face'],
   [HttpMethod.POST, '/face/enroll', 'face'],

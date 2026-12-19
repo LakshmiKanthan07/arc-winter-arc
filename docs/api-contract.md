@@ -367,6 +367,59 @@ Response `200`:
 - `progress`: last 6 weeks, oldest first.
 - All values are rule outputs (spec §6), not AI.
 
+### `GET /recap` — Implemented (Winter Arc recap + milestone badges; human-approved addition, not in spec v1)
+
+The user's own season so far, for a shareable recap card. Rules only (`shared/rules/recap.ts`); every number is a count of the caller's own records. It never includes risk, reasons, sleep, energy or motivation, so the whole response is safe to put on a card the user chooses to share.
+
+- **Season:** from the user's first day (profile creation, or an earlier session) to today, at most **180 days** back. Days before that window are not counted as misses.
+- **Counting** follows Home: done and shorter count, skipped does not, and sessions on unplanned days add to `sessions` but not to `plannedDays`. Planned rest days are never misses. Today, not over yet, neither counts nor breaks a streak.
+- **Errors:** `401` without a token, `409 profile_required` without a profile.
+
+```json
+{
+  "seasonStart": "2026-10-01",
+  "today": "2026-12-17",
+  "days": 78,
+  "sessions": 37,
+  "minutes": 0,
+  "plannedDays": 44,
+  "completedPlannedDays": 37,
+  "consistencyPct": 84.1,
+  "bestStreak": 36,
+  "currentStreak": 0,
+  "reps": 0,
+  "verifiedSets": 0,
+  "bestSet": null,
+  "checkIns": 0,
+  "determinationPoints": 0,
+  "coldestCheckIn": null,
+  "badges": [
+    { "id": "first_session", "earnedOn": "2026-10-01" },
+    { "id": "first_verified_set", "earnedOn": null },
+    { "id": "first_cold_checkin", "earnedOn": null },
+    { "id": "four_week_streak", "earnedOn": "2026-10-25" },
+    { "id": "comeback", "earnedOn": "2026-12-08" }
+  ]
+}
+```
+
+| Field                                        | Rule                                                                                                                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bestStreak` / `currentStreak`               | Longest / latest run of completed planned days (same rule as the Home streak; all sessions, not only verified).                                                                                           |
+| `consistencyPct`                             | Completed ÷ finished planned days × 100, 1 decimal; `null` before the first finished planned day.                                                                                                         |
+| `minutes`, `reps`, `verifiedSets`, `bestSet` | Over done/shorter sessions in the season. `bestSet` = most reps in one set.                                                                                                                               |
+| `checkIns`, `determinationPoints`            | Confirmed check-ins in the season and the sum of their stored points (the weekly cap was already applied when each was saved). Personal total: unlike the leaderboard, not limited to face-verified days. |
+| `coldestCheckIn`                             | The confirmed check-in with the lowest feels-like temperature; `null` when none has weather.                                                                                                              |
+| `badges`                                     | Always all five, in this order; `earnedOn` is the local date it was first earned, or `null` while locked.                                                                                                 |
+
+Badges:
+
+- `first_session`: the first done/shorter session.
+- `first_verified_set`: the first session with a face-verified set.
+- `first_cold_checkin`: the first confirmed check-in with feels-like strictly below **10 °C** (the coldest Determination band).
+- `four_week_streak`: **4** finished Mon–Sun weeks in a row, each with at least one planned day and no missed one. `earnedOn` is the 4th Sunday. The current week only counts once it is over.
+- `comeback`: the first completed planned day right after a missed planned day.
+
 ### `POST /suggestions/{id}/response` — Implemented (F6)
 
 Request: `{ "response": "accepted" }` (`accepted | rejected`).
@@ -461,6 +514,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-19 — v1.14: new `GET /recap` (Winter Arc season recap + 5 milestone badges), approved by the human as an addition beyond spec v1.
 - 2026-12-18 — v1.13: Cognito password policy and user-enumeration protection pinned in code (security scan SEC-003/SEC-006); no API shape change.
 - 2026-12-18 — v1.12: face checks are single-use across posts; new reason `check_reused`; verified sets return `faceCheckId` (QA B1).
 - 2026-12-18 — v1.11: leaderboard streak/consistency count verified sessions only (QA B3).

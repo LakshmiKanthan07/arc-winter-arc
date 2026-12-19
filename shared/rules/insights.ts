@@ -29,7 +29,8 @@ export const goalOn = (goals: Goal[], date: string): Goal | undefined =>
       undefined,
     )
 
-export const summarise = (s: SummaryInput) => {
+/** Day-by-day rules shared by the summary and the season recap. */
+export const dayRules = (s: Omit<SummaryInput, 'checkIns'>) => {
   const byDate = new Map(s.sessions.map((x) => [x.date, x]))
   const start = [s.startDate, ...s.sessions.map((x) => x.date)].sort()[0]!
 
@@ -49,6 +50,11 @@ export const summarise = (s: SummaryInput) => {
   }
   const range = (from: string, to: string) =>
     Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i))
+  return { byDate, start, plannedOn, completedOn, outcome, range }
+}
+
+export const summarise = (s: SummaryInput) => {
+  const { byDate, start, plannedOn, completedOn, outcome, range } = dayRules(s)
 
   // ---- risk (last 14 days, pending days left out) ----
   const riskDays: RiskDay[] = range(addDays(s.today, -(RISK_WINDOW - 1)), s.today)

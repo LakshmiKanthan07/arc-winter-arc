@@ -2,6 +2,7 @@
 import type { MemberStats, Profile } from '../../../shared/types'
 import { addDays, localDate, weekStart } from '../../../shared/rules/dates'
 import { summarise } from '../../../shared/rules/insights'
+import { SEASON_MAX_DAYS, seasonRecap } from '../../../shared/rules/recap'
 import type { StatsRepo, SummaryRepo } from './repos'
 
 /** 6 progress weeks (Mon-aligned) + the 21-day move-day lookback fit in 48 days. */
@@ -33,6 +34,29 @@ export const loadSummary = async (
       checkIns: own(checkIns),
     }),
   }
+}
+
+/** The user's own Winter Arc recap: from their first day (at most SEASON_MAX_DAYS back) to today. */
+export const loadRecap = async (repo: SummaryRepo, profile: Profile, now: Date) => {
+  const today = localDate(profile.timezone, now)
+  const from = addDays(today, -(SEASON_MAX_DAYS - 1))
+  const created = localDate(profile.timezone, new Date(profile.createdAt))
+  const [goals, sessions, checkIns] = await Promise.all([
+    repo.listGoals(profile.userId),
+    repo.listSessions(profile.userId, { from, to: today }),
+    repo.listCheckIns(profile.userId, { from, to: today }),
+  ])
+  const own = <T extends { userId: string }>(xs: T[]) =>
+    xs.filter((x) => x.userId === profile.userId)
+  return seasonRecap({
+    today,
+    // Days before the loaded window must not count as misses.
+    startDate: created > from ? created : from,
+    goals: own(goals),
+    fallbackTrainingDays: profile.trainingDays,
+    sessions: own(sessions),
+    checkIns: own(checkIns),
+  })
 }
 
 /** The only numbers a group may see about a member. */
