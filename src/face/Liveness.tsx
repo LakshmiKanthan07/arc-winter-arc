@@ -1,16 +1,21 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react'
 import { useApi } from '../api/context'
 import { amplifyOutputs } from '../config'
+import { isDemo } from '../demo'
 import { errorText } from '../lib/geo'
 
 const AmplifyLiveness = lazy(() => import('./AmplifyLiveness'))
+
+/** Fixed words: the SDK's own error text (AWS validation messages) is never shown. */
+export const FACE_CHECK_FAILED =
+  'The face check couldn’t run. Try again, or skip it. Your sets still save.'
 
 type State =
   { s: 'loading' } | { s: 'error'; msg: string } | { s: 'ready'; sessionId: string; region: string }
 
 /**
  * Face liveness capture (F14): Amplify `FaceLivenessDetector` against a session from
- * `POST /face/liveness-session`. Without amplify_outputs.json (mock backend) it completes
+ * `POST /face/liveness-session`. Without amplify_outputs.json (mock backend), or in demo mode, it completes
  * straight away. The capture goes to Rekognition only; no image is kept. Skipping is always allowed.
  */
 export function Liveness({
@@ -30,7 +35,8 @@ export function Liveness({
     api.createLivenessSession().then(
       (sess) => {
         if (!live) return
-        if (amplifyOutputs) setState({ s: 'ready', ...sess })
+        // Demo sessions are fake ('mock-liveness'): never send them to Rekognition.
+        if (amplifyOutputs && !isDemo()) setState({ s: 'ready', ...sess })
         else done(sess.sessionId)
       },
       (e: unknown) => live && setState({ s: 'error', msg: errorText(e) }),
@@ -49,7 +55,7 @@ export function Liveness({
             sessionId={state.sessionId}
             region={state.region}
             onComplete={() => onDone(state.sessionId)}
-            onError={(msg) => setState({ s: 'error', msg })}
+            onError={() => setState({ s: 'error', msg: FACE_CHECK_FAILED })}
             onCancel={onCancel}
           />
         </Suspense>
