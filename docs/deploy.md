@@ -100,15 +100,15 @@ npx ampx sandbox delete --profile arc-dev
 
 ## What the deploy creates
 
-| Resource                                                                                   | Defined in                                       | Checked by                                     |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
-| Cognito user pool (email) + identity pool; signed-in role may only start a liveness stream | `amplify/auth/resource.ts`, `amplify/backend.ts` | `backend.synth.test.ts`                        |
-| HTTP API `arcApi`, JWT authoriser on all 19 routes, CORS allow-list                        | `amplify/api.ts`                                 | `api.test.ts`, `backend.synth.test.ts`, step B |
-| Stage throttling 20 req/s, burst 40 (per stage, not per user) → `429`                      | `amplify/api.ts` `THROTTLE`                      | both synth tests                               |
-| 6 Lambdas, Node 22, 10 s, 256 MB                                                           | `amplify/functions/*/resource.ts`                | `backend.synth.test.ts`                        |
-| Per-function DynamoDB actions on the table + indexes only (no Scan)                        | `amplify/iam.ts`                                 | `iam.test.ts`, `backend.synth.test.ts`, step D |
-| DynamoDB table, `byUser` GSI, TTL on `ttl`                                                 | `amplify/data/tables.ts`                         | `backend.synth.test.ts`                        |
-| Rekognition collection (face vectors only; no images)                                      | `amplify/backend.ts`                             | `backend.synth.test.ts`, step D                |
+| Resource                                                                                         | Defined in                                       | Checked by                                     |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
+| Cognito user pool (email) + identity pool; signed-in role may only start a liveness stream       | `amplify/auth/resource.ts`, `amplify/backend.ts` | `backend.synth.test.ts`                        |
+| HTTP API `arcApi`, JWT authoriser on all 19 routes, CORS allow-list                              | `amplify/api.ts`                                 | `api.test.ts`, `backend.synth.test.ts`, step B |
+| Stage throttling 20 req/s, burst 40 (per stage, not per user) → `429`                            | `amplify/api.ts` `THROTTLE`                      | both synth tests                               |
+| 6 Lambdas, Node 22, 10 s; 1024 MB (profile, sessions, insights, checkins), 512 MB (groups, face) | `amplify/functions/*/resource.ts`                | `backend.synth.test.ts`                        |
+| Per-function DynamoDB actions on the table + indexes only (no Scan)                              | `amplify/iam.ts`                                 | `iam.test.ts`, `backend.synth.test.ts`, step D |
+| DynamoDB table, `byUser` GSI, TTL on `ttl`                                                       | `amplify/data/tables.ts`                         | `backend.synth.test.ts`                        |
+| Rekognition collection (face vectors only; no images)                                            | `amplify/backend.ts`                             | `backend.synth.test.ts`, step D                |
 
 ## Cost notes (approximate; check current AWS pricing)
 
