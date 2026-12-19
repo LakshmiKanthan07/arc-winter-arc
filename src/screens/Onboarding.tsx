@@ -5,49 +5,43 @@ import type { ProfileInput } from '../api/types'
 import { useAuth } from '../auth/auth'
 import { BodyForm } from '../components/BodyForm'
 import { fieldErrors, onboardingSchema } from '../forms/schemas'
-
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+import { PlanFields } from '../components/PlanFields'
+import { parsePlan, planDraft } from '../lib/plan'
+import { suggestedTarget } from '../../shared/rules/body'
 
 export function Onboarding() {
   const api = useApi()
   const { user, setUser } = useAuth()
   const navigate = useNavigate()
-  const [days, setDays] = useState<number[]>([1, 3, 5])
+  // Level isn't known yet, so the starting reps are the §6.8 beginner suggestion.
+  const [plan, setPlan] = useState(() => planDraft(null, (e) => suggestedTarget(e)))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   /** Set once the arc is saved: then the optional "About you" step shows. */
   const [base, setBase] = useState<ProfileInput | null>(null)
 
-  const toggle = (d: number) =>
-    setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d].sort()))
-
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const fd = new FormData(e.currentTarget)
-    const parsed = onboardingSchema.safeParse({
-      name: fd.get('name'),
-      trainingDays: days,
-      weeklyGoal: Number(fd.get('weeklyGoal')),
-      dailyGoal: Number(fd.get('dailyGoal')),
-    })
-    if (!parsed.success) return setErrors(fieldErrors(parsed.error))
+    const name = onboardingSchema.safeParse({ name: fd.get('name') })
+    const parsed = parsePlan(plan)
+    const errs = {
+      ...(name.success ? {} : fieldErrors(name.error)),
+      ...(parsed.ok ? {} : parsed.errors),
+    }
+    if (!name.success || !parsed.ok) return setErrors(errs)
     setErrors({})
     setBusy(true)
     try {
-      const v = parsed.data
       const input: ProfileInput = {
-        name: v.name,
-        trainingDays: v.trainingDays,
+        name: name.data.name,
+        trainingDays: parsed.value.trainingDays,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         locationConsent: false,
         faceConsent: false,
       }
       await api.putProfile(input)
-      await api.putGoals({
-        weeklyGoal: v.weeklyGoal,
-        dailyGoal: v.dailyGoal,
-        trainingDays: v.trainingDays,
-      })
+      await api.putGoals(parsed.value) // the first plan starts today (§6.9)
       if (user) setUser({ ...user, onboarded: true })
       setBase(input)
     } catch (err) {
@@ -111,52 +105,7 @@ export function Onboarding() {
           />
         </label>
         {err('name')}
-        <fieldset>
-          <legend>Training days</legend>
-          <div className="mt-1 flex justify-between gap-1">
-            {DAYS.map((label, d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={days.includes(d)}
-                data-testid={`training-day-${d}`}
-                onClick={() => toggle(d)}
-                className={`min-h-11 flex-1 rounded-lg text-sm font-semibold ${days.includes(d) ? 'bg-action text-white' : 'bg-white'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        {err('trainingDays')}
-        <label className="flex flex-col gap-1">
-          Sessions per week
-          <input
-            name="weeklyGoal"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={7}
-            defaultValue={3}
-            data-testid="weekly-goal"
-            className="rounded-lg border border-navy/20 bg-white p-3"
-          />
-        </label>
-        {err('weeklyGoal')}
-        <label className="flex flex-col gap-1">
-          Sets per day
-          <input
-            name="dailyGoal"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={30}
-            defaultValue={6}
-            data-testid="daily-goal"
-            className="rounded-lg border border-navy/20 bg-white p-3"
-          />
-        </label>
-        {err('dailyGoal')}
+        <PlanFields value={plan} onChange={setPlan} errors={errors} />
         {errors.form && (
           <p role="alert" data-testid="onboarding-error" className="text-ember">
             {errors.form}

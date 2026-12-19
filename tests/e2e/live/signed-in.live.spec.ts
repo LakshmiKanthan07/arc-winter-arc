@@ -86,7 +86,7 @@ test.describe('live site, signed in (QA account)', () => {
       await expect(page.getByTestId('onboarding-name')).toBeVisible({ timeout: 30_000 })
       await page.getByTestId('onboarding-name').fill('QA Tester')
       await page.getByTestId('weekly-goal').fill('2')
-      await page.getByTestId('daily-goal').fill('3')
+      await page.getByTestId('plan-sets-squat').fill('3') // §6.9 plan replaces the daily goal
       await page.getByTestId('onboarding-submit').click()
       await page.getByTestId('about-you-skip').click() // optional §6.8 step
     })

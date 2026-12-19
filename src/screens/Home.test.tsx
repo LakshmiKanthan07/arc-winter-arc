@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 test('week strip marks today; feed shows minutes and hides empty stats on hand logs', async () => {
   const api = mockClient({ delayMs: 0 })
-  const base = { energy: 3, motivation: 3, sleep: 7, status: 'done' as const }
+  const base = { sleep: 7, status: 'done' as const }
   await api.postSession({ ...base, date: localDate(), durationSec: 0, method: 'manual', sets: [] })
   renderAt('/', api)
   const today = await screen.findByTestId('week-today')

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useApi } from '../api/context'
 import { useAuth } from '../auth/auth'
 import { AboutYouCard } from '../components/AboutYouCard'
+import { PlanCard } from '../components/PlanCard'
 import { AsyncView } from '../components/AsyncView'
 import { exitDemo, isDemo } from '../demo'
 import { errorText } from '../lib/geo'
@@ -70,6 +71,8 @@ export function Settings() {
           Reset your gym location, or turn either opt-in on or off
         </span>
       </Link>
+
+      <PlanCard />
 
       <AboutYouCard />
 

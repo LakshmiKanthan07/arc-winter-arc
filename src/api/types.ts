@@ -3,9 +3,10 @@
 // (backend-api) are declared here.
 import type {
   CheckInRejectReason,
+  PlanItem,
+  SessionInput,
   DayOutcome,
   Exercise,
-  GoalInput,
   LeaderboardEntry as PublicEntry,
   ProfileInput,
   RiskLevel,
@@ -15,6 +16,7 @@ import type {
 
 export type {
   DayOutcome,
+  PlanItem,
   Exercise,
   GoalInput,
   GymInput as PositionInput,
@@ -32,7 +34,8 @@ export type {
 } from '../../shared/types'
 
 /** Sessions and suggestions as returned to their owner (no userId). */
-export type Session = Omit<StoredSession, 'userId'>
+/** §6.9: energy and motivation are no longer part of a session. */
+export type Session = Omit<StoredSession, 'userId' | 'energy' | 'motivation'>
 export type Suggestion = Omit<StoredSuggestion, 'userId'>
 
 export type FitnessLevel = 'beginner' | 'intermediate' | 'advanced'
@@ -51,6 +54,32 @@ export interface WeightEntry {
   weightKg: number
 }
 
+/** §6.9 PUT /goals body: sessions per week, training days and 1–3 exercises. */
+export interface PlanInput {
+  weeklyGoal: number
+  trainingDays: number[]
+  plan: PlanItem[]
+}
+
+/**
+ * A stored goal (contract v1.16): applies from `effectiveFrom` (append-only history).
+ * `plan` is null on goals saved before §6.9; dailyGoal is server-derived, read-only.
+ */
+export type Plan = Omit<PlanInput, 'plan'> & {
+  effectiveFrom: string
+  dailyGoal?: number
+  plan: PlanItem[] | null
+}
+
+/** GET /profile and PUT /goals both return the plan in effect and any pending change. */
+export interface Goals {
+  currentGoal: Plan | null
+  pendingGoal: Plan | null
+}
+
+/** POST /sessions body (§6.9: no energy or motivation). */
+export type NewSession = Omit<SessionInput, 'energy' | 'motivation'>
+
 type BaseProfile = Omit<ProfileInput, keyof BodyFields>
 
 /** PUT /profile body: the base fields, plus any body fields to change (omitted = kept, null = cleared). */
@@ -64,7 +93,9 @@ export interface Profile extends BaseProfile, Partial<BodyFields> {
   gymRadiusM: number
   faceEnrolled: boolean
   createdAt: string
-  goal?: (GoalInput & { effectiveFrom: string }) | null
+  /** §6.9: the plan in effect today, and a saved change that starts next Monday. */
+  currentGoal?: Plan | null
+  pendingGoal?: Plan | null
 }
 
 /** POST /checkins response. Everything is server-computed. */

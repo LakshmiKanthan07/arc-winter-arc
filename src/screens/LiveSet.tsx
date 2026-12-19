@@ -278,7 +278,10 @@ export function LiveSet() {
   }
 
   const ex = EXERCISES.find((e) => e.key === exercise)!
-  const target = customTarget ?? suggestedTarget(exercise, profile?.fitnessLevel ?? undefined)
+  // §6.9: the plan's reps for this exercise; otherwise the §6.8 level suggestion.
+  const planned = profile?.currentGoal?.plan?.find((p) => p.exercise === exercise)?.reps
+  const target =
+    customTarget ?? planned ?? suggestedTarget(exercise, profile?.fitnessLevel ?? undefined)
   const elapsed = startedAt ? Math.round((now - startedAt) / 1000) : 0
   const faceBadge =
     face.status === 'checking'
@@ -375,9 +378,11 @@ export function LiveSet() {
           </label>
           {customTarget === null && (
             <p className="-mt-2 text-sm text-navy/70" data-testid="target-suggested">
-              {profile?.fitnessLevel
-                ? 'A starting suggestion for your level. Change it any time.'
-                : 'A starting suggestion. Change it any time, or set your level in Settings.'}
+              {planned
+                ? 'From your plan. Change it any time.'
+                : profile?.fitnessLevel
+                  ? 'A starting suggestion for your level. Change it any time.'
+                  : 'A starting suggestion. Change it any time, or set your level in Settings.'}
             </p>
           )}
           <p className="text-sm text-navy/70">{ex.tip}</p>

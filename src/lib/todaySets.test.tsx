@@ -33,7 +33,7 @@ test('a set before any log is queued, then sent with the log and the queue clear
   await screen.findByTestId('log-saved')
   expect(post.mock.calls[0]![0]).toMatchObject({ method: 'camera', durationSec: 40, sets: [squat] })
   expect(pendingSets(today)).toEqual([])
-  expect(savedLog(today)).toMatchObject({ status: 'done', energy: 3 })
+  expect(savedLog(today)).toMatchObject({ status: 'done' })
 })
 
 test('after the log exists, a new set is posted with the saved check-in, not defaults', async () => {
@@ -43,8 +43,6 @@ test('after the log exists, a new set is posted with the saved check-in, not def
     `arc:log:${today}`,
     JSON.stringify({
       status: 'shorter',
-      energy: 2,
-      motivation: 4,
       sleep: 6,
       durationSec: 0,
       method: 'manual',
@@ -54,8 +52,6 @@ test('after the log exists, a new set is posted with the saved check-in, not def
   expect(await addSet(api, today, squat)).toBe('posted')
   expect(post).toHaveBeenCalledWith({
     status: 'shorter',
-    energy: 2,
-    motivation: 4,
     sleep: 6,
     durationSec: 0,
     method: 'manual',
@@ -71,8 +67,6 @@ test('a failed append is kept in the queue', async () => {
     `arc:log:${today}`,
     JSON.stringify({
       status: 'done',
-      energy: 3,
-      motivation: 3,
       sleep: 7,
       durationSec: 0,
       method: 'manual',

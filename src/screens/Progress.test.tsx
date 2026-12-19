@@ -15,8 +15,6 @@ const session = (date: string, reps: number, status: Session['status'] = 'done')
   sessionId: date,
   date,
   status,
-  energy: 3,
-  motivation: 3,
   sleep: 7,
   durationSec: 0,
   method: 'manual',
