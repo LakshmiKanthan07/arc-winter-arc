@@ -14,6 +14,7 @@ export const ROUTES: [HttpMethod, string, RouteGroup][] = [
   [HttpMethod.GET, '/profile', 'profile'],
   [HttpMethod.PUT, '/profile', 'profile'],
   [HttpMethod.PUT, '/goals', 'profile'],
+  [HttpMethod.DELETE, '/goals/pending', 'profile'],
   [HttpMethod.PUT, '/gym', 'profile'],
   [HttpMethod.DELETE, '/me', 'profile'],
   [HttpMethod.GET, '/weights', 'profile'],

@@ -31,5 +31,8 @@ export const weekStart = (date: string): string => {
   return addDays(date, -((dow + 6) % 7))
 }
 
+/** The Monday after `date` (a Monday gives the following one): when a plan change starts (§6.9). */
+export const nextMonday = (date: string): string => addDays(weekStart(date), 7)
+
 /** 0 = Sunday … 6 = Saturday for a YYYY-MM-DD date. */
 export const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay()

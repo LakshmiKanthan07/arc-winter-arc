@@ -177,7 +177,7 @@ Request:
 | `plan[].sets`     | integer 1–10                                                                        |
 | `plan[].reps`     | integer 1–100 (reps per set)                                                        |
 
-`dailyGoal` is no longer sent: the server derives it as the total planned sets (the sum of `plan[].sets`). Unknown keys, `dailyGoal` included, are `400 validation_failed`.
+`dailyGoal` is no longer sent: the server derives it as the total planned sets (the sum of `plan[].sets`). Other unknown keys are `400 validation_failed`. _Transition:_ a `dailyGoal` sent alongside a plan is ignored. A pre-§6.9 body with `dailyGoal` and no `plan` is still accepted and saved with `plan: null`. That fallback goes away once the frontend always sends a plan.
 
 Response `200`: the same `currentGoal` / `pendingGoal` pair as `GET /profile`, so the UI can replace its state in one step:
 

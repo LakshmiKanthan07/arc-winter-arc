@@ -357,3 +357,26 @@ describe('member stats refresh', () => {
     expect(repo.sessions).toHaveLength(1)
   })
 })
+
+describe('§6.9: energy and motivation are optional', () => {
+  it('a session without them saves (201); none are stored or returned', async () => {
+    const { energy: _e, motivation: _m, ...rest } = body
+    const res = await handler(
+      event('POST /sessions', { sub: 'u1', body: { ...rest, sets: [set] } }),
+    )
+    expect(res.statusCode).toBe(201)
+    const s = parse(res).session
+    expect(s).not.toHaveProperty('energy')
+    expect(s).not.toHaveProperty('motivation')
+    expect(s.sets.map((x: { reps: number }) => x.reps)).toEqual([12])
+    expect(repo.sessions[0]).not.toHaveProperty('energy')
+  })
+
+  it('an old client that still sends them is accepted; out-of-range values are still 400', async () => {
+    expect((await handler(event('POST /sessions', { sub: 'u1', body }))).statusCode).toBe(201)
+    expect(
+      (await handler(event('POST /sessions', { sub: 'u1', body: { ...body, energy: 6 } })))
+        .statusCode,
+    ).toBe(400)
+  })
+})

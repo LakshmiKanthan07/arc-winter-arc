@@ -231,3 +231,32 @@ describe('summarise', () => {
     })
   })
 })
+
+describe('§6.9: a pending plan never affects the current week', () => {
+  // Current plan Mon/Tue/Thu/Fri, 4 a week; plan edited mid-week to Mon/Wed, 2 a week, from Mon 12-21.
+  const goals = [goal('2026-10-01', [1, 2, 4, 5]), goal('2026-12-21', [1, 3], 2)]
+  const sessions = every('2026-10-01', '2026-12-21')
+
+  it('Sunday 12-20 (last day of the week): old plan for cap, week, risk and suggestion inputs', () => {
+    const s = summarise(base({ today: '2026-12-20', goals, sessions }))
+    expect(s.determination.weeklyCap).toBe(4)
+    expect(s.suggestionInput.weeklyGoal).toBe(4)
+    expect(s.goalToday?.effectiveFrom).toBe('2026-10-01')
+    expect(s.week.filter((d) => d.outcome === 'completed').map((d) => d.date)).toEqual([
+      '2026-12-14',
+      '2026-12-15',
+      '2026-12-17',
+      '2026-12-18',
+    ])
+    expect(s.week.find((d) => d.date === '2026-12-16')!.outcome).toBe('rest') // Wed not planned yet
+    expect(s.risk.level).toBe('low')
+  })
+
+  it('Monday 12-21: the new plan applies from that day', () => {
+    const s = summarise(base({ today: '2026-12-21', goals, sessions }))
+    expect(s.determination.weeklyCap).toBe(2)
+    expect(s.goalToday?.effectiveFrom).toBe('2026-12-21')
+    expect(s.week.find((d) => d.date === '2026-12-23')!.outcome).toBe('pending') // Wed now planned
+    expect(s.week.find((d) => d.date === '2026-12-22')!.outcome).toBe('rest') // Tue dropped
+  })
+})

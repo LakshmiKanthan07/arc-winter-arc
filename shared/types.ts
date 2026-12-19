@@ -294,15 +294,21 @@ export const ProfileInput = z.strictObject({
 export const WeightInput = z.strictObject({ localDate: LocalDate, weightKg: WeightKg })
 
 /**
- * Send `plan` with `dailyGoal = plannedSets(plan)` (checked). `plan` stays optional so
- * pre-§6.9 clients keep working; new clients always send it.
+ * §6.9: the client sends the plan; the server derives dailyGoal = plannedSets(plan) and ignores a sent one.
+ * shortcut: a pre-§6.9 client may still send dailyGoal without a plan; make plan required and drop
+ * dailyGoal once the frontend sends plans everywhere.
  */
 export const GoalInput = z
-  .strictObject(goalShape)
+  .strictObject({
+    weeklyGoal: WeeklyGoal,
+    trainingDays: TrainingDays,
+    plan: Plan.optional(),
+    dailyGoal: DailyGoal.optional(),
+  })
   .refine(weeklyGoalFits, weeklyGoalMsg)
-  .refine((g) => !g.plan || g.dailyGoal === plannedSets(g.plan), {
-    message: 'dailyGoal must equal the total planned sets',
-    path: ['dailyGoal'],
+  .refine((g) => g.plan !== undefined || g.dailyGoal !== undefined, {
+    message: 'plan is required',
+    path: ['plan'],
   })
 
 export const GymInput = z.strictObject({ lat: Latitude, lng: Longitude, accuracyM: AccuracyM })
