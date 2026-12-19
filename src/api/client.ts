@@ -57,9 +57,17 @@ export class ApiError extends Error {
   }
 }
 
+/** A check-in never keeps "Checking…" up longer than this. */
+export const CHECKIN_TIMEOUT_MS = 10_000
+
 /** Real adapter. Bearer token comes from the auth service (Cognito later). */
 export function httpClient(baseUrl: string, getToken: () => Promise<string | null>): ApiClient {
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async function call<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    timeoutMs?: number,
+  ): Promise<T> {
     const token = await getToken()
     const res = await fetch(baseUrl + path, {
       method,
@@ -68,6 +76,11 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+    }).catch((e: unknown) => {
+      if ((e as Error | null)?.name === 'TimeoutError')
+        throw new ApiError(0, 'timeout', 'ARC took too long to answer. Try again in a moment.')
+      throw e
     })
     if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
     if (!res.ok) {
@@ -89,7 +102,8 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
     putProfile: async (b) => (await call<{ profile: Profile }>('PUT', '/profile', b)).profile,
     putGoals: (b) => call('PUT', '/goals', b),
     putGym: (b) => call('PUT', '/gym', b),
-    postCheckIn: async (b) => (await call<{ checkIn: CheckIn }>('POST', '/checkins', b)).checkIn,
+    postCheckIn: async (b) =>
+      (await call<{ checkIn: CheckIn }>('POST', '/checkins', b, CHECKIN_TIMEOUT_MS)).checkIn,
     postSession: async (b) => (await call<{ session: Session }>('POST', '/sessions', b)).session,
     getSessions: async () => (await call<{ sessions: Session[] }>('GET', '/sessions')).sessions,
     getInsights: () => call('GET', '/insights'),

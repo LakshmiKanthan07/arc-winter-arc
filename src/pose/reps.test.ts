@@ -45,6 +45,8 @@ test('jointAngle picks the more visible side and returns null when hidden', () =
   lm[26] = { x: 0, y: 1, visibility: 0.9 }
   lm[28] = { x: 0, y: 2, visibility: 0.9 }
   expect(jointAngle('squat', lm)).toBeCloseTo(180)
+  lm[26] = { x: 0, y: 1, visibility: 0.6 } // a guessed knee is not enough
+  expect(jointAngle('squat', lm)).toBeNull()
 })
 
 test('fire run: grows under 4 s between reps, resets after a pause, fades', () => {
