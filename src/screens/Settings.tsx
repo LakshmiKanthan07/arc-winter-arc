@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useApi } from '../api/context'
 import { useAuth } from '../auth/auth'
+import { AboutYouCard } from '../components/AboutYouCard'
 import { AsyncView } from '../components/AsyncView'
 import { exitDemo, isDemo } from '../demo'
 import { errorText } from '../lib/geo'
@@ -70,6 +71,8 @@ export function Settings() {
         </span>
       </Link>
 
+      <AboutYouCard />
+
       <AsyncView load={api.getProfile}>
         {(profile) =>
           profile.faceEnrolled && !faceRemoved ? (
@@ -103,7 +106,7 @@ export function Settings() {
 
       <Danger
         title="Delete all my data"
-        body="Deletes your profile, goals, workouts, check-ins, suggestions, group memberships, enrolled face and account. This can’t be undone."
+        body="Deletes your profile, body details and weight log, goals, workouts, check-ins, suggestions, group memberships, enrolled face and account. This can’t be undone."
         confirmText="Yes, delete everything"
         open={confirm === 'all'}
         busy={busy}

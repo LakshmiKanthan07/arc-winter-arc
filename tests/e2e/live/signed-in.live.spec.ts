@@ -88,6 +88,7 @@ test.describe('live site, signed in (QA account)', () => {
       await page.getByTestId('weekly-goal').fill('2')
       await page.getByTestId('daily-goal').fill('3')
       await page.getByTestId('onboarding-submit').click()
+      await page.getByTestId('about-you-skip').click() // optional §6.8 step
     })
 
     await test.step('setup: location opt-in + gym, face skipped', async () => {

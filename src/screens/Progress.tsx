@@ -1,8 +1,22 @@
-import { useCallback } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { addDays } from '../../shared/rules/dates'
+import { bmiApplies, kgToLb } from '../../shared/rules/body'
+import { localDate } from '../forms/schemas'
+import { BMI_NOTE, BMI_UNDER_18_NOTE, parseWeight, type WeightUnit } from '../lib/body'
 import { useApi } from '../api/context'
-import type { Exercise, Insights, Session } from '../api/types'
+import type { Exercise, Insights, Profile, Session, WeightEntry } from '../api/types'
 import { AsyncView } from '../components/AsyncView'
 import { repsByWeek, shortDate, usualDays } from '../lib/progress'
 
@@ -39,6 +53,7 @@ export function Progress() {
       >
         {([insights, sessions]) => <ProgressContent insights={insights} sessions={sessions} />}
       </AsyncView>
+      <WeightCard />
     </section>
   )
 }
@@ -214,5 +229,196 @@ function Card({
       <h2 className="mb-2 text-sm font-semibold text-navy/70">{title}</h2>
       {children}
     </article>
+  )
+}
+
+/** Spec §6.8 weight log: a neutral trend. No target, no gain/lose wording, no streak or points. */
+function WeightCard() {
+  const api = useApi()
+  const load = useCallback(() => Promise.all([api.getWeights(), api.getProfile()]), [api])
+  return (
+    <Card title="Weight" testId="weight-card">
+      <AsyncView load={load}>
+        {([weights, profile]) => <Weight first={weights} profile={profile} />}
+      </AsyncView>
+    </Card>
+  )
+}
+
+function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) {
+  const api = useApi()
+  const [weights, setWeights] = useState(first)
+  const [day, setDay] = useState<'today' | 'yesterday'>('today')
+  const [unit, setUnit] = useState<WeightUnit>('kg')
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const today = localDate()
+
+  async function log(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const kg = parseWeight(String(new FormData(form).get('weight') ?? ''), unit)
+    setSaved(null)
+    if (typeof kg === 'string') return setError(kg)
+    setError(null)
+    setBusy(true)
+    try {
+      const entry = await api.putWeight(day === 'today' ? today : addDays(today, -1), kg)
+      setWeights((cur) =>
+        [...cur.filter((w) => w.date !== entry.date), entry].sort((a, b) =>
+          a.date.localeCompare(b.date),
+        ),
+      )
+      form.reset()
+      setSaved(`Logged ${entry.weightKg} kg for ${shortDate(entry.date)}.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t save. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const shown = (kg: number) => (unit === 'kg' ? `${kg} kg` : `${kgToLb(kg)} lb`)
+  const data = weights.map((w) => ({
+    date: shortDate(w.date),
+    value: unit === 'kg' ? w.weightKg : kgToLb(w.weightKg),
+  }))
+  const firstW = weights[0]
+  const lastW = weights.at(-1)
+  const under18 = profile.birthYear != null && !bmiApplies(profile.birthYear, today)
+
+  return (
+    <div className="flex flex-col gap-3">
+      {firstW && lastW ? (
+        <div data-testid="weight-trend">
+          <ChartText
+            summary={
+              weights.length === 1
+                ? `One weigh-in: ${shown(lastW.weightKg)} on ${shortDate(lastW.date)}.`
+                : `${weights.length} weigh-ins from ${shortDate(firstW.date)} to ${shortDate(lastW.date)}. First ${shown(firstW.weightKg)}, latest ${shown(lastW.weightKg)}.`
+            }
+            caption="Weigh-ins by date"
+            head={['Date', unit === 'kg' ? 'Weight (kg)' : 'Weight (lb)']}
+            rows={data.map((d) => [d.date, String(d.value)])}
+          />
+          {weights.length > 1 && (
+            <div aria-hidden>
+              <LineChart responsive data={data} style={{ width: '100%', height: 160 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="date" fontSize={12} />
+                <YAxis
+                  domain={[
+                    (min: number) => Math.floor(min - 2),
+                    (max: number) => Math.ceil(max + 2),
+                  ]}
+                  allowDecimals={false}
+                  width={36}
+                  fontSize={12}
+                />
+                <Tooltip />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  name={unit}
+                  stroke="#0F2038"
+                  strokeWidth={2}
+                  dot={{ r: 3 }}
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-navy/70" data-testid="weight-empty">
+          No weigh-ins yet. Log one whenever you like; a trend shows from the second.
+        </p>
+      )}
+
+      <form onSubmit={log} noValidate className="flex flex-col gap-2" data-testid="weight-form">
+        <fieldset className="grid grid-cols-2 gap-2">
+          <legend className="sr-only">Which day?</legend>
+          {(['today', 'yesterday'] as const).map((d) => (
+            <label key={d}>
+              <input
+                type="radio"
+                name="weight-day"
+                checked={day === d}
+                onChange={() => setDay(d)}
+                className="peer sr-only"
+                data-testid={`weight-day-${d}`}
+              />
+              <span className="block min-h-11 rounded-lg bg-icy p-3 text-center text-sm font-semibold peer-checked:bg-navy peer-checked:text-white peer-focus-visible:ring-2">
+                {d === 'today' ? 'Today' : 'Yesterday'}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="flex items-end gap-2">
+          <label className="flex flex-1 flex-col gap-1 text-sm font-semibold">
+            Weight ({unit})
+            <input
+              name="weight"
+              inputMode="decimal"
+              data-testid="weight-input"
+              className="rounded-lg border border-navy/20 bg-white p-3 text-base font-normal"
+            />
+          </label>
+          <div
+            role="radiogroup"
+            aria-label="Weight unit"
+            className="flex rounded-lg bg-navy/10 p-0.5"
+          >
+            {(['kg', 'lb'] as const).map((u) => (
+              <button
+                key={u}
+                type="button"
+                role="radio"
+                aria-checked={unit === u}
+                data-testid={`weight-unit-${u}`}
+                onClick={() => setUnit(u)}
+                className={`min-h-11 min-w-11 rounded-md text-sm font-semibold ${unit === u ? 'bg-white shadow-sm' : 'text-navy/70'}`}
+              >
+                {u}
+              </button>
+            ))}
+          </div>
+        </div>
+        {error && (
+          <p role="alert" data-testid="weight-error" className="text-sm text-ember">
+            {error}
+          </p>
+        )}
+        {saved && (
+          <p role="status" data-testid="weight-saved" className="text-sm">
+            {saved}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={busy}
+          data-testid="weight-log"
+          className="min-h-11 rounded-lg bg-action font-semibold text-white disabled:opacity-60"
+        >
+          {busy ? 'Saving…' : 'Log weight'}
+        </button>
+      </form>
+
+      {profile.bmi != null && !under18 ? (
+        <div data-testid="bmi">
+          <p>
+            BMI <span className="font-heading text-xl font-semibold">{profile.bmi}</span>
+          </p>
+          <p className="text-sm text-navy/70">{BMI_NOTE}</p>
+        </div>
+      ) : (
+        under18 && (
+          <p data-testid="bmi-under-18" className="text-sm text-navy/70">
+            {BMI_UNDER_18_NOTE}
+          </p>
+        )
+      )}
+    </div>
   )
 }

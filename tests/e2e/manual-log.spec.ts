@@ -103,6 +103,7 @@ test.describe('manual log still works with permissions denied (§13)', () => {
     await signUpToOnboarding(page)
     await page.getByTestId('onboarding-name').fill('Sample User')
     await page.getByTestId('onboarding-submit').click()
+    await page.getByTestId('about-you-skip').click() // optional §6.8 step
     await expect(page.getByTestId('setup-screen')).toBeVisible()
     await page.getByTestId('consent-face-skip').click()
     await page.getByTestId('setup-done').click()
