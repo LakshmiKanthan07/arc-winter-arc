@@ -1,6 +1,6 @@
 // Body details (spec §6.8). Rules, not AI. Body data is private: never in risk, streak, score,
 // the leaderboard, group pages or the recap. Storage is always metric.
-import type { Exercise } from '../types'
+import { FitnessLevel, type Exercise } from '../types'
 
 export const HEIGHT_CM = { min: 100, max: 250 } as const
 export const WEIGHT_KG = { min: 25, max: 350 } as const
@@ -12,8 +12,8 @@ export const ADULT_AGE = 18
 /** Weigh-ins can be logged up to this many days back (today included as day 0). */
 export const WEIGHT_LOG_DAYS = 365
 
-export const FITNESS_LEVELS = ['beginner', 'intermediate', 'advanced'] as const
-export type FitnessLevel = (typeof FITNESS_LEVELS)[number]
+export const FITNESS_LEVELS = FitnessLevel.options
+export type { FitnessLevel }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
