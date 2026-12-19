@@ -22,6 +22,9 @@ const BY_NAME: Record<string, string> = {
   UsernameExistsException: 'That email is already signed up.',
   InvalidParameterException: 'Check your details and try again.',
   NetworkError: 'Couldn’t reach ARC. Check your connection and try again.',
+  PasswordResetRequiredException: 'Reset your password to log in. Tap Forgot password? below.',
+  UserAlreadyAuthenticatedException:
+    'Couldn’t switch accounts on this device. Reload the page and try again.',
 }
 
 /**
@@ -40,5 +43,7 @@ export function authErrorText(e: unknown, step: AuthStep): string {
   }
   if (typeof name === 'string' && BY_NAME[name]) return BY_NAME[name]
   if (e instanceof TypeError) return BY_NAME.NetworkError // fetch failed
+  // Name only (no message, no email) so the next unknown error can be diagnosed.
+  if (import.meta.env.DEV) console.warn('unmapped auth error', name)
   return 'Something went wrong. Try again.'
 }

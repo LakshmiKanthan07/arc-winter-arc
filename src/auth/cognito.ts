@@ -45,7 +45,12 @@ export function cognitoAuth(
     },
     async signIn(email, password) {
       const a = await auth()
-      const r = await a.signIn({ username: email, password })
+      const r = await a.signIn({ username: email, password }).catch(async (e: unknown) => {
+        // Stale tokens from an earlier session block a fresh sign-in: clear them, try once more.
+        if ((e as Error | null)?.name !== 'UserAlreadyAuthenticatedException') throw e
+        await a.signOut()
+        return a.signIn({ username: email, password })
+      })
       if (r.nextStep.signInStep === 'CONFIRM_SIGN_UP') throw new NeedsConfirmation()
       if (!r.isSignedIn) throw new Error('Sign-in needs another step this app doesn’t support yet.')
       return { email }
@@ -56,6 +61,8 @@ export function cognitoAuth(
         const attrs = await a.fetchUserAttributes()
         return attrs.email ? { email: attrs.email } : null
       } catch {
+        // Tokens that can't fetch the user are stale: drop them so they never block a new login.
+        await a.signOut().catch(() => {})
         return null
       }
     },
