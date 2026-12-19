@@ -159,3 +159,49 @@ describe('POST /suggestions/{id}/response', () => {
     expect((await respond('u1', 'x', { response: 'accepted', userId: 'u2' })).statusCode).toBe(400)
   })
 })
+
+describe('GET /recap', () => {
+  it('401 without a sub; 409 without a profile', async () => {
+    expect((await handler(event('GET /recap'))).statusCode).toBe(401)
+    expect(parse(await handler(event('GET /recap', { sub: 'u1' }))).error.code).toBe(
+      'profile_required',
+    )
+  })
+
+  it("the demo user's season: totals, streaks and earned badges", async () => {
+    seedDemo()
+    const r = parse(await handler(event('GET /recap', { sub: 'u1' })))
+    expect(r).toMatchObject({ seasonStart: '2026-10-01', today: '2026-12-17', currentStreak: 0 })
+    expect(r.sessions).toBe(37)
+    expect(r.bestStreak).toBe(36)
+    const earned = Object.fromEntries(
+      r.badges.map((b: { id: string; earnedOn: string | null }) => [b.id, b.earnedOn]),
+    )
+    expect(earned).toEqual({
+      first_session: '2026-10-01',
+      first_verified_set: null,
+      first_cold_checkin: null,
+      four_week_streak: '2026-10-25',
+      comeback: '2026-12-08',
+    })
+  })
+
+  it("only the caller's records count", async () => {
+    seedDemo('u1')
+    seedDemo('u2')
+    repo.sessions.push(session('u2', '2026-12-16'))
+    expect(parse(await handler(event('GET /recap', { sub: 'u1' }))).sessions).toBe(37)
+  })
+
+  it('the season is at most 180 days: older days are neither loaded nor counted as misses', async () => {
+    repo.profiles.set(
+      'u1',
+      profile('u1', { trainingDays: [1, 2, 4, 5], createdAt: '2025-01-01T00:00:00.000Z' }),
+    )
+    repo.sessions.push(session('u1', '2025-06-02'), session('u1', '2026-12-17'))
+    const r = parse(await handler(event('GET /recap', { sub: 'u1' })))
+    expect(r.seasonStart).toBe(addDays('2026-12-17', -179))
+    expect(r.days).toBe(180)
+    expect(r.sessions).toBe(1)
+  })
+})

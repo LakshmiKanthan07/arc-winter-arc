@@ -1,9 +1,9 @@
-// Route group: GET /insights, POST /suggestions/{id}/response. All values are rule outputs (spec §6), not AI.
+// Route group: GET /insights, GET /recap, POST /suggestions/{id}/response. All values are rule outputs (spec §6), not AI.
 import { SuggestionResponseInput, type Suggestion } from '../../../shared/types'
 import { pickSuggestion } from '../../../shared/rules/suggestion'
 import { HttpError, json, notFound, parseBody, profileRequired, router } from '../_lib/http'
 import type { InsightsRepo } from '../_lib/repos'
-import { loadSummary, refreshMemberStats } from '../_lib/summary'
+import { loadRecap, loadSummary, refreshMemberStats } from '../_lib/summary'
 
 const suggestionView = ({ userId: _owner, ...rest }: Suggestion) => rest
 
@@ -47,6 +47,12 @@ export const makeInsightsHandler = (
         determination: s.determination,
         progress: s.progress,
       })
+    },
+
+    'GET /recap': async ({ userId }) => {
+      const profile = await repo.getProfile(userId)
+      if (!profile) throw profileRequired()
+      return json(200, await loadRecap(repo, profile, now()))
     },
 
     'POST /suggestions/{id}/response': async ({ userId, event }) => {
