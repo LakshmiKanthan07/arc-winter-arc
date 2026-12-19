@@ -1,4 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { ProfileInput as ProfileInputBody, WeightInput } from './types'
+
+const profileBase = {
+  name: 'A',
+  trainingDays: [1],
+  timezone: 'Asia/Kolkata',
+  locationConsent: false,
+  faceConsent: false,
+}
 import {
   GoalInput,
   InviteCode,
@@ -103,5 +112,40 @@ describe('shared/types validation (arc-domain §4)', () => {
   it('still frame size cap', () => {
     expect(StillFrameInput.safeParse({ imageBase64: 'QUJD' }).success).toBe(true)
     expect(StillFrameInput.safeParse({ imageBase64: 'A'.repeat(1_500_000) }).success).toBe(false)
+  })
+})
+
+describe('body details (§6.8)', () => {
+  const year = new Date().getUTCFullYear()
+  it('accepts the spec ranges and one decimal for weight', () => {
+    expect(
+      ProfileInputBody.parse({
+        ...profileBase,
+        heightCm: 100,
+        weightKg: 72.3,
+        birthYear: year - 13,
+        fitnessLevel: 'advanced',
+      }),
+    ).toMatchObject({ weightKg: 72.3 })
+    expect(WeightInput.parse({ localDate: '2026-12-19', weightKg: 350 }).weightKg).toBe(350)
+    expect(WeightInput.parse({ localDate: '2026-12-19', weightKg: 25 }).weightKg).toBe(25)
+  })
+  it.each([
+    { heightCm: 99 },
+    { heightCm: 251 },
+    { weightKg: 24.9 },
+    { weightKg: 350.1 },
+    { weightKg: 72.35 },
+    { birthYear: 1924 },
+    { birthYear: year - 12 },
+    { birthYear: 1999.5 },
+    { fitnessLevel: 'elite' },
+  ])('rejects %o', (bad) => {
+    expect(ProfileInputBody.safeParse({ ...profileBase, ...bad }).success).toBe(false)
+  })
+  it('weight input is strict: no userId or createdAt from the client', () => {
+    expect(
+      WeightInput.safeParse({ localDate: '2026-12-19', weightKg: 70, userId: 'x' }).success,
+    ).toBe(false)
   })
 })

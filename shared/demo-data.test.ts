@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addDays } from './rules/dates'
 import { pickSuggestion } from './rules/suggestion'
 import { DEMO_USER_ID, buildDemoData, demoSummary } from './demo-data'
-import { CheckIn, Goal, Group, GroupMember, Profile, Session } from './types'
+import { CheckIn, Goal, Group, GroupMember, Profile, Session, WeightEntry } from './types'
 
 const today = '2026-12-17'
 const d = buildDemoData(today)
@@ -116,5 +116,21 @@ describe('buildDemoData', () => {
       .filter((x) => !x.verified)
     expect(unverified.length).toBeGreaterThan(0)
     expect(unverified.every((x) => x.unverifiedReason === 'face_mismatch')).toBe(true)
+  })
+  it('§6.8: Arjun has body details and 6 weekly weigh-ins; friends have none', () => {
+    const arjun = d.profiles.find((p) => p.userId === DEMO_USER_ID)!
+    expect(arjun).toMatchObject({ heightCm: 175, birthYear: 1999, fitnessLevel: 'intermediate' })
+    expect(arjun.weightKg).toBeCloseTo(72, 0)
+    expect(d.weights).toHaveLength(6)
+    d.weights.forEach((w) => {
+      WeightEntry.parse(w)
+      expect(w.userId).toBe(DEMO_USER_ID)
+    })
+    const dates = d.weights.map((w) => w.localDate)
+    expect(dates).toEqual([...dates].sort())
+    expect(new Set(dates).size).toBe(6)
+    expect(dates.at(-1)! < today).toBe(true)
+    expect(arjun.weightKg).toBe(d.weights.at(-1)!.weightKg)
+    friends.forEach((f) => expect(f).not.toHaveProperty('heightCm'))
   })
 })

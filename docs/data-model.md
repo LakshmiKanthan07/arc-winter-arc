@@ -44,6 +44,9 @@ Every request path uses `GetItem`, `Query`, `PutItem`, `UpdateItem`, `TransactWr
 | A27 | `POST /face/verify`, `POST /sessions`                                                            | Resolve a liveness session or a set's `faceCheckId` for the caller only        | `GetItem USER#u / FACECHECK#<checkId>` (another user's id → not found)                                                                                                                                                                                                        |
 | A28 | `POST /face/verify`                                                                              | Has liveness passed today?                                                     | `Query pk=USER#u, begins_with(sk,'FACECHECK#<localDate>_')`                                                                                                                                                                                                                   |
 | A29 | after `POST /sessions`, `POST /checkins`, `PUT /goals`, accepted suggestion; leaderboard refresh | Cache the user's leaderboard numbers on every membership (`updateMemberStats`) | `Query index byUser, gsi1pk=USER#u` → `UpdateItem GROUP#g / MEMBER#u SET stats` with `attribute_exists(pk)` (never recreates a removed membership)                                                                                                                            |
+| A30 | `PUT /me/weights` (§6.8)                                                                         | Log a weigh-in; one per local date, a new one replaces it                      | `PutItem USER#u / WEIGHT#<localDate>` (unconditional)                                                                                                                                                                                                                         |
+| A31 | `GET /me/weights` (Progress chart)                                                               | The user's weigh-ins in a date range, oldest first                             | `Query pk=USER#u, sk BETWEEN 'WEIGHT#<from>' AND 'WEIGHT#<to>'`                                                                                                                                                                                                               |
+| A32 | `DELETE /me/weights/{date}`                                                                      | Remove one weigh-in                                                            | `DeleteItem USER#u / WEIGHT#<localDate>` (`ReturnValues ALL_OLD` → found or not)                                                                                                                                                                                              |
 
 ## 2. Item layout
 
@@ -56,6 +59,7 @@ Every request path uses `GetItem`, `Query`, `PutItem`, `UpdateItem`, `TransactWr
 | CheckIn day lock | `USER#<userId>`   | `CHECKIN_DAY#<localDate>`   | —                                                | Written only for a confirmed check-in, in the same transaction; it holds `checkInId`                                                                   |
 | Suggestion       | `USER#<userId>`   | `SUGGESTION#<suggestionId>` | —                                                | `suggestionId = <date>_<random>`, so the ids sort by date (A12) and are directly addressable (A14)                                                     |
 | FaceCheck        | `USER#<userId>`   | `FACECHECK#<checkId>`       | —                                                | `checkId = <localDate>_<uuid>` (liveness sessions: `<localDate>_ls_<rekognitionSessionId>`). Pass/fail + reason only; **expires via TTL after 2 days** |
+| WeightEntry      | `USER#<userId>`   | `WEIGHT#<localDate>`        | —                                                | One per local date (§6.8). `weightKg` only; never shared, never used in rules                                                                          |
 | Group            | `GROUP#<groupId>` | `META`                      | —                                                | `memberCount` (0–20) is guarded by a condition                                                                                                         |
 | GroupMember      | `GROUP#<groupId>` | `MEMBER#<userId>`           | `gsi1pk=USER#<userId>`, `gsi1sk=GROUP#<groupId>` | `displayName` is per group                                                                                                                             |
 | Invite           | `INVITE#<code>`   | `INVITE`                    | —                                                | `groupId`; uniqueness comes from `attribute_not_exists`                                                                                                |
@@ -71,6 +75,7 @@ All additions are in `shared/types.ts`:
 - `Suggestion.proposedWeeklyGoal` (lower_target) and `Suggestion.weekday` (move_day)
 - `GroupMember.stats` (`MemberStats`), the cached leaderboard values
 - `FaceCheck`, a short-lived pass/fail record (TTL)
+- `Profile.heightCm`, `weightKg`, `birthYear`, `fitnessLevel` (§6.8, all optional, metric) and the `WeightEntry` log
 - `Group.memberCount`: used for the 20-member cap.
 - `Session.sets[]`: the embedded `Set` records.
 - `sample: true` on seeded Profile and Group items.
@@ -82,6 +87,7 @@ All additions are in `shared/types.ts`:
 - Group items are read only after the A20 membership check.
 - The leaderboard returns only `displayName`, `streak`, `consistencyPct` and `determinationScore`.
 - No face images and no coordinate trails are stored. `faceId` is the only biometric reference.
+- Body details and weigh-ins live only in the user's own partition. They never go into `MemberStats`, the leaderboard or any group read, and `deleteAllForUser` removes them with the rest of `USER#u`.
 
 ## 4. Known trade-offs
 
@@ -100,6 +106,7 @@ Reads return `undefined` when an item is missing. Import everything from `_lib/d
 | CheckIn    | `putCheckIn` → `'saved' \| 'already_checked_in_today'`, `getCheckIn`, `listCheckIns(userId, {from, to})`                                                                                                                                     | A7–A9           |
 | Suggestion | `putSuggestion`, `getSuggestion`, `getLatestSuggestion`, `respondToSuggestion` → `ok \| not_found \| already_answered`                                                                                                                       | A12–A14         |
 | Group      | `createGroup(group, owner)` → `false` on invite clash, `getGroupIdByInvite`, `getGroup`, `getMember`, `listMembers`, `joinGroup(member)` → `joined \| already_member \| full`, `listMyGroups`, `removeGroupMember` → `false` if not a member | A17–A24         |
+| Weight     | `putWeight` (same-day overwrite), `listWeights(userId, {from, to})`, `deleteWeight(userId, localDate)` → `false` if none                                                                                                                     | A30–A32         |
 | Account    | `deleteAllForUser` (leaves every group, then deletes the whole `USER#` partition; safe to re-run)                                                                                                                                            | A25             |
 | Ids        | `newDatedId(date)` for `checkInId` and `suggestionId`                                                                                                                                                                                        | —               |
 
