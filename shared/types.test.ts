@@ -139,6 +139,7 @@ describe('body details (§6.8)', () => {
     { birthYear: 1924 },
     { birthYear: year - 12 },
     { birthYear: 1999.5 },
+    { heightCm: 175.5 },
     { fitnessLevel: 'elite' },
   ])('rejects %o', (bad) => {
     expect(ProfileInputBody.safeParse({ ...profileBase, ...bad }).success).toBe(false)
