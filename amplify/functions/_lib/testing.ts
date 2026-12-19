@@ -9,18 +9,25 @@ import type {
   Profile,
   Session,
   Suggestion,
+  WeightEntry,
 } from '../../../shared/types'
 import type { HttpEvent, HttpResult } from './http'
 
 export const event = (
   routeKey: string,
-  opts: { sub?: string; body?: unknown; query?: Record<string, string> } = {},
+  opts: {
+    sub?: string
+    body?: unknown
+    query?: Record<string, string>
+    path?: Record<string, string>
+  } = {},
 ): HttpEvent => ({
   routeKey,
   ...(opts.body !== undefined && {
     body: typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body),
   }),
   ...(opts.query && { queryStringParameters: opts.query }),
+  ...(opts.path && { pathParameters: opts.path }),
   requestContext:
     opts.sub === undefined ? {} : { authorizer: { jwt: { claims: { sub: opts.sub } } } },
 })
@@ -47,6 +54,7 @@ export const memoryRepo = () => {
   const checkIns: CheckIn[] = []
   const suggestions: Suggestion[] = []
   const faceChecks: FaceCheck[] = []
+  const weights: WeightEntry[] = []
   const groups = new Map<string, Group>()
   const invites = new Map<string, string>()
   const members: GroupMember[] = []
@@ -97,10 +105,25 @@ export const memoryRepo = () => {
     faceChecks,
     deleteAllForUser: async (userId: string) => {
       profiles.delete(userId)
-      for (const xs of [goals, sessions, checkIns, suggestions, faceChecks] as {
+      for (const xs of [goals, sessions, checkIns, suggestions, faceChecks, weights] as {
         userId: string
       }[][])
         for (let i = xs.length - 1; i >= 0; i--) if (xs[i]!.userId === userId) xs.splice(i, 1)
+    },
+    weights,
+    putWeight: async (w: WeightEntry) => {
+      const i = weights.findIndex((x) => x.userId === w.userId && x.localDate === w.localDate)
+      if (i >= 0) weights.splice(i, 1)
+      weights.push(w)
+    },
+    listWeights: async (userId: string, r: { from: string; to: string }) =>
+      weights
+        .filter((w) => w.userId === userId && w.localDate >= r.from && w.localDate <= r.to)
+        .sort((a, b) => a.localDate.localeCompare(b.localDate)),
+    deleteWeight: async (userId: string, date: string) => {
+      const i = weights.findIndex((x) => x.userId === userId && x.localDate === date)
+      if (i >= 0) weights.splice(i, 1)
+      return i >= 0
     },
     putFaceCheck: async (c: FaceCheck) => void faceChecks.push(c),
     getFaceCheck: async (userId: string, id: string) =>

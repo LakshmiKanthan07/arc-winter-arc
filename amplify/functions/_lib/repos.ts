@@ -10,6 +10,7 @@ import type {
   Profile,
   Session,
   Suggestion,
+  WeightEntry,
 } from '../../../shared/types'
 
 export interface ProfileRepo extends StatsRepo {
@@ -18,6 +19,9 @@ export interface ProfileRepo extends StatsRepo {
   addGoal(goal: Goal): Promise<void>
   getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
   deleteAllForUser(userId: string): Promise<void>
+  putWeight(entry: WeightEntry): Promise<void>
+  listWeights(userId: string, range: { from: string; to: string }): Promise<WeightEntry[]>
+  deleteWeight(userId: string, localDate: string): Promise<boolean>
 }
 
 export interface FaceCheckRepo {

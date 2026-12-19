@@ -205,3 +205,23 @@ describe('GET /recap', () => {
     expect(r.sessions).toBe(1)
   })
 })
+
+describe('GET /recap: body details never on the share card (spec §6.8)', () => {
+  it('no body field even when the profile has all of them', async () => {
+    seedDemo()
+    repo.profiles.set(
+      'u1',
+      profile('u1', {
+        trainingDays: [1, 2, 4, 5],
+        createdAt: '2026-10-01T00:00:00.000Z',
+        heightCm: 175,
+        weightKg: 70.5,
+        birthYear: 1998,
+        fitnessLevel: 'advanced',
+      }),
+    )
+    const res = await handler(event('GET /recap', { sub: 'u1' }))
+    expect(res.statusCode).toBe(200)
+    expect(res.body).not.toMatch(/heightCm|weightKg|birthYear|fitnessLevel|bmi|weights/)
+  })
+})

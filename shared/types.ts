@@ -29,7 +29,7 @@ export const TrainingDays = z
 export const Score1to5 = z.int().min(1).max(5)
 export const SleepHours = z.number().min(0).max(14).multipleOf(0.5)
 /** Body details (§6.8), all optional and always metric. Never shared, never used in rules. */
-export const HeightCm = z.number().min(100).max(250)
+export const HeightCm = z.int().min(100).max(250)
 export const WeightKg = z.number().min(25).max(350).multipleOf(0.1)
 export const BirthYear = z
   .int()

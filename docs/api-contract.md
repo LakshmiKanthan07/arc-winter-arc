@@ -100,6 +100,17 @@ Request:
 | `timezone`                       | valid IANA zone                           |
 | `locationConsent`, `faceConsent` | boolean, required (explicit opt-in, DPDP) |
 
+**Body details (spec §6.8), all optional.** Leave a field out to keep its stored value; send `null` to clear it. Saving `weightKg` here does **not** add a weight-log entry.
+
+| Field          | Rule                                                        |
+| -------------- | ----------------------------------------------------------- |
+| `heightCm`     | integer 100–250, or `null`                                  |
+| `weightKg`     | number 25–350, at most one decimal place, or `null`         |
+| `birthYear`    | integer 1925 to (current year − 13), or `null`              |
+| `fitnessLevel` | `"beginner"` \| `"intermediate"` \| `"advanced"`, or `null` |
+
+Anything outside these rules is a `400 validation_failed`. The UI may show lb and ft-in (`shared/rules/body.ts` has the conversions), but it always sends metric.
+
 Response `200`:
 
 ```json
@@ -113,12 +124,19 @@ Response `200`:
     "gymSaved": false,
     "gymRadiusM": 150,
     "faceEnrolled": false,
-    "createdAt": "2026-12-17T06:41:00.000Z"
+    "createdAt": "2026-12-17T06:41:00.000Z",
+    "heightCm": 175,
+    "weightKg": 70.5,
+    "birthYear": 1998,
+    "fitnessLevel": "beginner",
+    "bmi": 23
   }
 }
 ```
 
-Server-computed: `gymSaved`, `gymRadiusM`, `faceEnrolled`, `createdAt` (kept from first write). Raw gym coordinates and `faceId` are never returned.
+The four body fields are always present (`null` when unset). `bmi` is server-computed with `shared/rules/body.ts` `bmi()`: `weightKg / (heightCm / 100)²`, one decimal. It is `null` when height or weight is missing, or when the user is under 18. Age is taken from the birth year only, as the age reached this calendar year in the user's timezone: born 2008 counts as 18 in 2026. An unknown birth year still shows BMI. When `birthYear` is set and the user is under 18, the UI shows the "adult BMI doesn't apply" note instead (`bmiApplies()`). No categories, colours or verdicts. The starting rep target for Live set is `suggestedTarget(exercise, fitnessLevel)` in `shared/rules/body.ts`, computed in the client.
+
+Server-computed: `gymSaved`, `gymRadiusM`, `faceEnrolled`, `createdAt` (kept from first write), `bmi`. Raw gym coordinates and `faceId` are never returned.
 Side effects: setting `locationConsent: false` clears the saved gym. Setting `faceConsent: false` while enrolled deletes the face from the collection.
 
 ### `GET /profile` — Day 1
@@ -164,9 +182,39 @@ Request: `{ "lat": 13.0827, "lng": 80.2707, "accuracyM": 18 }` — lat −90..90
 Response `200`: `{ "gymSaved": true, "gymRadiusM": 150 }`.
 Errors: `403 consent_required`, `409 profile_required`, `422 low_accuracy` (accuracy ≥ 100 m).
 
+### Weight log (spec §6.8)
+
+At most one weigh-in per local date. Own data only: the user comes from the token, and there is no other user's log to address. `GET` and `PUT` need a profile for the timezone; without one they return `409 profile_required`. There are no targets, streaks or points for weighing in.
+
+#### `GET /weights?from=YYYY-MM-DD&to=YYYY-MM-DD`
+
+Both are optional; the defaults are `to` = today and `from` = today − 365 days. Both must be valid dates with `from` ≤ `to`, else `400 validation_failed`.
+
+Response `200`, oldest first:
+
+```json
+{
+  "weights": [
+    { "date": "2026-12-01", "weightKg": 71.2 },
+    { "date": "2026-12-15", "weightKg": 70.5 }
+  ]
+}
+```
+
+#### `PUT /weights/{date}`
+
+Request `{ "weightKg": 70.5 }`: 25–350 with at most one decimal place; no other keys. This creates the entry for that local date, or replaces it. Response `200 { "weight": { "date": "2026-12-15", "weightKg": 70.5 } }`.
+
+- `400 validation_failed`: the path date isn't `YYYY-MM-DD`, or the body is invalid.
+- `400 date_out_of_range`: the date is after today, or more than 365 days before today, in the user's timezone.
+
+#### `DELETE /weights/{date}`
+
+Removes that date's entry. Response `204`; it is also `204` when there was no entry. `400 validation_failed` for a bad date.
+
 ### `DELETE /me` — Implemented (F17)
 
-Deletes the face from the Rekognition collection, every group membership (deleting groups left empty), and all Profile/Goal/Session/Set/CheckIn/Suggestion records. Response `204`, no body. The Cognito account is then deleted by the client with Amplify `deleteUser()`.
+Deletes the face from the Rekognition collection, every group membership (deleting groups left empty), and all Profile/Goal/Session/Set/CheckIn/Suggestion/**Weight** records, including the body fields on the profile. Response `204`, no body. The Cognito account is then deleted by the client with Amplify `deleteUser()`.
 
 ---
 
@@ -514,6 +562,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-19 — v1.15: body details (spec §6.8). `PUT/GET /profile` add `heightCm`, `weightKg`, `birthYear` and `fitnessLevel` (optional; `null` clears) plus a server-computed `bmi`. New `GET /weights`, `PUT /weights/{date}` and `DELETE /weights/{date}`. `DELETE /me` also removes weights. Body fields never appear on the leaderboard, group or recap responses.
 - 2026-12-19 — v1.14: new `GET /recap` (Winter Arc season recap + 5 milestone badges), approved by the human as an addition beyond spec v1.
 - 2026-12-18 — v1.13: Cognito password policy and user-enumeration protection pinned in code (security scan SEC-003/SEC-006); no API shape change.
 - 2026-12-18 — v1.12: face checks are single-use across posts; new reason `check_reused`; verified sets return `faceCheckId` (QA B1).
