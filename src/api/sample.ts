@@ -1,5 +1,6 @@
 // Sample data for the mock adapter (labelled sample in the UI).
 // shortcut: hand-rolled until data-dynamo's buildDemoData() reaches main; swap it in then.
+import type { SeasonRecap } from '../../shared/rules/recap'
 import type {
   CheckIn,
   GroupSummary,
@@ -187,5 +188,34 @@ export function sampleLeaderboard(g: GroupSummary, metric: LeaderboardMetric): L
     group: { groupId: g.groupId, name: g.name, memberCount: rows.length },
     metric,
     entries: sorted.map((r, i) => ({ ...r, rank: i + 1 })),
+  }
+}
+
+/** Mock GET /recap: a sample season (the contract's example, with some sets and check-ins). */
+export function sampleRecap(): SeasonRecap {
+  return {
+    seasonStart: '2026-10-01',
+    today: '2026-12-17',
+    days: 78,
+    sessions: 37,
+    minutes: 1480,
+    plannedDays: 44,
+    completedPlannedDays: 37,
+    consistencyPct: 84.1,
+    bestStreak: 12,
+    currentStreak: 4,
+    reps: 2140,
+    verifiedSets: 18,
+    bestSet: { exercise: 'squat', reps: 25 },
+    checkIns: 21,
+    determinationPoints: 46,
+    coldestCheckIn: { date: '2026-12-09', feelsLikeC: 4 },
+    badges: [
+      { id: 'first_session', earnedOn: '2026-10-01' },
+      { id: 'first_verified_set', earnedOn: '2026-10-14' },
+      { id: 'first_cold_checkin', earnedOn: '2026-11-20' },
+      { id: 'four_week_streak', earnedOn: null },
+      { id: 'comeback', earnedOn: '2026-12-08' },
+    ],
   }
 }

@@ -1,4 +1,11 @@
-import { sampleCheckIn, sampleInsights, sampleLeaderboard, sampleSessions } from './sample'
+import {
+  sampleCheckIn,
+  sampleInsights,
+  sampleLeaderboard,
+  sampleRecap,
+  sampleSessions,
+} from './sample'
+import type { SeasonRecap } from '../../shared/rules/recap'
 import type {
   CheckIn,
   FaceCheck,
@@ -29,6 +36,8 @@ export interface ApiClient {
   postSession(body: SessionInput): Promise<Session>
   getSessions(): Promise<Session[]>
   getInsights(): Promise<Insights>
+  /** The season recap and the five badges (GET /recap). Nothing private: safe to share. */
+  getRecap(): Promise<SeasonRecap>
   respondSuggestion(id: string, response: Exclude<SuggestionResponse, 'pending'>): Promise<void>
   createLivenessSession(): Promise<{ sessionId: string; region: string }>
   enrollFace(sessionId: string): Promise<void>
@@ -107,6 +116,7 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
     postSession: async (b) => (await call<{ session: Session }>('POST', '/sessions', b)).session,
     getSessions: async () => (await call<{ sessions: Session[] }>('GET', '/sessions')).sessions,
     getInsights: () => call('GET', '/insights'),
+    getRecap: () => call('GET', '/recap'),
     respondSuggestion: (sid, response) =>
       call('POST', `/suggestions/${id(sid)}/response`, { response }),
     createLivenessSession: () => call('POST', '/face/liveness-session', {}),
@@ -127,6 +137,7 @@ export function mockClient(
   opts: {
     delayMs?: number
     insights?: () => Insights
+    recap?: () => SeasonRecap
     /** Demo: the teammate is holding the phone, so face checks fail. */
     faceMismatch?: () => boolean
     /** Demo mode: opted in to location and face, gym saved, face enrolled, sample group joined. */
@@ -135,6 +146,7 @@ export function mockClient(
 ): ApiClient {
   const wait = () => new Promise<void>((r) => setTimeout(r, opts.delayMs ?? 300))
   const insights = opts.insights ?? sampleInsights
+  const recap = opts.recap ?? sampleRecap
   const demo = opts.demoName !== undefined
   let profile: Profile = {
     name: opts.demoName ?? 'Aria (sample)',
@@ -231,6 +243,10 @@ export function mockClient(
     async getSessions() {
       await wait()
       return sessions
+    },
+    async getRecap() {
+      await wait()
+      return recap()
     },
     async getInsights() {
       await wait()

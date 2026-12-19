@@ -112,3 +112,19 @@ test('accepting a lower target appends a goal and lowers weeklyCap', async () =>
   await api.respondSuggestion(sg.suggestionId, 'accepted')
   expect((await api.getInsights()).determination.weeklyCap).toBe(sg.proposedWeeklyGoal)
 })
+
+test('demo recap uses the shared seasonRecap rule over the sample season', async () => {
+  const api = demoClient({ delayMs: 0, today: () => '2026-12-17' })
+  const r = await api.getRecap()
+  expect(r.today).toBe('2026-12-17')
+  expect(r.badges.map((b) => b.id)).toEqual([
+    'first_session',
+    'first_verified_set',
+    'first_cold_checkin',
+    'four_week_streak',
+    'comeback',
+  ])
+  expect(r.sessions).toBeGreaterThan(0)
+  // Same counting as Home: the recap's current streak matches insights for the same day.
+  expect(r.currentStreak).toBe((await api.getInsights()).streak)
+})

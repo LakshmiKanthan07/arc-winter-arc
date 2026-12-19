@@ -16,6 +16,7 @@ import { Onboarding } from './screens/Onboarding'
 import { Setup } from './screens/Setup'
 import { CheckIn } from './screens/CheckIn'
 import { Settings } from './screens/Settings'
+import { Recap } from './screens/Recap'
 import { GroupBoard, Groups } from './screens/Groups'
 
 // Heavy screens (Recharts, MediaPipe) load on demand.
@@ -66,6 +67,7 @@ export function AppRoutes() {
           <Route path="log" element={<LogWorkout />} />
           <Route path="checkin" element={<CheckIn />} />
           <Route path="progress" element={<Progress />} />
+          <Route path="recap" element={<Recap />} />
           <Route path="live" element={<LiveSet />} />
           <Route path="groups" element={<Groups />} />
           <Route path="groups/:id" element={<GroupBoard />} />
