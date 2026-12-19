@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { pickSuggestion, type SuggestionInput } from '../../../shared/rules/suggestion'
 
-// Spec §6.2. Priority: pain → returning after a break → low energy/sleep → no time → missed day →
-// low completion. Base input fires nothing.
+// Spec §6.2 (as changed by §6.9). Priority: pain → returning after a break → low sleep → no time →
+// missed day → low completion. Base input fires nothing. Energy no longer exists.
 const none: SuggestionInput = {
-  latestEnergy: 4,
   latestSleep: 8,
   missedPlannedDates: [],
   lowCompletion: false,
@@ -25,10 +24,6 @@ describe('pickSuggestion — each signal alone', () => {
   })
   it('6 days off → no restart suggestion', () => {
     expect(pick({ gapDaysBeforeLatest: 6 })).toBeNull()
-  })
-  it('energy 2 → lighter_or_rest; energy 3 → nothing', () => {
-    expect(pick({ latestEnergy: 2 })?.type).toBe('lighter_or_rest')
-    expect(pick({ latestEnergy: 3 })).toBeNull()
   })
   it('sleep 5.5 h → lighter_or_rest; 6 h → nothing', () => {
     expect(pick({ latestSleep: 5.5 })?.type).toBe('lighter_or_rest')
@@ -57,7 +52,6 @@ describe('pickSuggestion — each signal alone', () => {
 describe('pickSuggestion — priority order', () => {
   const all: Partial<SuggestionInput> = {
     gapDaysBeforeLatest: 10,
-    latestEnergy: 1,
     latestSleep: 4,
     latestReason: 'no_time',
     missedPlannedDates: twoMondays,
@@ -84,23 +78,22 @@ describe('pickSuggestion — priority order', () => {
       /qualified professional/,
     )
   })
-  it('break beats low energy', () => {
+  it('break beats low sleep', () => {
     expect(pick(all)?.type).toBe('restart_gradually')
   })
-  it('low energy beats no time', () => {
+  it('low sleep beats no time', () => {
     expect(pick({ ...all, gapDaysBeforeLatest: undefined })?.type).toBe('lighter_or_rest')
   })
   it('no time beats missed day', () => {
-    expect(
-      pick({ ...all, gapDaysBeforeLatest: undefined, latestEnergy: 4, latestSleep: 8 })?.type,
-    ).toBe('shorter_workout')
+    expect(pick({ ...all, gapDaysBeforeLatest: undefined, latestSleep: 8 })?.type).toBe(
+      'shorter_workout',
+    )
   })
   it('missed day beats low completion', () => {
     expect(
       pick({
         ...all,
         gapDaysBeforeLatest: undefined,
-        latestEnergy: 4,
         latestSleep: 8,
         latestReason: undefined,
       })?.type,

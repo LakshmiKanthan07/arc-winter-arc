@@ -5,7 +5,7 @@ import { days } from './days'
 // Spec §6.1 / §13. Planned days in a 14-day window are at most 14, so 49 % and 74 % can't be made
 // exactly; these use the nearest ratios either side of each threshold. Each case also pins the stats,
 // so a wrong pattern can't pass by accident.
-const risk = (pattern: string, extra: { weeklyMotivation?: number[]; historyDays?: number } = {}) =>
+const risk = (pattern: string, extra: { historyDays?: number } = {}) =>
   computeRisk({ days: days(pattern), historyDays: 28, ...extra })
 
 describe('computeRisk — completion thresholds', () => {
@@ -77,25 +77,9 @@ describe('computeRisk — rest days and unplanned sessions', () => {
   })
 })
 
-describe('computeRisk — motivation trend', () => {
-  const full = 'x.x.x.x.x.x.x.'
-
-  it('weekly motivation 4 → 3 → 2 (down 2 weeks running) with 100 % done → moderate', () => {
-    const r = risk(full, { weeklyMotivation: [4, 3, 2] })
-    expect(r.level).toBe('moderate')
-    expect(r.reasons.join(' ')).toMatch(/motivation/i)
-  })
-
-  it('only 2 weeks of data (4 → 3) → trend does not fire → low', () => {
-    expect(risk(full, { weeklyMotivation: [4, 3] }).level).toBe('low')
-  })
-
-  it('down one week then flat (4 → 3 → 3) → low', () => {
-    expect(risk(full, { weeklyMotivation: [4, 3, 3] }).level).toBe('low')
-  })
-
-  it('uses the latest 3 weeks: 5 → 2 → 3 → 2 → low (last two are not both drops)', () => {
-    expect(risk(full, { weeklyMotivation: [5, 2, 3, 2] }).level).toBe('low')
+describe('computeRisk — no motivation trigger (§6.9 removed it)', () => {
+  it('100 % done → low with no reasons; nothing reads motivation any more', () => {
+    expect(risk('x.x.x.x.x.x.x.')).toMatchObject({ level: 'low', reasons: [] })
   })
 })
 
@@ -110,9 +94,9 @@ describe('computeRisk — history and combining', () => {
   })
 
   it('several triggers → highest level, every fired reason returned', () => {
-    const r = risk('oooxoxoxxxxooo', { weeklyMotivation: [4, 3, 2] })
+    const r = risk('oooxoxoxxxxooo')
     expect(r.stats).toMatchObject({ plannedDays: 14, completedDays: 6, missedInARow: 3 })
     expect(r.level).toBe('high')
-    expect(r.reasons).toHaveLength(3)
+    expect(r.reasons).toHaveLength(2)
   })
 })
