@@ -169,4 +169,23 @@ describe('amplify/backend.ts synth (no AWS credentials)', () => {
     })
     auth.resourceCountIs('AWS::Cognito::IdentityPool', 1)
   })
+
+  it('Cognito: password policy matches the sign-up form; no user enumeration (SEC-003/006)', () => {
+    const auth = stack('auth')
+    auth.resourceCountIs('AWS::Cognito::UserPool', 1)
+    auth.hasResourceProperties('AWS::Cognito::UserPool', {
+      Policies: {
+        PasswordPolicy: {
+          MinimumLength: 8,
+          RequireUppercase: true,
+          RequireLowercase: true,
+          RequireNumbers: true,
+          RequireSymbols: true,
+        },
+      },
+    })
+    const clients = ofType('auth', 'AWS::Cognito::UserPoolClient')
+    expect(clients.length).toBeGreaterThan(0)
+    for (const [, c] of clients) expect(c.Properties.PreventUserExistenceErrors).toBe('ENABLED')
+  })
 })

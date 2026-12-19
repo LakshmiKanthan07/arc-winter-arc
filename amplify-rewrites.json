@@ -1,0 +1,7 @@
+[
+  {
+    "source": "</^\\/(auth|onboarding|setup|log|checkin|progress|live|groups|groups\\/[A-Za-z0-9_-]+|settings)\\/?$/>",
+    "target": "/index.html",
+    "status": "200"
+  }
+]

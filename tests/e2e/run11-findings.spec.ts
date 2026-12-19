@@ -119,10 +119,6 @@ test.describe('Run 11 findings', () => {
   test('R11-5: a session on an unplanned day counts in "sessions this week" (spec §6.3)', async ({
     page,
   }) => {
-    test.fail(
-      true,
-      'R11-5 open (backend-api insights week / frontend-ui Home): unplanned day stays "rest"',
-    )
     // Friday: a rest day for the demo user (Mon, Tue, Thu, Sat).
     await page.clock.setFixedTime(new Date('2026-12-18T10:00:00+05:30'))
     await demoHome(page)

@@ -93,10 +93,9 @@ npx ampx sandbox delete --profile arc-dev
 
 - [ ] Amplify console → **Create app → GitHub** → `LakshmiKanthan07/arc-winter-arc`, branch `main`, in the same region. It picks up **`amplify.yml`** from the repo: `npm ci`, then `ampx pipeline-deploy`, then `npm run build`, serving `dist/` on Node 22.
 - [ ] **Environment variables:** `ARC_ALLOWED_ORIGINS` = `https://main.<appId>.amplifyapp.com` (plus any custom domain, comma-separated). The `<appId>` is in the app's URL; set the variable, then **Redeploy this version**.
-- [ ] **Rewrites and redirects** → add a rule so deep links like `/live` load (this is a console setting; `amplify.yml` can't hold it):
-  - Source: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|wasm|task)$)([^.]+$)/>`
-  - Target: `/index.html`
-  - Type: `200 (Rewrite)`
+- [ ] **Rewrites and redirects** (a console/CLI setting; `amplify.yml` can't hold it). Rules live in `amplify-rewrites.json`: only the app's own routes rewrite to `/index.html` (200). There is deliberately no catch-all: Amplify serves its own 404 for anything else (SEC-005). Amplify's `404` rule type redirects (302) to a page that answers 200, so don't use it. Apply with:
+      `aws amplify update-app --app-id <appId> --custom-rules file://amplify-rewrites.json`
+      When you add a route in `src/App.tsx`, add it to the first rule too.
 - [ ] Run section D against the hosted URL. Branch deploys **keep** the table on delete.
 
 ## What the deploy creates

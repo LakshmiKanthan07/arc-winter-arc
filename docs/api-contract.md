@@ -8,6 +8,7 @@ Each route says **Day 1** / **Implemented** when built on `agent/backend`; a day
 
 - **Base URL:** the HTTP API URL from `amplify_outputs.json` → `custom.API.arcApi.endpoint` (no trailing slash).
 - **Auth:** every route needs `Authorization: Bearer <Cognito ID token>`. API Gateway's JWT authoriser rejects missing/invalid tokens with `401` _before_ the Lambda runs (that body is API Gateway's `{"message":"Unauthorized"}`, not our error shape). The user ID is always the token `sub`; it is never read from the body, path or query.
+- **Accounts (Cognito, pinned in `amplify/backend.ts`, asserted by `amplify/backend.synth.test.ts`):** passwords need 8+ characters with an uppercase letter, a lowercase letter, a number and a symbol, the same rule as the sign-up form (`src/forms` `newPasswordSchema`), enforced by Cognito itself, not only the form. The app client has `PreventUserExistenceErrors: ENABLED`, so sign-in and password-reset answers don't reveal whether an email has an account.
 - **JSON:** request and response bodies are `application/json`. Bodies are validated with Zod; **unknown keys are rejected** (`400 validation_failed`). That includes server-computed fields: sending `userId`, `verified`, `unverifiedReason`, `confirmed`, `points`, `riskLevel`, `faceId` or `livenessPassed` is a `400`.
 - **Dates:** `YYYY-MM-DD` in the user's own timezone (from the profile). Timestamps: ISO 8601 UTC (`2026-12-17T06:41:00.000Z`).
 - **CORS:** allowed origins are the Amplify Hosting domain and `https://localhost:5173` / `http://localhost:5173` in dev.
@@ -460,6 +461,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-18 — v1.13: Cognito password policy and user-enumeration protection pinned in code (security scan SEC-003/SEC-006); no API shape change.
 - 2026-12-18 — v1.12: face checks are single-use across posts; new reason `check_reused`; verified sets return `faceCheckId` (QA B1).
 - 2026-12-18 — v1.11: leaderboard streak/consistency count verified sessions only (QA B3).
 - 2026-12-18 — v1.10: POST /sessions accepts only today and yesterday (QA B2; default pending the human).
