@@ -12,6 +12,7 @@ import type {
   MemberStats,
   Profile,
   Session,
+  WeightEntry,
   WorkoutSet,
 } from './types'
 
@@ -22,6 +23,8 @@ export interface DemoData {
   checkIns: CheckIn[]
   group: Group
   members: GroupMember[]
+  /** Arjun's weekly weigh-ins (§6.8), oldest first. */
+  weights: WeightEntry[]
 }
 
 export const DEMO_USER_ID = 'sample-user-arjun'
@@ -35,6 +38,9 @@ const WEEKS = 7
  * and the misses are too broad for move_day.
  */
 const ARJUN_WEEKS = [4, 4, 4, 4, 2, 1, 1]
+
+/** Small neutral fluctuations around 72 kg; no trend, no target (§6.8). */
+const DEMO_WEIGHTS_KG = [72.4, 72.1, 72.6, 71.9, 72.3, 72.0]
 
 const at = (date: string, hhmm: string): string => `${date}T${hhmm}:00.000+05:30`
 
@@ -116,6 +122,7 @@ export function buildDemoData(
       sample: true,
     },
     members: [],
+    weights: [],
   }
 
   for (const p of people(today, demoUserId)) {
@@ -132,8 +139,21 @@ export function buildDemoData(
       locationConsent: true,
       faceConsent: true,
       createdAt,
+      // §6.8 body details on Arjun only, so demo mode shows BMI and the weight chart.
+      ...(isDemoUser && {
+        heightCm: 175,
+        weightKg: DEMO_WEIGHTS_KG.at(-1)!,
+        birthYear: 1999,
+        fitnessLevel: 'intermediate' as const,
+      }),
       sample: true,
     })
+    if (isDemoUser) {
+      data.weights = DEMO_WEIGHTS_KG.map((weightKg, i) => {
+        const localDate = addDays(today, -1 - 7 * (DEMO_WEIGHTS_KG.length - 1 - i))
+        return { userId: p.userId, localDate, weightKg, createdAt: at(localDate, '07:05') }
+      })
+    }
     data.goals.push({
       userId: p.userId,
       effectiveFrom: start,

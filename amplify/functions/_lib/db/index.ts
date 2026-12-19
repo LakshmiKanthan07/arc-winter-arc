@@ -11,6 +11,7 @@ export * from './checkins'
 export * from './suggestions'
 export * from './groups'
 export * from './facechecks'
+export * from './weights'
 
 // ---------- Profile ----------
 

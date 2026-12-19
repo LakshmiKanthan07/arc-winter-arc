@@ -27,6 +27,7 @@ export function toItems(d: DemoData): Record<string, unknown>[] {
     { ...d.group, ...keys.group(d.group.groupId) },
     { pk: keys.invite(d.group.inviteCode).pk, sk: 'INVITE', groupId: d.group.groupId },
     ...d.members.map((m) => ({ ...m, ...keys.member(m.groupId, m.userId) })),
+    ...d.weights.map((w) => ({ ...w, ...keys.weight(w.userId, w.localDate) })),
   ]
 }
 

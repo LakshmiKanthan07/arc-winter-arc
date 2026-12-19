@@ -28,6 +28,14 @@ export const TrainingDays = z
 
 export const Score1to5 = z.int().min(1).max(5)
 export const SleepHours = z.number().min(0).max(14).multipleOf(0.5)
+/** Body details (§6.8), all optional and always metric. Never shared, never used in rules. */
+export const HeightCm = z.number().min(100).max(250)
+export const WeightKg = z.number().min(25).max(350).multipleOf(0.1)
+export const BirthYear = z
+  .int()
+  .min(1925)
+  .refine((y) => y <= new Date().getUTCFullYear() - 13, 'birthYear must be at least 13 years ago')
+export const FitnessLevel = z.enum(['beginner', 'intermediate', 'advanced'])
 export const Reps = z.int().min(0).max(500)
 export const WeeklyGoal = z.int().min(1).max(7)
 export const DailyGoal = z.int().min(1).max(30)
@@ -105,8 +113,20 @@ export const Profile = z.strictObject({
   locationConsent: z.boolean(),
   faceConsent: z.boolean(),
   createdAt: Timestamp,
+  heightCm: HeightCm.optional(),
+  weightKg: WeightKg.optional(),
+  birthYear: BirthYear.optional(),
+  fitnessLevel: FitnessLevel.optional(),
   /** Seed/demo records only. */
   sample: z.literal(true).optional(),
+})
+
+/** One weigh-in per local date (§6.8); a new one for the same date replaces it. */
+export const WeightEntry = z.strictObject({
+  userId: z.string().min(1),
+  localDate: LocalDate,
+  weightKg: WeightKg,
+  createdAt: Timestamp,
 })
 
 const goalShape = {
@@ -245,7 +265,13 @@ export const ProfileInput = z.strictObject({
   timezone: Timezone,
   locationConsent: z.boolean(),
   faceConsent: z.boolean(),
+  heightCm: HeightCm.optional(),
+  weightKg: WeightKg.optional(),
+  birthYear: BirthYear.optional(),
+  fitnessLevel: FitnessLevel.optional(),
 })
+
+export const WeightInput = z.strictObject({ localDate: LocalDate, weightKg: WeightKg })
 
 export const GoalInput = z.strictObject(goalShape).refine(weeklyGoalFits, weeklyGoalMsg)
 
@@ -316,6 +342,9 @@ export type GroupMember = z.infer<typeof GroupMember>
 export type MemberStats = z.infer<typeof MemberStats>
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntry>
 export type FaceCheck = z.infer<typeof FaceCheck>
+export type WeightEntry = z.infer<typeof WeightEntry>
+export type WeightInput = z.infer<typeof WeightInput>
+export type FitnessLevel = z.infer<typeof FitnessLevel>
 
 export type ProfileInput = z.infer<typeof ProfileInput>
 export type GoalInput = z.infer<typeof GoalInput>
