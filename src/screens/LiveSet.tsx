@@ -76,6 +76,7 @@ export function LiveSet() {
   const [reps, setReps] = useState(0)
   const [counted, setCounted] = useState(0)
   const [issue, setIssue] = useState<TrackState['issue']>(null)
+  const [outOfView, setOutOfView] = useState(false)
   const [run, setRun] = useState<Run>(emptyRun)
   const [face, setFace] = useState<Face>({ status: 'none' })
   const [note, setNote] = useState<string | null>(null)
@@ -116,6 +117,7 @@ export function LiveSet() {
     setReps(0)
     setCounted(0)
     setIssue(null)
+    setOutOfView(false)
     setRun(emptyRun)
     setFace({ status: 'none' })
     setNote(null)
@@ -233,6 +235,7 @@ export function LiveSet() {
         trackRef.current = t
         if (t.repNow) showRep(t.reps)
         if (t.issue) setIssue(t.issue)
+        setOutOfView(t.outOfView) // same value: React skips the re-render
       }
       rafRef.current = requestAnimationFrame(loop)
     }
@@ -439,6 +442,15 @@ export function LiveSet() {
         >
           {phase === 'starting' ? '…' : reps}
         </p>
+        {phase === 'live' && outOfView && (
+          <p
+            role="status"
+            data-testid="out-of-view"
+            className="absolute inset-x-4 top-1/3 rounded-lg bg-navy/80 p-2 text-center text-white"
+          >
+            Step back so your whole body is in view
+          </p>
+        )}
         {phase === 'starting' && (
           <p className="absolute inset-x-0 top-1/2 text-center text-white" role="status">
             Starting camera and pose model…

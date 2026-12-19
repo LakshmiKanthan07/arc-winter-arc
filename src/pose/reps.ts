@@ -38,22 +38,57 @@ const JOINTS: Record<Exercise, [number, number, number][]> = {
   ],
 }
 
+/** Below this a landmark is treated as a guess (MediaPipe invents joints when nobody is there). */
+export const MIN_VISIBILITY = 0.7
+
+const vis = (p: Point | undefined) => (p ? (p.visibility ?? 1) : 0)
+
+/** Index into JOINTS of the better-visible side, or null if neither side is clear enough. */
+function bestSide(exercise: Exercise, lm: Point[], minVisibility: number): number | null {
+  let best: { v: number; side: number } | null = null
+  JOINTS[exercise].forEach(([i, j, k], side) => {
+    const v = Math.min(vis(lm[i]), vis(lm[j]), vis(lm[k]))
+    if (v >= minVisibility && (!best || v > best.v)) best = { v, side }
+  })
+  return (best as { side: number } | null)?.side ?? null
+}
+
 /** Joint angle from the better-visible side (camera is side-on), or null if neither side is visible. */
 export function jointAngle(
   exercise: Exercise,
   landmarks: Point[],
-  minVisibility = 0.5,
+  minVisibility = MIN_VISIBILITY,
 ): number | null {
-  let best: { vis: number; deg: number } | null = null
-  for (const [i, j, k] of JOINTS[exercise]) {
-    const a = landmarks[i]
-    const b = landmarks[j]
-    const c = landmarks[k]
-    if (!a || !b || !c) continue
-    const vis = Math.min(a.visibility ?? 1, b.visibility ?? 1, c.visibility ?? 1)
-    if (vis >= minVisibility && (!best || vis > best.vis)) best = { vis, deg: angle(a, b, c) }
+  const side = bestSide(exercise, landmarks, minVisibility)
+  if (side === null) return null
+  const [i, j, k] = JOINTS[exercise][side]!
+  return angle(landmarks[i]!, landmarks[j]!, landmarks[k]!)
+}
+
+/** One frame's measurements for counting, or null when no whole person is clearly in view. */
+export interface Measure {
+  deg: number
+  /** Hip height (image y, grows downward) and shoulder–hip length, for squat depth. */
+  hipY: number
+  torso: number
+  /** Angle hip–shoulder–elbow: about 0 with the upper arm down by the side. */
+  upperArm: number
+}
+
+export function measure(exercise: Exercise, lm: Point[]): Measure | null {
+  // A real person: both shoulders and both hips clearly visible.
+  if ([11, 12, 23, 24].some((i) => vis(lm[i]) < MIN_VISIBILITY)) return null
+  const side = bestSide(exercise, lm, MIN_VISIBILITY)
+  if (side === null) return null
+  const [i, j, k] = JOINTS[exercise][side]!
+  const shoulder = lm[11 + side]!
+  const hip = lm[23 + side]!
+  return {
+    deg: angle(lm[i]!, lm[j]!, lm[k]!),
+    hipY: hip.y,
+    torso: Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y),
+    upperArm: angle(hip, shoulder, lm[13 + side]!),
   }
-  return best?.deg ?? null
 }
 
 export type Phase = 'unknown' | 'up' | 'down'
