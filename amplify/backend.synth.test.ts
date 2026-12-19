@@ -97,6 +97,23 @@ describe('amplify/backend.ts synth (no AWS credentials)', () => {
     }
   })
 
+  it('memory: 1024 MB on the hot path, 512 MB for groups/face (cold start is CPU-bound)', () => {
+    const memory = Object.fromEntries(
+      ofType('function', 'AWS::Lambda::Function').map(([id, r]) => [
+        id.match(/^(\w+?)lambda/i)![1]!.toLowerCase(),
+        r.Properties.MemorySize,
+      ]),
+    )
+    expect(memory).toEqual({
+      profile: 1024,
+      sessions: 1024,
+      insights: 1024,
+      checkins: 1024,
+      groups: 512,
+      face: 512,
+    })
+  })
+
   it('each function gets exactly its DynamoDB actions, and only face/profile get Rekognition', () => {
     const policies = ofType('function', 'AWS::IAM::Policy')
     expect(policies).toHaveLength(6)
