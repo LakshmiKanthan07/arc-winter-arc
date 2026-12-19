@@ -163,6 +163,39 @@ Points per confirmed check-in, using the "feels like" temperature at the gym at 
 - Rankings (switchable): current streak, consistency % over the last 14 days, Determination Score this week.
 - Only verified data counts. Members can leave a group at any time.
 
+### 6.8 Body details (added 2026-12-19)
+
+- **Fields, all optional:** height (cm), weight (kg), birth year, and fitness level (`beginner | intermediate | advanced`).
+  - Asked as a skippable onboarding step, and editable in Settings.
+  - The UI offers kg/lb and cm/ft-in; storage is always metric.
+- **Valid ranges:**
+  - height 100–250 cm
+  - weight 25–350 kg, one decimal place
+  - birth year from 1925 to (current year − 13)
+- **Weight log:**
+  - Optional weigh-ins, at most one per local date; a new entry for the same date replaces the old one.
+  - Progress shows a neutral trend chart.
+  - No target weight, no "gain/lose" wording, no streak or points for weighing in.
+- **BMI:**
+  - Shown only when height and weight are both set: `weight / (height m)²`, rounded to one decimal place.
+  - Shown as a plain number with the note: "BMI is a rough population measure, not a verdict on your health. For advice, talk to a qualified professional."
+  - No category labels, colours or judgement.
+  - If the user is under 18 (from birth year), BMI is not shown; a note explains that adult BMI doesn't apply.
+- **Starting rep target:** only a suggestion. It is the default in Live set, and the user can always change it.
+
+  | Level | Squats | Push-ups | Curls |
+  |---|---|---|---|
+  | No level / beginner | 8 | 5 | 8 |
+  | Intermediate | 12 | 10 | 12 |
+  | Advanced | 15 | 15 | 15 |
+
+  ARC never raises a target on its own.
+- **Privacy:**
+  - Body details are never shared: not on the leaderboard, group pages or the recap share card.
+  - They are never used in risk, streak or score.
+  - `DELETE /me` removes them, along with the weight log.
+- **Sex** is not collected: nothing uses it. Add it only if calorie estimates are added later.
+
 ## 7. AR rep counting
 
 1. Ask for camera permission.
