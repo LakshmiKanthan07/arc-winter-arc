@@ -4,6 +4,7 @@
 import { addDays, daysBetween, weekStart, weekdayOf } from './rules/dates'
 import { summarise } from './rules/insights'
 import { determinationPoints } from './rules/score'
+import { plannedSets } from './types'
 import type {
   CheckIn,
   Goal,
@@ -11,6 +12,7 @@ import type {
   GroupMember,
   MemberStats,
   Profile,
+  PlanItem,
   Session,
   WeightEntry,
   WorkoutSet,
@@ -50,6 +52,8 @@ interface Person {
   trainingDays: number[]
   /** Planned days (0-based, oldest first) the person skips. */
   skip: (plannedIndex: number, date: string) => boolean
+  /** Weekly plan (§6.9): sets × reps per training day. Sessions log these, last set a rep short. */
+  plan: PlanItem[]
   /** Their usual check-in: local time and feels-like °C (varies the Determination numbers). */
   checkIn: { hhmm: string; feelsLikeC: number }
 }
@@ -69,11 +73,17 @@ const people = (today: string, demoUserId: string): Person[] => {
         done[w]!++
         return false
       },
+      plan: [
+        { exercise: 'squat', sets: 3, reps: 12 },
+        { exercise: 'pushup', sets: 3, reps: 10 },
+        { exercise: 'curl', sets: 2, reps: 12 },
+      ],
       // §14 step 4: cold morning, before 8 am.
       checkIn: { hhmm: '06:45', feelsLikeC: 8 },
     },
     {
       userId: 'sample-friend-1',
+      plan: [{ exercise: 'squat', sets: 3, reps: 12 }],
       name: 'Sample: Kabir',
       trainingDays: [1, 3, 5],
       skip: () => false,
@@ -81,6 +91,7 @@ const people = (today: string, demoUserId: string): Person[] => {
     },
     {
       userId: 'sample-friend-2',
+      plan: [{ exercise: 'squat', sets: 3, reps: 12 }],
       name: 'Sample: Meera',
       trainingDays: [0, 2, 4, 6],
       skip: (i) => i % 5 === 4,
@@ -88,6 +99,7 @@ const people = (today: string, demoUserId: string): Person[] => {
     },
     {
       userId: 'sample-friend-3',
+      plan: [{ exercise: 'squat', sets: 3, reps: 12 }],
       name: 'Sample: Dev',
       trainingDays: [1, 4, 6],
       skip: (i) => i % 3 === 2,
@@ -158,8 +170,9 @@ export function buildDemoData(
       userId: p.userId,
       effectiveFrom: start,
       weeklyGoal,
-      dailyGoal: 3,
+      dailyGoal: plannedSets(p.plan),
       trainingDays: p.trainingDays,
+      plan: p.plan,
     })
 
     let planned = 0
@@ -174,18 +187,21 @@ export function buildDemoData(
       const showcase = isDemoUser && week === WEEKS - 1
       const verifiedRun = !isDemoUser || showcase
       const checkInId = verifiedRun ? `${date}_sample-${p.userId}` : undefined
-      // Arjun's motivation drifts down over the last weeks; friends hold steady.
-      // Energy and sleep stay OK, so lighter_or_rest doesn't outrank lower_target.
-      const motivation = isDemoUser ? Math.max(1, 5 - Math.max(0, week - 3)) : 4
       // §14 step 6: a teammate's latest-week set failed the face check and stays unverified.
       const teammateMismatch = p.userId === 'sample-friend-1' && week === WEEKS - 1
-      const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, s) => {
+      const planSets = p.plan.flatMap((x) =>
+        Array.from({ length: x.sets }, (_, i) => ({
+          exercise: x.exercise,
+          reps: x.reps - (i === x.sets - 1 ? 1 : 0),
+        })),
+      )
+      const sets: WorkoutSet[] = planSets.map(({ exercise, reps }, s) => {
         const mismatch = teammateMismatch && s === 2
         return {
           setId: `${sessionId}-set-${s + 1}`,
           sessionId,
-          exercise: 'squat',
-          reps: 10 + week,
+          exercise,
+          reps,
           durationSec: 40,
           restSec: 90,
           corrected: false,
@@ -200,8 +216,7 @@ export function buildDemoData(
         userId: p.userId,
         date,
         status: day % 9 === 4 ? 'shorter' : 'done',
-        energy: isDemoUser && week >= WEEKS - 2 ? 3 : 4,
-        motivation,
+        // §6.9: no energy or motivation. Sleep stays ≥ 6 h, so lighter_or_rest doesn't outrank lower_target.
         sleep: isDemoUser && week >= WEEKS - 2 ? 6.5 : 7.5,
         durationSec: 2400,
         method: verifiedRun ? 'camera' : 'manual',

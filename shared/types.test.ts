@@ -14,6 +14,7 @@ import {
   ProfileInput,
   SessionInput,
   SleepHours,
+  plannedSets,
   StillFrameInput,
 } from './types'
 
@@ -148,5 +149,47 @@ describe('body details (§6.8)', () => {
     expect(
       WeightInput.safeParse({ localDate: '2026-12-19', weightKg: 70, userId: 'x' }).success,
     ).toBe(false)
+  })
+})
+
+describe('weekly plan (§6.9)', () => {
+  const plan = [
+    { exercise: 'squat', sets: 3, reps: 12 },
+    { exercise: 'pushup', sets: 3, reps: 10 },
+    { exercise: 'curl', sets: 2, reps: 12 },
+  ] as const
+  const base = { weeklyGoal: 3, trainingDays: [1, 3, 5] }
+  it('accepts a plan with dailyGoal = total planned sets', () => {
+    expect(plannedSets([...plan])).toBe(8)
+    expect(GoalInput.parse({ ...base, dailyGoal: 8, plan }).plan).toHaveLength(3)
+  })
+  it('still accepts a pre-§6.9 goal without a plan', () => {
+    expect(GoalInput.safeParse({ ...base, dailyGoal: 3 }).success).toBe(true)
+  })
+  it.each([
+    ['dailyGoal ≠ planned sets', { dailyGoal: 7, plan }],
+    ['empty plan', { dailyGoal: 1, plan: [] }],
+    ['4 exercises', { dailyGoal: 4, plan: [...plan, { exercise: 'squat', sets: 1, reps: 1 }] }],
+    [
+      'duplicate exercise',
+      {
+        dailyGoal: 2,
+        plan: [
+          { exercise: 'squat', sets: 1, reps: 5 },
+          { exercise: 'squat', sets: 1, reps: 5 },
+        ],
+      },
+    ],
+    ['sets 0', { dailyGoal: 0, plan: [{ exercise: 'squat', sets: 0, reps: 5 }] }],
+    ['sets 11', { dailyGoal: 11, plan: [{ exercise: 'squat', sets: 11, reps: 5 }] }],
+    ['reps 0', { dailyGoal: 1, plan: [{ exercise: 'squat', sets: 1, reps: 0 }] }],
+    ['reps 101', { dailyGoal: 1, plan: [{ exercise: 'squat', sets: 1, reps: 101 }] }],
+    ['unknown exercise', { dailyGoal: 1, plan: [{ exercise: 'lunge', sets: 1, reps: 5 }] }],
+  ])('rejects %s', (_name, bad) => {
+    expect(GoalInput.safeParse({ ...base, ...bad }).success).toBe(false)
+  })
+  it('sessions no longer need energy or motivation', () => {
+    const { energy: _e, motivation: _m, ...rest } = session
+    expect(SessionInput.safeParse(rest).success).toBe(true)
   })
 })
