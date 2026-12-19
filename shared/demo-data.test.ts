@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { addDays } from './rules/dates'
 import { pickSuggestion } from './rules/suggestion'
 import { DEMO_USER_ID, buildDemoData, demoSummary } from './demo-data'
-import { CheckIn, Goal, Group, GroupMember, Profile, Session, WeightEntry } from './types'
+import {
+  CheckIn,
+  Goal,
+  Group,
+  GroupMember,
+  Profile,
+  Session,
+  WeightEntry,
+  plannedSets,
+} from './types'
 
 const today = '2026-12-17'
 const d = buildDemoData(today)
@@ -99,11 +108,10 @@ describe('buildDemoData', () => {
     expect(c.timestamp.slice(11, 16) < '08:00').toBe(true)
     const session = d.sessions.find((s) => s.checkInId === c.checkInId)
     expect(session?.livenessPassed).toBe(true)
-    expect(
-      session?.sets.every(
-        (s) => s.verified && s.method === 'camera' && s.exercise === 'squat' && s.faceCheckId,
-      ),
-    ).toBe(true)
+    expect(session?.sets.every((s) => s.verified && s.method === 'camera' && s.faceCheckId)).toBe(
+      true,
+    )
+    expect(session?.sets.some((s) => s.exercise === 'squat')).toBe(true)
     // Older history stays manual and unverified.
     const older = d.sessions.filter((s) => s.userId === DEMO_USER_ID && s !== session)
     expect(older.every((s) => s.sets.every((x) => !x.verified))).toBe(true)
@@ -132,5 +140,24 @@ describe('buildDemoData', () => {
     expect(dates.at(-1)! < today).toBe(true)
     expect(arjun.weightKg).toBe(d.weights.at(-1)!.weightKg)
     friends.forEach((f) => expect(f).not.toHaveProperty('heightCm'))
+  })
+  it('§6.9: every goal has a plan, dailyGoal = planned sets, and sessions follow it without energy/motivation', () => {
+    const arjunGoal = d.goals.find((g) => g.userId === DEMO_USER_ID)!
+    expect(arjunGoal.plan).toEqual([
+      { exercise: 'squat', sets: 3, reps: 12 },
+      { exercise: 'pushup', sets: 3, reps: 10 },
+      { exercise: 'curl', sets: 2, reps: 12 },
+    ])
+    for (const g of d.goals) expect(g.dailyGoal).toBe(plannedSets(g.plan!))
+    for (const s of d.sessions) {
+      expect(s).not.toHaveProperty('energy')
+      expect(s).not.toHaveProperty('motivation')
+      const plan = d.goals.find((g) => g.userId === s.userId)!.plan!
+      for (const item of plan) {
+        const done = s.sets.filter((x) => x.exercise === item.exercise)
+        expect(done).toHaveLength(item.sets)
+        done.forEach((x) => expect(Math.abs(x.reps - item.reps)).toBeLessThanOrEqual(1))
+      }
+    }
   })
 })
