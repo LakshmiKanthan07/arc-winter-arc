@@ -127,6 +127,30 @@ describe('POST /suggestions/{id}/response', () => {
     ])
   })
 
+  it('§6.9: an accepted lower target starts today, keeps the plan, and leaves a pending plan alone', async () => {
+    seedDemo()
+    const plan = [{ exercise: 'squat' as const, sets: 3, reps: 10 }]
+    repo.goals[0] = { ...repo.goals[0]!, dailyGoal: 3, plan }
+    const pending = {
+      userId: 'u1',
+      effectiveFrom: '2026-12-21',
+      weeklyGoal: 4,
+      dailyGoal: 3,
+      trainingDays: [1, 2, 4, 5],
+      plan,
+    }
+    repo.goals.push(pending)
+    const sg = parse(await handler(event('GET /insights', { sub: 'u1' }))).suggestion
+    expect(sg.type).toBe('lower_target')
+    const out = parse(await respond('u1', sg.suggestionId, { response: 'accepted' }))
+    expect(out.goal).toMatchObject({ effectiveFrom: '2026-12-17', weeklyGoal: 2, plan })
+    expect(repo.goals.filter((g) => g.userId === 'u1').map((g) => g.effectiveFrom)).toEqual([
+      '2026-10-01',
+      '2026-12-21',
+      '2026-12-17',
+    ])
+  })
+
   it('rejecting writes no goal; answering twice → 409', async () => {
     seedDemo()
     const sg = parse(await handler(event('GET /insights', { sub: 'u1' }))).suggestion

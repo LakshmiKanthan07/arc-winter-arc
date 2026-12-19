@@ -1,4 +1,5 @@
 // Drop-off risk (spec §6.1). Transparent rules over the last 14 days, not a prediction model.
+// Completion and missed days only: the motivation trend was removed with energy/motivation (§6.9).
 
 export type RiskLevel = 'insufficient_data' | 'low' | 'moderate' | 'high'
 
@@ -11,8 +12,6 @@ export interface RiskDay {
 export interface RiskInput {
   /** The window's finished days (today only if already completed); pending days left out. */
   days: RiskDay[]
-  /** Weekly average motivation, oldest → newest. Needs ≥ 3 weeks for the trend trigger. */
-  weeklyMotivation?: number[]
   /** Days since the profile/first session. */
   historyDays: number
 }
@@ -65,11 +64,6 @@ export const computeRisk = (
   }
   if (stats.missedInARow >= 3)
     fired.push(['high', `${stats.missedInARow} planned sessions missed in a row`])
-  const m = r.weeklyMotivation ?? []
-  if (m.length >= 3) {
-    const [a, b, c] = m.slice(-3) as [number, number, number]
-    if (b < a && c < b) fired.push(['moderate', 'Average motivation has dropped two weeks running'])
-  }
 
   const level = fired.reduce<RiskLevel>(
     (lvl, [l]) => (ORDER.indexOf(l) > ORDER.indexOf(lvl) ? l : lvl),

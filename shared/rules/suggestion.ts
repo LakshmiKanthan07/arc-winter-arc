@@ -1,11 +1,11 @@
-// One suggestion (spec §6.2), in priority order. Pain/injury overrides everything.
+// One suggestion (spec §6.2), in priority order. Pain/injury overrides everything, then:
+// returning after a break, low sleep, no time, missed day, low completion.
 import type { SuggestionType } from '../types'
 import { weekdayOf } from './dates'
 
 export interface SuggestionInput {
   /** Reason on the latest session (preset like "pain_injury: …" or free text). */
   latestReason?: string
-  latestEnergy?: number
   latestSleep?: number
   /** Days off before the latest session, when it ended a gap (undefined if no earlier history). */
   gapDaysBeforeLatest?: number
@@ -16,7 +16,7 @@ export interface SuggestionInput {
    * keeps their OTHER planned weekdays (≥ 50%) — missing everything is a target problem, not a day problem.
    */
   completedPlannedDates?: string[]
-  /** Risk is moderate/high because of completion (not only motivation). */
+  /** Completion in the last 14 days is under 75% (risk moderate/high from completion). */
   lowCompletion: boolean
   completedDaysLast14: number
   weeklyGoal: number
@@ -49,11 +49,9 @@ export const pickSuggestion = (s: SuggestionInput): SuggestionPick | null => {
       type: 'restart_gradually',
       reasons: [`First session after ${s.gapDaysBeforeLatest} days off`],
     }
-  if (
-    (s.latestEnergy !== undefined && s.latestEnergy <= 2) ||
-    (s.latestSleep !== undefined && s.latestSleep < 6)
-  )
-    return { type: 'lighter_or_rest', reasons: ['Low energy or under 6 hours of sleep last time'] }
+  // §6.9: energy was removed, so sleep alone triggers this.
+  if (s.latestSleep !== undefined && s.latestSleep < 6)
+    return { type: 'lighter_or_rest', reasons: ['Under 6 hours of sleep last time'] }
   if (s.latestReason && NO_TIME.test(s.latestReason))
     return { type: 'shorter_workout', reasons: ['Time was the problem last time'] }
 

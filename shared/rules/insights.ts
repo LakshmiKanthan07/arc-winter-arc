@@ -62,17 +62,8 @@ export const summarise = (s: SummaryInput) => {
     .map((d) => ({ date: d, planned: plannedOn(d), completed: completedOn(d) }))
 
   const thisWeek = weekStart(s.today)
-  const weekAvg = (monday: string) => {
-    const ms = range(monday, addDays(monday, 6)).flatMap((d) => byDate.get(d)?.motivation ?? [])
-    return ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : undefined
-  }
-  const motivation = [-14, -7, 0].map((o) => weekAvg(addDays(thisWeek, o)))
   const historyDays = daysBetween(start, s.today) + 1
-  const risk = computeRisk({
-    days: riskDays,
-    historyDays,
-    ...(motivation.every((m) => m !== undefined) && { weeklyMotivation: motivation as number[] }),
-  })
+  const risk = computeRisk({ days: riskDays, historyDays })
 
   // ---- streak (from the start, today pending neither counts nor breaks) ----
   const streak = computeStreak(
@@ -135,7 +126,7 @@ export const summarise = (s: SummaryInput) => {
   const ratio = risk.stats.plannedDays ? risk.stats.completedDays / risk.stats.plannedDays : 1
   const suggestionInput: SuggestionInput = {
     ...(latest?.reason !== undefined && { latestReason: latest.reason }),
-    ...(latest && { latestEnergy: latest.energy, latestSleep: latest.sleep }),
+    ...(latest && { latestSleep: latest.sleep }),
     ...(recent && gap !== undefined && { gapDaysBeforeLatest: gap }),
     missedPlannedDates: last21.filter((d) => outcome(d) === 'missed'),
     completedPlannedDates: last21.filter((d) => outcome(d) === 'completed'),

@@ -18,6 +18,9 @@ export interface ProfileRepo extends StatsRepo {
   putProfile(profile: Profile): Promise<void>
   addGoal(goal: Goal): Promise<void>
   getActiveGoal(userId: string, date: string): Promise<Goal | undefined>
+  getPendingGoal(userId: string, today: string): Promise<Goal | undefined>
+  putPendingGoal(goal: Goal, today: string): Promise<void>
+  deletePendingGoal(userId: string, today: string): Promise<boolean>
   deleteAllForUser(userId: string): Promise<void>
   putWeight(entry: WeightEntry): Promise<void>
   listWeights(userId: string, range: { from: string; to: string }): Promise<WeightEntry[]>

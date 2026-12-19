@@ -159,15 +159,16 @@ describe('weekly plan (§6.9)', () => {
     { exercise: 'curl', sets: 2, reps: 12 },
   ] as const
   const base = { weeklyGoal: 3, trainingDays: [1, 3, 5] }
-  it('accepts a plan with dailyGoal = total planned sets', () => {
+  it('accepts a plan without dailyGoal (the server derives it); a sent dailyGoal is tolerated', () => {
     expect(plannedSets([...plan])).toBe(8)
-    expect(GoalInput.parse({ ...base, dailyGoal: 8, plan }).plan).toHaveLength(3)
+    expect(GoalInput.parse({ ...base, plan }).plan).toHaveLength(3)
+    expect(GoalInput.safeParse({ ...base, dailyGoal: 7, plan }).success).toBe(true)
   })
   it('still accepts a pre-§6.9 goal without a plan', () => {
     expect(GoalInput.safeParse({ ...base, dailyGoal: 3 }).success).toBe(true)
   })
   it.each([
-    ['dailyGoal ≠ planned sets', { dailyGoal: 7, plan }],
+    ['neither plan nor dailyGoal', {}],
     ['empty plan', { dailyGoal: 1, plan: [] }],
     ['4 exercises', { dailyGoal: 4, plan: [...plan, { exercise: 'squat', sets: 1, reps: 1 }] }],
     [
