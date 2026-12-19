@@ -1,4 +1,4 @@
-// Route group: GET/PUT /profile, PUT /goals, PUT /gym, DELETE /me, and the weight log (spec §6.8).
+// Route group: GET/PUT /profile, PUT /goals, DELETE /goals/pending, PUT /gym, DELETE /me, weight log.
 import { z } from 'zod'
 import {
   BirthYear,
@@ -8,6 +8,7 @@ import {
   GymInput,
   HeightCm,
   LocalDate,
+  plannedSets,
   ProfileInput,
   WeightInput,
   WeightKg,
@@ -16,7 +17,7 @@ import {
 } from '../../../shared/types'
 import { bmi, bmiApplies, WEIGHT_LOG_DAYS } from '../../../shared/rules/body'
 import { MAX_ACCURACY_M } from '../../../shared/rules/checkin'
-import { addDays, daysBetween, localDate } from '../../../shared/rules/dates'
+import { addDays, daysBetween, localDate, nextMonday } from '../../../shared/rules/dates'
 import {
   HttpError,
   json,
@@ -71,6 +72,7 @@ const goalView = (g: Goal) => ({
   weeklyGoal: g.weeklyGoal,
   dailyGoal: g.dailyGoal,
   trainingDays: g.trainingDays,
+  plan: g.plan ?? null,
 })
 
 export interface ProfileFaces {
@@ -81,16 +83,23 @@ export const makeProfileHandler = (
   repo: ProfileRepo,
   now: () => Date = () => new Date(),
   faces: ProfileFaces = { deleteFace: async () => {} },
-) =>
-  router({
+) => {
+  const goals = async (userId: string, today: string) => {
+    const [current, pending] = await Promise.all([
+      repo.getActiveGoal(userId, today),
+      repo.getPendingGoal(userId, today),
+    ])
+    return {
+      currentGoal: current?.userId === userId ? goalView(current) : null,
+      pendingGoal: pending?.userId === userId ? goalView(pending) : null,
+    }
+  }
+  return router({
     'GET /profile': async ({ userId }) => {
       const profile = await repo.getProfile(userId)
       if (!profile) throw notFound()
-      const goal = await repo.getActiveGoal(userId, localDate(profile.timezone, now()))
-      return json(200, {
-        profile: profileView(profile, localDate(profile.timezone, now())),
-        goal: goal ? goalView(goal) : null,
-      })
+      const today = localDate(profile.timezone, now())
+      return json(200, { profile: profileView(profile, today), ...(await goals(userId, today)) })
     },
 
     'PUT /profile': async ({ userId, event }) => {
@@ -189,13 +198,35 @@ export const makeProfileHandler = (
       return noContent()
     },
 
+    // §6.9: the first plan starts today; any later change starts next Monday and replaces a pending one.
     'PUT /goals': async ({ userId, event }) => {
-      const input = parseBody(event, GoalInput)
+      const { plan, dailyGoal, ...input } = parseBody(event, GoalInput)
       const profile = await repo.getProfile(userId)
       if (!profile) throw profileRequired()
-      const goal: Goal = { userId, effectiveFrom: localDate(profile.timezone, now()), ...input }
-      await repo.addGoal(goal)
-      await refreshMemberStats(repo, userId, now())
-      return json(200, { goal: goalView(goal) })
+      const today = localDate(profile.timezone, now())
+      // "First" = no goal before today, so re-saving the onboarding plan the same day still replaces it.
+      const started = await repo.getActiveGoal(userId, addDays(today, -1))
+      const goal: Goal = {
+        userId,
+        effectiveFrom: started ? nextMonday(today) : today,
+        ...input,
+        // The schema guarantees plan or dailyGoal; with a plan, the server derives dailyGoal.
+        dailyGoal: plan ? plannedSets(plan) : dailyGoal!,
+        ...(plan && { plan }),
+      }
+      if (started) await repo.putPendingGoal(goal, today)
+      else {
+        await repo.addGoal(goal)
+        await refreshMemberStats(repo, userId, now())
+      }
+      return json(200, await goals(userId, today))
+    },
+
+    'DELETE /goals/pending': async ({ userId }) => {
+      const profile = await repo.getProfile(userId)
+      if (!profile) throw profileRequired()
+      await repo.deletePendingGoal(userId, localDate(profile.timezone, now()))
+      return noContent()
     },
   })
+}

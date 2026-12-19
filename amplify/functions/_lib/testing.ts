@@ -174,6 +174,22 @@ export const memoryRepo = () => {
       goals
         .filter((g) => g.userId === userId && g.effectiveFrom <= date)
         .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0],
+    getPendingGoal: async (userId: string, today: string) =>
+      goals
+        .filter((g) => g.userId === userId && g.effectiveFrom > today)
+        .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0],
+    putPendingGoal: async (g: Goal, today: string) => {
+      if (g.effectiveFrom <= today) throw new Error('goal_not_pending')
+      for (let i = goals.length - 1; i >= 0; i--)
+        if (goals[i]!.userId === g.userId && goals[i]!.effectiveFrom > today) goals.splice(i, 1)
+      goals.push(g)
+    },
+    deletePendingGoal: async (userId: string, today: string) => {
+      const before = goals.length
+      for (let i = goals.length - 1; i >= 0; i--)
+        if (goals[i]!.userId === userId && goals[i]!.effectiveFrom > today) goals.splice(i, 1)
+      return goals.length < before
+    },
     getSession: async (userId: string, date: string) =>
       sessions.find((s) => s.userId === userId && s.date === date),
     putSession: async (s: Session) => {

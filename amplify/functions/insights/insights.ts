@@ -77,6 +77,8 @@ export const makeInsightsHandler = (
           weeklyGoal: Math.min(sg.proposedWeeklyGoal, trainingDays.length),
           dailyGoal: goalToday?.dailyGoal ?? 1,
           trainingDays,
+          // §6.9 exception: starts today, keeps today's plan; a pending plan for next Monday is left alone.
+          ...(goalToday?.plan && { plan: goalToday.plan }),
         }
         await repo.addGoal(next) // append-only: past weeks keep their old goal
         await refreshMemberStats(repo, userId, now())

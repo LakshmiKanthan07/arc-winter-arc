@@ -172,16 +172,13 @@ describe('risk', () => {
   it('rest days never count as misses', () => {
     expect(computeRisk(input(days('PRRRRRRPRRRRRP')))).toMatchObject({ level: 'low', reasons: [] })
   })
-  it('motivation down two weeks running → moderate; needs 3 weeks', () => {
-    const good = days('PPPPPPPPPPPPPP')
-    expect(computeRisk({ ...input(good), weeklyMotivation: [4, 3.5, 3] }).level).toBe('moderate')
-    expect(computeRisk({ ...input(good), weeklyMotivation: [4, 3.5, 3.5] }).level).toBe('low')
-    expect(computeRisk({ ...input(good), weeklyMotivation: [3.5, 3] }).level).toBe('low')
+  it('§6.9: no motivation trigger; a full week is low whatever the old motivation was', () => {
+    expect(computeRisk(input(days('PPPPPPPPPPPPPP')))).toMatchObject({ level: 'low', reasons: [] })
   })
   it('several triggers → highest level, all reasons listed', () => {
-    const r = computeRisk({ ...input(days('PMPMPMPMMM')), weeklyMotivation: [5, 4, 3] })
+    const r = computeRisk(input(days('PMPMPMPMMM')))
     expect(r.level).toBe('high')
-    expect(r.reasons).toHaveLength(3)
+    expect(r.reasons).toHaveLength(2)
   })
 })
 
@@ -198,7 +195,7 @@ describe('suggestion priority', () => {
         ...base,
         latestReason: 'pain_injury: knee',
         gapDaysBeforeLatest: 10,
-        latestEnergy: 1,
+        latestSleep: 4,
         lowCompletion: true,
       })?.type,
     ).toBe('see_professional')
@@ -206,28 +203,28 @@ describe('suggestion priority', () => {
       'see_professional',
     )
   })
-  it('restart > lighter > shorter > move_day > lower_target', () => {
+  it('restart > lighter (sleep) > shorter > move_day > lower_target', () => {
     const all: SuggestionInput = {
       ...base,
       gapDaysBeforeLatest: 7,
-      latestEnergy: 2,
+      latestSleep: 5.5,
       latestReason: 'no_time',
       missedPlannedDates: ['2026-12-01', '2026-12-08'],
       lowCompletion: true,
     }
     expect(pickSuggestion(all)?.type).toBe('restart_gradually')
     expect(pickSuggestion({ ...all, gapDaysBeforeLatest: 6 })?.type).toBe('lighter_or_rest')
-    expect(pickSuggestion({ ...all, gapDaysBeforeLatest: 6, latestEnergy: 3 })?.type).toBe(
+    expect(pickSuggestion({ ...all, gapDaysBeforeLatest: 6, latestSleep: 6 })?.type).toBe(
       'shorter_workout',
     )
     expect(
-      pickSuggestion({ ...all, gapDaysBeforeLatest: 6, latestEnergy: 3, latestReason: 'tired' }),
+      pickSuggestion({ ...all, gapDaysBeforeLatest: 6, latestSleep: 6, latestReason: 'tired' }),
     ).toMatchObject({ type: 'move_day', weekday: 2 })
     expect(
       pickSuggestion({
         ...all,
         gapDaysBeforeLatest: 6,
-        latestEnergy: 3,
+        latestSleep: 6,
         latestReason: undefined,
         missedPlannedDates: [],
       })?.type,

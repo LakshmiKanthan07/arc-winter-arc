@@ -141,38 +141,78 @@ Side effects: setting `locationConsent: false` clears the saved gym. Setting `fa
 
 ### `GET /profile` — Day 1
 
-Not in spec §11, added so the app can load onboarding state. Response `200` same shape as above plus `"goal"` (the active goal, or `null`). `404 not_found` if no profile yet.
+Not in spec §11, added so the app can load onboarding state. Response `200`: the same `profile` as above, plus `currentGoal` (the goal in effect today, or `null` before onboarding) and `pendingGoal` (the plan starting next Monday, or `null`). See `PUT /goals` for the goal view. `404 not_found` if no profile yet.
 
-### `PUT /goals` — Day 1 (F2)
+_v1.16: `goal` was renamed `currentGoal`._
 
-Add a new goal effective **today** (user's timezone). Past weeks keep their old goal (append-only history). A second change on the same day replaces that day's entry.
+### `PUT /goals`: weekly plan (F2, spec §6.9)
+
+Sets the weekly plan.
+
+- **First plan** (the user has no goal yet, i.e. onboarding): it starts **today** (user's timezone).
+- **Any later change** starts **next Monday** in the user's timezone: the coming Monday, or 7 days later when today is Monday. This week keeps the plan it started with.
+- **Editing again before that Monday** replaces the pending plan.
+- Goals stay append-only history: past and current weeks are never rewritten.
+- The one exception is accepting a `lower_target` suggestion, which starts the same day (see `POST /suggestions/{id}/response`).
 
 Request:
 
 ```json
-{ "weeklyGoal": 3, "dailyGoal": 4, "trainingDays": [1, 3, 5] }
+{
+  "weeklyGoal": 3,
+  "trainingDays": [1, 3, 5],
+  "plan": [
+    { "exercise": "squat", "sets": 3, "reps": 12 },
+    { "exercise": "pushup", "sets": 3, "reps": 8 }
+  ]
+}
 ```
 
-| Field          | Rule                                                                                |
-| -------------- | ----------------------------------------------------------------------------------- |
-| `weeklyGoal`   | integer 1–7, ≤ `trainingDays.length`                                                |
-| `dailyGoal`    | integer 1–30 (sets per training day)                                                |
-| `trainingDays` | 1–7 unique integers 0–6 — the goal's planned days are authoritative for risk/streak |
+| Field             | Rule                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `weeklyGoal`      | integer 1–7, ≤ `trainingDays.length`                                                |
+| `trainingDays`    | 1–7 unique integers 0–6. The goal's planned days are authoritative for risk/streak. |
+| `plan`            | 1–3 items, each exercise at most once                                               |
+| `plan[].exercise` | `squat \| pushup \| curl`                                                           |
+| `plan[].sets`     | integer 1–10                                                                        |
+| `plan[].reps`     | integer 1–100 (reps per set)                                                        |
 
-Response `200`:
+`dailyGoal` is no longer sent: the server derives it as the total planned sets (the sum of `plan[].sets`). Other unknown keys are `400 validation_failed`. _Transition:_ a `dailyGoal` sent alongside a plan is ignored. A pre-§6.9 body with `dailyGoal` and no `plan` is still accepted and saved with `plan: null`. That fallback goes away once the frontend always sends a plan.
+
+Response `200`: the same `currentGoal` / `pendingGoal` pair as `GET /profile`, so the UI can replace its state in one step:
 
 ```json
 {
-  "goal": {
-    "effectiveFrom": "2026-12-17",
+  "currentGoal": {
+    "effectiveFrom": "2026-12-01",
+    "weeklyGoal": 4,
+    "dailyGoal": 6,
+    "trainingDays": [1, 2, 4, 5],
+    "plan": [
+      { "exercise": "squat", "sets": 3, "reps": 10 },
+      { "exercise": "curl", "sets": 3, "reps": 10 }
+    ]
+  },
+  "pendingGoal": {
+    "effectiveFrom": "2026-12-21",
     "weeklyGoal": 3,
-    "dailyGoal": 4,
-    "trainingDays": [1, 3, 5]
+    "dailyGoal": 6,
+    "trainingDays": [1, 3, 5],
+    "plan": [
+      { "exercise": "squat", "sets": 3, "reps": 12 },
+      { "exercise": "pushup", "sets": 3, "reps": 8 }
+    ]
   }
 }
 ```
 
-Errors: `409 profile_required` (needs the timezone).
+**Goal view:** `{ effectiveFrom, weeklyGoal, dailyGoal, trainingDays, plan }`. `plan` is `null` on goals saved before §6.9; for those, the Live set target falls back to the §6.8 fitness-level suggestion. After the first plan, `pendingGoal` is non-null until that Monday arrives. On the first plan, the new goal is `currentGoal` and `pendingGoal` is `null`.
+
+Errors: `400 validation_failed`, `409 profile_required` (needs the timezone).
+
+### `DELETE /goals/pending` (spec §6.9)
+
+Cancels the pending plan, i.e. any goal that starts after today, so the current plan simply carries on. Response `204`, also when nothing was pending. `409 profile_required` without a profile.
 
 ### `PUT /gym` — Implemented (F8)
 
@@ -222,7 +262,7 @@ Deletes the face from the Rekognition collection, every group membership (deleti
 
 ### `POST /sessions` — Day 1 (F3, F13, F16)
 
-Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `energy`, `motivation`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own). `date` may be today or yesterday in the user's timezone (`MAX_BACKFILL_DAYS = 1`); a future date is `400 validation_failed`, an older one `400 date_out_of_range`.
+Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own). `date` may be today or yesterday in the user's timezone (`MAX_BACKFILL_DAYS = 1`); a future date is `400 validation_failed`, an older one `400 date_out_of_range`.
 
 Request:
 
@@ -230,8 +270,6 @@ Request:
 {
   "date": "2026-12-17",
   "status": "done",
-  "energy": 4,
-  "motivation": 3,
   "sleep": 7.5,
   "reason": "no_time",
   "durationSec": 2400,
@@ -251,24 +289,24 @@ Request:
 }
 ```
 
-| Field                                  | Rule                                                                                                                  |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `date`                                 | `YYYY-MM-DD`, not after today (user's timezone)                                                                       |
-| `status`                               | `done \| shorter \| skipped`                                                                                          |
-| `energy`, `motivation`                 | integer 1–5                                                                                                           |
-| `sleep`                                | 0–14, steps of 0.5                                                                                                    |
-| `reason`                               | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text |
-| `durationSec`                          | integer 0–86 400                                                                                                      |
-| `method`                               | `camera \| timer \| manual`                                                                                           |
-| `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise)                                               |
-| `sets`                                 | optional, 0–100 items (default `[]`)                                                                                  |
-| `sets[].exercise`                      | `squat \| pushup \| curl`                                                                                             |
-| `sets[].reps`                          | integer 0–500                                                                                                         |
-| `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown)                                                                                 |
-| `sets[].corrected`                     | boolean — user edited the camera count                                                                                |
-| `sets[].method`                        | `camera \| timer \| manual`                                                                                           |
-| `sets[].faceCheckId`                   | optional, from `POST /face/verify`                                                                                    |
-| `sets[].trackingIssue`                 | optional `tracking_lost \| second_person` — what the on-device tracker saw (omit when tracking was fine)              |
+| Field                                  | Rule                                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `date`                                 | `YYYY-MM-DD`, not after today (user's timezone)                                                                                                                                |
+| `status`                               | `done \| shorter \| skipped`                                                                                                                                                   |
+| `energy`, `motivation`                 | **deprecated (§6.9)**: optional integer 1–5, stored if sent but read by no rule. New clients omit them.                                                                        |
+| `sleep`                                | 0–14, steps of 0.5                                                                                                                                                             |
+| `reason`                               | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text                                                          |
+| `durationSec`                          | integer 0–86 400                                                                                                                                                               |
+| `method`                               | `camera \| timer \| manual`                                                                                                                                                    |
+| `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise)                                                                                                        |
+| `sets`                                 | optional, 0–100 items (default `[]`). §6.9: one item per set actually done, with the reps actually done (the Log screen prefills them from the plan); a skipped day sends none |
+| `sets[].exercise`                      | `squat \| pushup \| curl`                                                                                                                                                      |
+| `sets[].reps`                          | integer 0–500                                                                                                                                                                  |
+| `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown)                                                                                                                                          |
+| `sets[].corrected`                     | boolean — user edited the camera count                                                                                                                                         |
+| `sets[].method`                        | `camera \| timer \| manual`                                                                                                                                                    |
+| `sets[].faceCheckId`                   | optional, from `POST /face/verify`                                                                                                                                             |
+| `sets[].trackingIssue`                 | optional `tracking_lost \| second_person` — what the on-device tracker saw (omit when tracking was fine)                                                                       |
 
 Response `201` (new session) or `200` (existing session updated):
 
@@ -278,8 +316,6 @@ Response `201` (new session) or `200` (existing session updated):
     "sessionId": "8b2c…",
     "date": "2026-12-17",
     "status": "done",
-    "energy": 4,
-    "motivation": 3,
     "sleep": 7.5,
     "reason": "no_time",
     "durationSec": 2400,
@@ -471,7 +507,7 @@ Badges:
 ### `POST /suggestions/{id}/response` — Implemented (F6)
 
 Request: `{ "response": "accepted" }` (`accepted | rejected`).
-Response `200`: `{ "suggestion": { …, "response": "accepted" }, "goal": Goal | null }` — `goal` is the new goal written when a `lower_target` suggestion is accepted (effective today).
+Response `200`: `{ "suggestion": { …, "response": "accepted" }, "goal": Goal | null }` — `goal` is the new goal written when a `lower_target` suggestion is accepted. It is effective **today**, the one §6.9 exception to "changes start next Monday". It keeps today's training days and plan with the lower `weeklyGoal`. A pending plan for next Monday is left as it is, and still starts then.
 Errors: `404 not_found` (missing or another user's), `409 already_answered`.
 
 ---
@@ -562,6 +598,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-19 — v1.16: weekly plan (spec §6.9). `PUT /goals` takes `plan` (1–3 exercises × sets × reps); `dailyGoal` is derived by the server. A change starts next Monday, except the first plan, which starts today. New `DELETE /goals/pending`. `GET /profile` and `PUT /goals` return `currentGoal` and `pendingGoal` (`goal` renamed). `POST /sessions`: `energy` and `motivation` are optional and deprecated. Rules no longer read them: no motivation-trend risk, and lighter_or_rest comes from sleep only. The `GET /insights` shape is unchanged.
 - 2026-12-19 — v1.15: body details (spec §6.8). `PUT/GET /profile` add `heightCm`, `weightKg`, `birthYear` and `fitnessLevel` (optional; `null` clears) plus a server-computed `bmi`. New `GET /weights`, `PUT /weights/{date}` and `DELETE /weights/{date}`. `DELETE /me` also removes weights. Body fields never appear on the leaderboard, group or recap responses.
 - 2026-12-19 — v1.14: new `GET /recap` (Winter Arc season recap + 5 milestone badges), approved by the human as an addition beyond spec v1.
 - 2026-12-18 — v1.13: Cognito password policy and user-enumeration protection pinned in code (security scan SEC-003/SEC-006); no API shape change.

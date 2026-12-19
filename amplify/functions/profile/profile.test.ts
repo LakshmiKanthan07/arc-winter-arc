@@ -19,15 +19,19 @@ beforeEach(() => {
 })
 
 describe('auth', () => {
-  it.each(['GET /profile', 'PUT /profile', 'PUT /goals', 'PUT /gym', 'DELETE /me'])(
-    '%s without a sub → 401',
-    async (route) => {
-      const res = await handler(event(route, { body }))
-      expect(res.statusCode).toBe(401)
-      expect(parse(res)).toEqual({ error: { code: 'unauthorized', message: expect.any(String) } })
-      expect(repo.profiles.size).toBe(0)
-    },
-  )
+  it.each([
+    'GET /profile',
+    'PUT /profile',
+    'PUT /goals',
+    'DELETE /goals/pending',
+    'PUT /gym',
+    'DELETE /me',
+  ])('%s without a sub → 401', async (route) => {
+    const res = await handler(event(route, { body }))
+    expect(res.statusCode).toBe(401)
+    expect(parse(res)).toEqual({ error: { code: 'unauthorized', message: expect.any(String) } })
+    expect(repo.profiles.size).toBe(0)
+  })
   it('unknown route → 404 route_not_found', async () => {
     expect(parse(await handler(event('GET /nope', { sub: 'u1' }))).error.code).toBe(
       'route_not_found',
@@ -123,42 +127,177 @@ describe('GET /profile', () => {
     })
     const out = parse(await handler(event('GET /profile', { sub: 'u1' })))
     expect(out.profile.name).toBe('Sample user')
-    expect(out.goal).toEqual({
+    expect(out.currentGoal).toEqual({
       effectiveFrom: '2026-12-01',
       weeklyGoal: 3,
       dailyGoal: 4,
       trainingDays: [1, 3, 5],
+      plan: null, // saved before §6.9
     })
+    expect(out.pendingGoal).toBeNull()
+    expect(out).not.toHaveProperty('goal')
   })
 })
 
-describe('PUT /goals', () => {
-  const goal = { weeklyGoal: 2, dailyGoal: 4, trainingDays: [1, 3, 5] }
+describe('PUT /goals (§6.9 weekly plan)', () => {
+  // NOW is Friday 2026-12-18 in Asia/Kolkata; next Monday is 2026-12-21.
+  const plan = [
+    { exercise: 'squat', sets: 3, reps: 12 },
+    { exercise: 'pushup', sets: 2, reps: 8 },
+  ]
+  const goal = { weeklyGoal: 2, trainingDays: [1, 3, 5], plan }
+  const put = (b: unknown = goal, sub = 'u1', h = handler) =>
+    h(event('PUT /goals', { sub, body: b }))
+  const oldGoal = (userId = 'u1') => ({
+    userId,
+    effectiveFrom: '2026-12-01',
+    weeklyGoal: 3,
+    dailyGoal: 4,
+    trainingDays: [1, 3, 5],
+  })
 
   it('409 profile_required without a profile', async () => {
-    const res = await handler(event('PUT /goals', { sub: 'u1', body: goal }))
+    const res = await put()
     expect(res.statusCode).toBe(409)
     expect(parse(res).error.code).toBe('profile_required')
   })
 
-  it('appends a goal effective today in the user timezone', async () => {
+  it('first plan (onboarding) starts today; dailyGoal = total planned sets', async () => {
     repo.profiles.set('u1', profile('u1'))
-    const res = await handler(event('PUT /goals', { sub: 'u1', body: goal }))
+    const res = await put()
     expect(res.statusCode).toBe(200)
-    expect(parse(res).goal).toEqual({ ...goal, effectiveFrom: '2026-12-18' })
-    expect(repo.goals).toEqual([{ ...goal, userId: 'u1', effectiveFrom: '2026-12-18' }])
+    expect(parse(res)).toEqual({
+      currentGoal: { ...goal, effectiveFrom: '2026-12-18', dailyGoal: 5 },
+      pendingGoal: null,
+    })
+    expect(repo.goals).toEqual([
+      { ...goal, userId: 'u1', effectiveFrom: '2026-12-18', dailyGoal: 5 },
+    ])
+  })
+
+  it('re-saving the onboarding plan the same day replaces it (still today)', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    await put()
+    const res = parse(await put({ ...goal, weeklyGoal: 3 }))
+    expect(res.currentGoal).toMatchObject({ effectiveFrom: '2026-12-18', weeklyGoal: 3 })
+    expect(res.pendingGoal).toBeNull()
+    expect(repo.goals).toHaveLength(1)
+  })
+
+  it('a later change starts next Monday; the current goal is untouched', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    repo.goals.push(oldGoal())
+    const res = parse(await put())
+    expect(res.currentGoal).toMatchObject({ effectiveFrom: '2026-12-01', weeklyGoal: 3 })
+    expect(res.pendingGoal).toEqual({ ...goal, effectiveFrom: '2026-12-21', dailyGoal: 5 })
+    expect((await handler(event('GET /profile', { sub: 'u1' }))).body).toContain('"pendingGoal":{')
+  })
+
+  it('editing again before Monday replaces the pending plan (one pending goal)', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    repo.goals.push(oldGoal())
+    await put()
+    const res = parse(await put({ ...goal, weeklyGoal: 1 }))
+    expect(res.pendingGoal).toMatchObject({ effectiveFrom: '2026-12-21', weeklyGoal: 1 })
+    expect(repo.goals.filter((g) => g.effectiveFrom > '2026-12-18')).toHaveLength(1)
+  })
+
+  it('on a Monday, a change starts the following Monday', async () => {
+    const monday = makeProfileHandler(repo, () => new Date('2026-12-21T06:00:00Z'))
+    repo.profiles.set('u1', profile('u1'))
+    repo.goals.push(oldGoal())
+    expect(parse(await put(goal, 'u1', monday)).pendingGoal.effectiveFrom).toBe('2026-12-28')
+  })
+
+  it('a sent dailyGoal is ignored when a plan is sent; a legacy dailyGoal-only body still works', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    expect(parse(await put({ ...goal, dailyGoal: 30 })).currentGoal.dailyGoal).toBe(5)
+    repo.profiles.set('u2', profile('u2'))
+    const legacy = parse(await put({ weeklyGoal: 2, dailyGoal: 4, trainingDays: [1, 3, 5] }, 'u2'))
+    expect(legacy.currentGoal).toMatchObject({ dailyGoal: 4, plan: null })
   })
 
   it.each([
     ['weeklyGoal above training days', { ...goal, weeklyGoal: 4 }],
     ['weeklyGoal 0', { ...goal, weeklyGoal: 0 }],
-    ['dailyGoal 31', { ...goal, dailyGoal: 31 }],
+    ['no plan and no dailyGoal', { weeklyGoal: 2, trainingDays: [1, 3, 5] }],
+    ['empty plan', { ...goal, plan: [] }],
+    [
+      '4 exercises',
+      {
+        ...goal,
+        plan: [
+          ...plan,
+          { exercise: 'curl', sets: 1, reps: 1 },
+          { exercise: 'squat', sets: 1, reps: 1 },
+        ],
+      },
+    ],
+    ['duplicate exercise', { ...goal, plan: [plan[0], plan[0]] }],
+    ['sets 0', { ...goal, plan: [{ exercise: 'squat', sets: 0, reps: 10 }] }],
+    ['sets 11', { ...goal, plan: [{ exercise: 'squat', sets: 11, reps: 10 }] }],
+    ['reps 0', { ...goal, plan: [{ exercise: 'squat', sets: 3, reps: 0 }] }],
+    ['reps 101', { ...goal, plan: [{ exercise: 'squat', sets: 3, reps: 101 }] }],
+    ['unknown exercise', { ...goal, plan: [{ exercise: 'lunge', sets: 3, reps: 10 }] }],
     ['effectiveFrom from client', { ...goal, effectiveFrom: '2026-01-01' }],
   ])('%s → 400', async (_label, bad) => {
     repo.profiles.set('u1', profile('u1'))
-    const res = await handler(event('PUT /goals', { sub: 'u1', body: bad }))
+    const res = await put(bad)
     expect(res.statusCode).toBe(400)
+    expect(parse(res).error.code).toBe('validation_failed')
     expect(repo.goals).toHaveLength(0)
+  })
+
+  it('range edges are accepted: 1 and 3 exercises, sets 1/10, reps 1/100', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    expect(
+      (await put({ ...goal, plan: [{ exercise: 'curl', sets: 1, reps: 1 }] })).statusCode,
+    ).toBe(200)
+    const three = [
+      { exercise: 'squat', sets: 10, reps: 100 },
+      { exercise: 'pushup', sets: 1, reps: 1 },
+      { exercise: 'curl', sets: 5, reps: 50 },
+    ]
+    expect(parse(await put({ ...goal, plan: three })).currentGoal.dailyGoal).toBe(16)
+  })
+})
+
+describe('DELETE /goals/pending', () => {
+  const del = (sub = 'u1') => handler(event('DELETE /goals/pending', { sub }))
+  const g = (userId: string, effectiveFrom: string) => ({
+    userId,
+    effectiveFrom,
+    weeklyGoal: 1,
+    dailyGoal: 1,
+    trainingDays: [1],
+  })
+
+  it('409 without a profile', async () => {
+    expect(parse(await del()).error.code).toBe('profile_required')
+  })
+
+  it("cancels only the caller's future goal; started goals and other users are untouched", async () => {
+    repo.profiles.set('u1', profile('u1'))
+    repo.goals.push(
+      g('u1', '2026-12-01'),
+      g('u1', '2026-12-18'),
+      g('u1', '2026-12-21'),
+      g('u2', '2026-12-21'),
+    )
+    expect((await del()).statusCode).toBe(204)
+    expect(repo.goals.map((x) => `${x.userId} ${x.effectiveFrom}`)).toEqual([
+      'u1 2026-12-01',
+      'u1 2026-12-18',
+      'u2 2026-12-21',
+    ])
+    const out = parse(await handler(event('GET /profile', { sub: 'u1' })))
+    expect(out.currentGoal.effectiveFrom).toBe('2026-12-18')
+    expect(out.pendingGoal).toBeNull()
+  })
+
+  it('204 when nothing is pending', async () => {
+    repo.profiles.set('u1', profile('u1'))
+    expect((await del()).statusCode).toBe(204)
   })
 })
 
