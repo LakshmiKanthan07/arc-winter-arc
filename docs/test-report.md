@@ -1,5 +1,23 @@
 # ARC test report
 
+## Check on main 4df5bd9 — 2026-12-19 (body details, spec §6.8)
+
+Frontend's one-line `about-you-skip` edits in `onboarding.spec.ts`, `manual-log.spec.ts` and `live/signed-in.live.spec.ts` are kept, and so is the new `body.spec.ts`. The §6.8 rules are mapped to their tests in `docs/test-plan.md` under "§6.8 body details".
+
+Checks after a clean `npm ci`:
+
+- lint: 0 warnings
+- typecheck: exit 0
+- `npm test`: 63 files, **660 passed**, 2 todo
+- `npm run test:e2e`, run 1: 127 passed, **1 failed**, 4 skipped. The failure was `checkin.spec.ts` "location permission denied" on mobile-webkit: `locator.count: Target crashed`, the WebKit browser process dying. That test file rerun 5 times in WebKit: 15/15 passed.
+- `npm run test:e2e`, run 2: **128 passed**, 4 skipped, 0 failed.
+
+§6.8 gaps found, none are product bugs:
+
+- The handler test asserts 100 cm, 350 kg and 1925 as accepted, but not the other edges: 250 cm, 25 kg and (current year − 13).
+- Under-18 BMI has no e2e test; unit, handler and RTL tests cover it.
+- "ARC never raises a target on its own" has no test, because no code writes the target. It's a code-review item.
+
 ## Run 11 — 2026-12-18 (full retest: main @9b10a33, rebased to a7718d4; live site + local mock)
 
 **Targets:**
