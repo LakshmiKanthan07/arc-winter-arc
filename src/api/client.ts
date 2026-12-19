@@ -6,6 +6,8 @@ import {
   sampleSessions,
 } from './sample'
 import type { SeasonRecap } from '../../shared/rules/recap'
+import { bmi, bmiApplies } from '../../shared/rules/body'
+import { localDate } from '../forms/schemas'
 import type {
   CheckIn,
   FaceCheck,
@@ -16,7 +18,9 @@ import type {
   LeaderboardMetric,
   PositionInput,
   Profile,
-  ProfileInput,
+  BodyFields,
+  ProfileUpdate,
+  WeightEntry,
   Session,
   SessionInput,
   SuggestionResponse,
@@ -29,7 +33,12 @@ export { sampleInsights }
 /** Spec §11 routes as in docs/api-contract.md (agent/backend), plus the proposed GET /groups. */
 export interface ApiClient {
   getProfile(): Promise<Profile>
-  putProfile(body: ProfileInput): Promise<Profile>
+  putProfile(body: ProfileUpdate): Promise<Profile>
+  /** Own weigh-ins, oldest first (default: the last 365 days). */
+  getWeights(): Promise<WeightEntry[]>
+  /** Upsert the weigh-in for a local date (today or up to 365 days back). */
+  putWeight(date: string, weightKg: number): Promise<WeightEntry>
+  deleteWeight(date: string): Promise<void>
   putGoals(body: GoalInput): Promise<void>
   putGym(body: PositionInput): Promise<{ gymSaved: boolean; gymRadiusM: number }>
   postCheckIn(body: PositionInput): Promise<CheckIn>
@@ -109,6 +118,10 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
     getProfile: async () =>
       (await call<{ profile: Profile; goal: Profile['goal'] }>('GET', '/profile')).profile,
     putProfile: async (b) => (await call<{ profile: Profile }>('PUT', '/profile', b)).profile,
+    getWeights: async () => (await call<{ weights: WeightEntry[] }>('GET', '/weights')).weights,
+    putWeight: async (date, weightKg) =>
+      (await call<{ weight: WeightEntry }>('PUT', `/weights/${id(date)}`, { weightKg })).weight,
+    deleteWeight: (date) => call('DELETE', `/weights/${id(date)}`),
     putGoals: (b) => call('PUT', '/goals', b),
     putGym: (b) => call('PUT', '/gym', b),
     postCheckIn: async (b) =>
@@ -138,6 +151,9 @@ export function mockClient(
     delayMs?: number
     insights?: () => Insights
     recap?: () => SeasonRecap
+    weights?: WeightEntry[]
+    /** Starting §6.8 body details (demo Arjun). */
+    body?: Partial<BodyFields>
     /** Demo: the teammate is holding the phone, so face checks fail. */
     faceMismatch?: () => boolean
     /** Demo mode: opted in to location and face, gym saved, face enrolled, sample group joined. */
@@ -158,8 +174,15 @@ export function mockClient(
     gymRadiusM: 150,
     faceEnrolled: demo,
     createdAt: '2026-11-01T06:00:00.000Z',
+    ...opts.body,
   }
+  const withBmi = (p: Profile): Profile => {
+    const { heightCm: h, weightKg: w, birthYear: y } = p
+    return { ...p, bmi: h && w && bmiApplies(y ?? undefined, localDate()) ? bmi(h, w) : null }
+  }
+  profile = withBmi(profile)
   let sessions = sampleSessions()
+  let weights: WeightEntry[] = opts.weights ?? []
   let groups: GroupSummary[] = []
   let answered: Exclude<SuggestionResponse, 'pending'> | null = null
   const faceChecks = new Map<
@@ -191,7 +214,24 @@ export function mockClient(
         gymSaved: b.locationConsent && profile.gymSaved,
         faceEnrolled: b.faceConsent && profile.faceEnrolled,
       }
+      profile = withBmi(profile)
       return profile
+    },
+    async getWeights() {
+      await wait()
+      return [...weights].sort((a, b) => a.date.localeCompare(b.date))
+    },
+    async putWeight(date, weightKg) {
+      await wait()
+      if (date > localDate())
+        throw new ApiError(400, 'date_out_of_range', 'Pick today or an earlier day.')
+      const entry = { date, weightKg }
+      weights = [...weights.filter((x) => x.date !== date), entry]
+      return entry
+    },
+    async deleteWeight(date) {
+      await wait()
+      weights = weights.filter((x) => x.date !== date)
     },
     async putGoals() {
       await wait()
@@ -329,6 +369,7 @@ export function mockClient(
     async deleteMe() {
       await wait()
       sessions = []
+      weights = []
       groups = []
     },
   }

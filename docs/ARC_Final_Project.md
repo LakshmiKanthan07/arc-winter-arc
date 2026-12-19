@@ -40,8 +40,8 @@ ARC notices when someone's gym routine starts slipping and suggests one manageab
 | ID | Requirement | Feature | Priority |
 | --- | --- | --- | --- |
 | F1 | Sign-up and login | 10, 11 | Must |
-| F2 | User creates a profile, picks training days and sets weekly and daily goals | 5 | Must |
-| F3 | User logs a session as done, shorter or skipped, with energy, motivation, sleep and an optional reason | 4 | Must |
+| F2 | User creates a profile, picks training days and sets a weekly plan: sessions per week, and sets × reps per exercise (§6.9) | 5 | Must |
+| F3 | User logs a session as done, shorter or skipped, with the sets × reps actually done (prefilled from the plan), sleep and an optional reason | 4 | Must |
 | F4 | App calculates attendance, completion, missed sessions in a row and streak | 6, 7 | Must |
 | F5 | App shows low, moderate or high drop-off risk with reasons | Core | Must |
 | F6 | App suggests one action; user accepts or rejects it | Core | Must |
@@ -82,7 +82,7 @@ Manual logging must always work. Nobody is marked inactive, or loses a streak, f
 3. At the gym, tap **Check in**. ARC confirms the location, records the weather and adds Determination points.
 4. Start a workout. A face liveness check runs once at the start.
 5. Record sets by camera, timer or hand. Before each camera set, a quick face match runs; the camera then counts reps while the animation builds.
-6. Save the session with a short check-in (energy, motivation, sleep, reason).
+6. Save the session with the sets × reps done (prefilled from today's plan) and a short check-in (sleep, reason).
 7. The backend recalculates risk, streak and score.
 8. Home shows the level, reasons, one suggestion and the streak. The user accepts or rejects the suggestion.
 9. The leaderboard updates for the user's groups.
@@ -97,14 +97,14 @@ These are starting thresholds to test, not validated predictions.
 | --- | --- |
 | Not enough data | Less than 2 weeks of history |
 | Low | At least 75% of planned sessions done in the last 14 days, and no other trigger |
-| Moderate | 50% to under 75%, or average motivation lower than the week before for 2 weeks running |
+| Moderate | 50% to under 75% |
 | High | Under 50%, or 3 planned sessions missed in a row |
 
 - If more than one row applies, use the higher risk.
 - Done and shorter both count as completed, verified or not.
 - A planned day with no log by the end of that day (user's local timezone) counts as missed.
-- A changed goal applies from the day it is accepted and does not rewrite past weeks (stored in the Goal history).
-- Energy and motivation use a 1–5 scale. Sleep is in hours.
+- A plan the user edits starts next Monday (§6.9); a lower target accepted from a suggestion starts the same day. Neither rewrites past weeks (stored in the Goal history).
+- Sleep is in hours. Energy and motivation were removed on 2026-12-19 (§6.9); older sessions may still hold them, but no rule reads them.
 
 ### 6.2 Suggestions
 
@@ -113,10 +113,10 @@ These are starting thresholds to test, not validated predictions.
 | Low completion | Lower the weekly target |
 | Reason is "no time" | Try a shorter workout |
 | Same planned day missed in 2 of the last 3 weeks | Move that day |
-| Energy 2 or less, or under 6 hours' sleep | Do a lighter session or rest |
+| Under 6 hours' sleep | Do a lighter session or rest |
 | First session after 7 or more days off | Restart gradually |
 
-If several apply, show one, in this order: returning after a break, low energy, no time, missed day, low completion. If the reason is pain or injury, show advice to see a qualified professional instead.
+If several apply, show one, in this order: returning after a break, low sleep, no time, missed day, low completion. If the reason is pain or injury, show advice to see a qualified professional instead.
 
 ### 6.3 Streaks
 
@@ -196,6 +196,31 @@ Points per confirmed check-in, using the "feels like" temperature at the gym at 
   - `DELETE /me` removes them, along with the weight log.
 - **Sex** is not collected: nothing uses it. Add it only if calorie estimates are added later.
 
+### 6.9 Weekly plan and daily logs (added 2026-12-19)
+
+- **Plan:**
+  - Sessions per week (≤ the number of training days), the training days, and 1–3 exercises from squats, push-ups and curls.
+  - Each exercise in the plan has sets (1–10) and reps per set (1–100).
+  - The first plan is set at onboarding and starts the same day.
+- **Changing the plan:**
+  - The user can edit the plan any time in Settings › Your plan.
+  - A change always starts **next Monday**, in the user's timezone. This week keeps the plan it started with, so the week stays consistent.
+  - Until then, the app shows "New plan starts Mon <date>" with the pending plan. Editing again before Monday replaces the pending plan, and the user can cancel it.
+  - Goals stay append-only history (`effectiveFrom`).
+  - A lower weekly target accepted from a suggestion (§6.2) is the one exception: it starts the same day.
+- **Daily log:**
+  - Log workout shows today's planned exercises, one row per set, prefilled with the planned reps.
+  - The user records what they actually did: edit reps, or add or remove sets.
+  - Sets recorded by camera or timer in Live set count towards those rows.
+  - The session saves the sets × reps actually done, so every day's log is specific to that user.
+  - A skipped day saves no sets.
+  - Manual logging is never penalised.
+- **Rep target in Live set:** the planned reps for that exercise. If the plan doesn't include the exercise, the fitness-level suggestion from §6.8 applies.
+- **Energy and motivation removed:**
+  - The Log screen no longer asks for them, and the API no longer requires them.
+  - The motivation-trend risk trigger (§6.1) and the low-energy suggestion (§6.2) are gone.
+  - Risk now comes from completion and missed days; the lighter-session suggestion now comes from sleep only.
+
 ## 7. AR rep counting
 
 1. Ask for camera permission.
@@ -224,7 +249,7 @@ Points per confirmed check-in, using the "feels like" temperature at the gym at 
 | Home | Weekly arc, streak, Determination Score, risk and reasons, suggestion, Check in and Start buttons |
 | Check-in result | Confirmed or not, distance, weather, points earned |
 | Live set | Exercise picker, camera, rep count, animation, verified badge, finish and off buttons |
-| Log workout | Status, energy, motivation, sleep, reason, set summary |
+| Log workout | Status, planned sets × reps (editable), sleep, reason |
 | Progress | Six-week chart, reps per exercise, usual week, best set, what changed |
 | Groups | Create or join by code, leaderboard with three ranking tabs |
 | Settings | Notifications, reset gym location, remove face, delete all data |
@@ -268,7 +293,7 @@ Skip SageMaker, SNS, EventBridge and a separate native app for this version.
 | --- | --- |
 | Profile | userId, name, trainingDays, timezone, gymLat, gymLng, gymRadiusM, faceId, locationConsent, faceConsent, createdAt |
 | Goal | userId, effectiveFrom, weeklyGoal, dailyGoal, trainingDays |
-| Session | sessionId, userId, date, status, energy, motivation, sleep, reason, durationSec, method, checkInId, livenessPassed |
+| Session | sessionId, userId, date, status, sleep, reason, durationSec, method, checkInId, livenessPassed |
 | Set | setId, sessionId, exercise, reps, durationSec, restSec, corrected, method, verified, unverifiedReason |
 | CheckIn | checkInId, userId, timestamp, distanceM, accuracyM, confirmed, feelsLikeC, rain, points |
 | Suggestion | suggestionId, userId, date, type, riskLevel, reasons, response |

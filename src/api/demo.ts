@@ -40,6 +40,15 @@ export function demoClient(
     delayMs: opts.delayMs,
     faceMismatch: opts.faceMismatch,
     demoName: me.name,
+    body: {
+      heightCm: me.heightCm ?? null,
+      weightKg: me.weightKg ?? null,
+      birthYear: me.birthYear ?? null,
+      fitnessLevel: me.fitnessLevel ?? null,
+    },
+    weights: data.weights
+      .filter((w) => w.userId === DEMO_USER_ID)
+      .map((w) => ({ date: w.localDate, weightKg: w.weightKg })),
   })
   const wait = () => new Promise<void>((r) => setTimeout(r, opts.delayMs ?? 300))
   let suggestion: StoredSuggestion | null | undefined // undefined = not picked yet today
