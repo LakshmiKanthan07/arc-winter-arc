@@ -10,7 +10,8 @@ import {
   demoSummary,
   type DemoData,
 } from '../../shared/demo-data'
-import { localDate, weekStart } from '../../shared/rules/dates'
+import { addDays, localDate, weekStart } from '../../shared/rules/dates'
+import { SEASON_MAX_DAYS, seasonRecap } from '../../shared/rules/recap'
 import { determinationPoints } from '../../shared/rules/score'
 import { pickSuggestion } from '../../shared/rules/suggestion'
 import type { Suggestion as StoredSuggestion } from '../../shared/types'
@@ -100,6 +101,22 @@ export function demoClient(
         determination: s.determination,
         progress: s.progress,
       }
+    },
+    async getRecap() {
+      // Same input shape as summarise (demoSummary), over the whole season like GET /recap.
+      await wait()
+      const day = today()
+      const from = addDays(day, -SEASON_MAX_DAYS)
+      const own = <T extends { userId: string }>(xs: T[]) =>
+        xs.filter((x) => x.userId === DEMO_USER_ID)
+      return seasonRecap({
+        today: day,
+        startDate: me.createdAt.slice(0, 10),
+        goals: own(data.goals),
+        fallbackTrainingDays: me.trainingDays,
+        sessions: own(data.sessions).filter((x) => x.date >= from && x.date <= day),
+        checkIns: own(data.checkIns).filter((c) => c.localDate >= from && c.localDate <= day),
+      })
     },
     async respondSuggestion(id, response) {
       await wait()

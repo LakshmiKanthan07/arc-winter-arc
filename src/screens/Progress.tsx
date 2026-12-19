@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApi } from '../api/context'
 import type { Exercise, Insights, Session } from '../api/types'
@@ -19,6 +20,14 @@ export function Progress() {
   return (
     <section className="flex flex-col gap-4 p-4">
       <h1 className="stat text-5xl">Progress</h1>
+      <Link
+        to="/recap"
+        data-testid="recap-link"
+        className="flex min-h-11 items-center justify-between rounded-xl bg-navy px-4 py-3 font-semibold text-white"
+      >
+        Your Winter Arc recap and badges
+        <span aria-hidden>›</span>
+      </Link>
       <AsyncView
         load={load}
         isEmpty={([, sessions]) => sessions.length === 0}
