@@ -129,10 +129,29 @@ export const WeightEntry = z.strictObject({
   createdAt: Timestamp,
 })
 
+/** One exercise in the weekly plan (§6.9): sets × reps per training day. */
+export const PlanItem = z.strictObject({
+  exercise: Exercise,
+  sets: z.int().min(1).max(10),
+  reps: z.int().min(1).max(100),
+})
+/** 1–3 exercises, each at most once. */
+export const Plan = z
+  .array(PlanItem)
+  .min(1)
+  .max(3)
+  .refine((p) => new Set(p.map((x) => x.exercise)).size === p.length, 'exercises must be unique')
+/** Total planned sets per training day: what `dailyGoal` holds when a goal has a plan. */
+export const plannedSets = (plan: { sets: number }[]): number =>
+  plan.reduce((n, x) => n + x.sets, 0)
+
 const goalShape = {
   weeklyGoal: WeeklyGoal,
+  /** Derived as plannedSets(plan) when a plan is set; older goals hold a free value. */
   dailyGoal: DailyGoal,
   trainingDays: TrainingDays,
+  /** Absent on goals stored before §6.9. */
+  plan: Plan.optional(),
 }
 const weeklyGoalFits = (g: { weeklyGoal: number; trainingDays: number[] }) =>
   g.weeklyGoal <= g.trainingDays.length
@@ -168,8 +187,9 @@ export const Session = z.strictObject({
   userId: z.string().min(1),
   date: LocalDate,
   status: SessionStatus,
-  energy: Score1to5,
-  motivation: Score1to5,
+  /** Removed in §6.9: absent on new sessions, kept on older ones. No rule reads them. */
+  energy: Score1to5.optional(),
+  motivation: Score1to5.optional(),
   sleep: SleepHours,
   reason: Reason.optional(),
   durationSec: DurationSec,
@@ -273,7 +293,17 @@ export const ProfileInput = z.strictObject({
 
 export const WeightInput = z.strictObject({ localDate: LocalDate, weightKg: WeightKg })
 
-export const GoalInput = z.strictObject(goalShape).refine(weeklyGoalFits, weeklyGoalMsg)
+/**
+ * Send `plan` with `dailyGoal = plannedSets(plan)` (checked). `plan` stays optional so
+ * pre-§6.9 clients keep working; new clients always send it.
+ */
+export const GoalInput = z
+  .strictObject(goalShape)
+  .refine(weeklyGoalFits, weeklyGoalMsg)
+  .refine((g) => !g.plan || g.dailyGoal === plannedSets(g.plan), {
+    message: 'dailyGoal must equal the total planned sets',
+    path: ['dailyGoal'],
+  })
 
 export const GymInput = z.strictObject({ lat: Latitude, lng: Longitude, accuracyM: AccuracyM })
 export const CheckInInput = GymInput
@@ -294,8 +324,9 @@ export const SetInput = z.strictObject({
 export const SessionInput = z.strictObject({
   date: LocalDate,
   status: SessionStatus,
-  energy: Score1to5,
-  motivation: Score1to5,
+  /** Removed in §6.9: absent on new sessions, kept on older ones. No rule reads them. */
+  energy: Score1to5.optional(),
+  motivation: Score1to5.optional(),
   sleep: SleepHours,
   reason: Reason.optional(),
   durationSec: DurationSec,
@@ -348,6 +379,7 @@ export type FitnessLevel = z.infer<typeof FitnessLevel>
 
 export type ProfileInput = z.infer<typeof ProfileInput>
 export type GoalInput = z.infer<typeof GoalInput>
+export type PlanItem = z.infer<typeof PlanItem>
 export type GymInput = z.infer<typeof GymInput>
 export type CheckInInput = z.infer<typeof CheckInInput>
 export type SetInput = z.infer<typeof SetInput>
