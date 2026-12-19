@@ -314,3 +314,24 @@ describe('leaderboard stored stats', () => {
     expect(parse(res).entries).toHaveLength(3)
   })
 })
+
+describe('body details never leave the user (spec §6.8)', () => {
+  const BODY_KEYS = /heightCm|weightKg|birthYear|fitnessLevel|bmi|weights/
+
+  it('GET /groups and the leaderboard carry no body field, even when every member has one', async () => {
+    for (const u of ['u1', 'u2'])
+      repo.profiles.set(
+        u,
+        profile(u, { heightCm: 175, weightKg: 70.5, birthYear: 1998, fitnessLevel: 'advanced' }),
+      )
+    const g = await create('u1')
+    await call('POST /groups/join', 'u2', { body: { inviteCode: g.inviteCode, displayName: 'B' } })
+    for (const res of [
+      await call('GET /groups', 'u1'),
+      await call('GET /groups/{id}/leaderboard', 'u1', { id: g.groupId }),
+    ]) {
+      expect(res.statusCode).toBe(200)
+      expect(res.body).not.toMatch(BODY_KEYS)
+    }
+  })
+})

@@ -184,7 +184,7 @@ Errors: `403 consent_required`, `409 profile_required`, `422 low_accuracy` (accu
 
 ### Weight log (spec §6.8)
 
-At most one weigh-in per local date. Own data only: the user comes from the token, and there is no other user's log to address. A profile is needed for the timezone; without one these routes return `409 profile_required`. There are no targets, streaks or points for weighing in.
+At most one weigh-in per local date. Own data only: the user comes from the token, and there is no other user's log to address. `GET` and `PUT` need a profile for the timezone; without one they return `409 profile_required`. There are no targets, streaks or points for weighing in.
 
 #### `GET /weights?from=YYYY-MM-DD&to=YYYY-MM-DD`
 

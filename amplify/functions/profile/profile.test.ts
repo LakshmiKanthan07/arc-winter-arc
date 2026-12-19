@@ -45,6 +45,11 @@ describe('PUT /profile', () => {
       gymRadiusM: 150,
       faceEnrolled: false,
       createdAt: NOW.toISOString(),
+      heightCm: null,
+      weightKg: null,
+      birthYear: null,
+      fitnessLevel: null,
+      bmi: null,
     })
     expect(repo.profiles.get('u1')?.userId).toBe('u1')
   })
@@ -259,5 +264,197 @@ describe('consent withdrawal and DELETE /me (F17)', () => {
 
   it('DELETE /me with no profile is still 204', async () => {
     expect((await withFaces()(event('DELETE /me', { sub: 'ghost' }))).statusCode).toBe(204)
+  })
+})
+
+// ---------- body details and weight log (spec §6.8) ----------
+// NOW is 2026-12-18 in Asia/Kolkata.
+
+describe('PUT /profile body fields', () => {
+  const put = (extra: object, sub = 'u1') =>
+    handler(event('PUT /profile', { sub, body: { ...body, ...extra } }))
+
+  it('saves and returns the four fields plus bmi; unset fields are null', async () => {
+    const res = parse(
+      await put({ heightCm: 175, weightKg: 70.5, birthYear: 1998, fitnessLevel: 'beginner' }),
+    )
+    expect(res.profile).toMatchObject({
+      heightCm: 175,
+      weightKg: 70.5,
+      birthYear: 1998,
+      fitnessLevel: 'beginner',
+      bmi: 23,
+    })
+    const bare = parse(await put({}, 'u2')).profile
+    expect(bare).toMatchObject({
+      heightCm: null,
+      weightKg: null,
+      birthYear: null,
+      fitnessLevel: null,
+      bmi: null,
+    })
+  })
+
+  it('omitted keeps the stored value; null clears it', async () => {
+    await put({ heightCm: 175, weightKg: 70.5, fitnessLevel: 'advanced' })
+    expect(parse(await put({})).profile).toMatchObject({
+      heightCm: 175,
+      weightKg: 70.5,
+      fitnessLevel: 'advanced',
+    })
+    const cleared = parse(await put({ weightKg: null, fitnessLevel: null })).profile
+    expect(cleared).toMatchObject({ heightCm: 175, weightKg: null, fitnessLevel: null, bmi: null })
+    expect(repo.profiles.get('u1')).not.toHaveProperty('weightKg')
+  })
+
+  it('saving weightKg on the profile does not add a weight-log entry', async () => {
+    await put({ weightKg: 70.5 })
+    expect(repo.weights).toHaveLength(0)
+  })
+
+  it('bmi: born 2009 (17 this year) → null; born 2008 (18) → shown', async () => {
+    expect(
+      parse(await put({ heightCm: 170, weightKg: 60, birthYear: 2009 })).profile.bmi,
+    ).toBeNull()
+    expect(parse(await put({ birthYear: 2008 })).profile.bmi).toBe(20.8)
+  })
+
+  it.each([
+    ['heightCm', 99.9],
+    ['heightCm', 250.1],
+    ['heightCm', 175.5],
+    ['weightKg', 24.9],
+    ['weightKg', 350.1],
+    ['weightKg', 70.25],
+    ['birthYear', 1924],
+    ['birthYear', new Date().getUTCFullYear() - 12],
+    ['birthYear', 1990.5],
+    ['fitnessLevel', 'elite'],
+  ])('%s = %s → 400 validation_failed', async (k, v) => {
+    const res = await put({ [k]: v })
+    expect(res.statusCode).toBe(400)
+    expect(parse(res).error.code).toBe('validation_failed')
+  })
+
+  it('range edges are accepted', async () => {
+    const res = await put({ heightCm: 100, weightKg: 350, birthYear: 1925 })
+    expect(res.statusCode).toBe(200)
+    expect(
+      parse(await put({ heightCm: 250, weightKg: 25, birthYear: new Date().getUTCFullYear() - 13 }))
+        .profile.heightCm,
+    ).toBe(250)
+  })
+
+  it('GET /profile returns the body fields too', async () => {
+    await put({ heightCm: 180, weightKg: 81 })
+    expect(parse(await handler(event('GET /profile', { sub: 'u1' }))).profile).toMatchObject({
+      heightCm: 180,
+      weightKg: 81,
+      bmi: 25,
+    })
+  })
+})
+
+describe('weight log', () => {
+  const putW = (date: string, b: unknown, sub = 'u1') =>
+    handler(event('PUT /weights/{date}', { sub, path: { date }, body: b }))
+  const list = (sub = 'u1', query?: Record<string, string>) =>
+    handler(event('GET /weights', { sub, ...(query && { query }) }))
+  beforeEach(() => {
+    repo.profiles.set('u1', profile('u1'))
+    repo.profiles.set('u2', profile('u2'))
+  })
+
+  it.each(['GET /weights', 'PUT /weights/{date}', 'DELETE /weights/{date}'])(
+    '%s without a sub → 401',
+    async (route) => {
+      expect(
+        (await handler(event(route, { path: { date: '2026-12-18' }, body: { weightKg: 70 } })))
+          .statusCode,
+      ).toBe(401)
+    },
+  )
+
+  it('409 profile_required for GET and PUT without a profile', async () => {
+    expect(parse(await list('u3')).error.code).toBe('profile_required')
+    expect(parse(await putW('2026-12-18', { weightKg: 70 }, 'u3')).error.code).toBe(
+      'profile_required',
+    )
+  })
+
+  it('PUT upserts one entry per date; GET lists oldest first', async () => {
+    expect(parse(await putW('2026-12-18', { weightKg: 71 }))).toEqual({
+      weight: { date: '2026-12-18', weightKg: 71 },
+    })
+    await putW('2026-12-01', { weightKg: 72.4 })
+    await putW('2026-12-18', { weightKg: 70.6 })
+    expect(parse(await list())).toEqual({
+      weights: [
+        { date: '2026-12-01', weightKg: 72.4 },
+        { date: '2026-12-18', weightKg: 70.6 },
+      ],
+    })
+  })
+
+  it('date window: today and 365 days back are fine; tomorrow and 366 days back are not', async () => {
+    expect((await putW('2026-12-18', { weightKg: 70 })).statusCode).toBe(200)
+    expect((await putW('2025-12-18', { weightKg: 70 })).statusCode).toBe(200)
+    for (const d of ['2026-12-19', '2025-12-17']) {
+      const res = await putW(d, { weightKg: 70 })
+      expect(res.statusCode).toBe(400)
+      expect(parse(res).error.code).toBe('date_out_of_range')
+    }
+  })
+
+  it.each([
+    ['bad path date', '18-12-2026', { weightKg: 70 }],
+    ['weight too low', '2026-12-18', { weightKg: 24.9 }],
+    ['two decimals', '2026-12-18', { weightKg: 70.25 }],
+    ['extra key', '2026-12-18', { weightKg: 70, userId: 'u2' }],
+    ['date in body', '2026-12-18', { weightKg: 70, localDate: '2026-12-18' }],
+  ])('PUT: %s → 400 validation_failed', async (_, date, b) => {
+    const res = await putW(date, b)
+    expect(res.statusCode).toBe(400)
+    expect(parse(res).error.code).toBe('validation_failed')
+  })
+
+  it('GET: from after to, or a bad date → 400', async () => {
+    expect((await list('u1', { from: '2026-12-10', to: '2026-12-01' })).statusCode).toBe(400)
+    expect((await list('u1', { from: 'yesterday' })).statusCode).toBe(400)
+  })
+
+  it("own data only: GET and DELETE never touch another user's entries", async () => {
+    await putW('2026-12-18', { weightKg: 70 }, 'u1')
+    await putW('2026-12-18', { weightKg: 90 }, 'u2')
+    expect(parse(await list('u1')).weights).toEqual([{ date: '2026-12-18', weightKg: 70 }])
+    const del = await handler(
+      event('DELETE /weights/{date}', { sub: 'u1', path: { date: '2026-12-18' } }),
+    )
+    expect(del.statusCode).toBe(204)
+    expect(parse(await list('u2')).weights).toEqual([{ date: '2026-12-18', weightKg: 90 }])
+    expect(parse(await list('u1')).weights).toEqual([])
+  })
+
+  it('DELETE is 204 when there was no entry; 400 for a bad date', async () => {
+    expect(
+      (await handler(event('DELETE /weights/{date}', { sub: 'u1', path: { date: '2026-12-01' } })))
+        .statusCode,
+    ).toBe(204)
+    expect(
+      (await handler(event('DELETE /weights/{date}', { sub: 'u1', path: { date: 'nope' } })))
+        .statusCode,
+    ).toBe(400)
+  })
+
+  it('DELETE /me removes the weight log and the body fields', async () => {
+    await handler(
+      event('PUT /profile', { sub: 'u1', body: { ...body, heightCm: 175, weightKg: 70 } }),
+    )
+    await putW('2026-12-18', { weightKg: 70 })
+    await putW('2026-12-18', { weightKg: 90 }, 'u2')
+    expect((await handler(event('DELETE /me', { sub: 'u1' }))).statusCode).toBe(204)
+    expect(repo.weights.filter((w) => w.userId === 'u1')).toHaveLength(0)
+    expect(repo.weights).toHaveLength(1)
+    expect(repo.profiles.has('u1')).toBe(false)
   })
 })
