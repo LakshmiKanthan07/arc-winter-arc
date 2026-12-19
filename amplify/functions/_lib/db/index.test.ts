@@ -237,7 +237,7 @@ describe('profile and goal writes', () => {
 })
 
 describe('deleteAllForUser covers every user record type', () => {
-  it('deletes profile, goals, sessions, check-ins, day locks, suggestions and face checks, and leaves groups', async () => {
+  it('deletes profile, goals, sessions, check-ins, day locks, suggestions, face checks and weigh-ins, and leaves groups', async () => {
     const own = [
       'PROFILE',
       'GOAL#2026-11-01',
@@ -246,6 +246,7 @@ describe('deleteAllForUser covers every user record type', () => {
       'CHECKIN_DAY#2026-12-16',
       'SUGGESTION#2026-12-17_b',
       'FACECHECK#2026-12-17_c',
+      'WEIGHT#2026-12-18',
     ].map((sk) => ({ pk: 'USER#u1', sk }))
     ddb
       .on(QueryCommand, { IndexName: 'byUser' })
