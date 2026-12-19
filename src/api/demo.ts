@@ -16,7 +16,7 @@ import { determinationPoints } from '../../shared/rules/score'
 import { pickSuggestion } from '../../shared/rules/suggestion'
 import type { Suggestion as StoredSuggestion } from '../../shared/types'
 import { ApiError, mockClient, type ApiClient } from './client'
-import type { GroupSummary, Insights, LeaderboardEntry } from './types'
+import type { GroupSummary, Insights, LeaderboardEntry, Plan } from './types'
 
 /** The demo check-in is the §14 cold morning: 06:45, feels like 8 °C (from the dataset). */
 const DEMO_CHECKIN = { hour: 6, minute: 45, feelsLikeC: 8 }
@@ -36,10 +36,23 @@ export function demoClient(
   const today = opts.today ?? (() => localDate(DEMO_TIMEZONE))
   const data = opts.data ?? buildDemoData(today())
   const me = data.profiles.find((p) => p.userId === DEMO_USER_ID)!
+  /** §6.9: Arjun's plan in effect today, from shared demo data. */
+  function demoPlan(): Plan | null {
+    const g = demoSummary(data, DEMO_USER_ID, today()).goalToday
+    return g?.plan
+      ? {
+          weeklyGoal: g.weeklyGoal,
+          trainingDays: g.trainingDays,
+          plan: g.plan,
+          effectiveFrom: g.effectiveFrom,
+        }
+      : null
+  }
   const base = mockClient({
     delayMs: opts.delayMs,
     faceMismatch: opts.faceMismatch,
     demoName: me.name,
+    plan: demoPlan(),
     body: {
       heightCm: me.heightCm ?? null,
       weightKg: me.weightKg ?? null,
@@ -65,7 +78,15 @@ export function demoClient(
     ...base,
     async getProfile() {
       const p = await base.getProfile()
-      return { ...p, trainingDays: me.trainingDays, createdAt: me.createdAt }
+      // An accepted lower target starts the same day (§6.2/§6.9), so reflect the goal in effect.
+      const g = demoSummary(data, DEMO_USER_ID, today()).goalToday
+      return {
+        ...p,
+        trainingDays: me.trainingDays,
+        createdAt: me.createdAt,
+        currentGoal:
+          p.currentGoal && g ? { ...p.currentGoal, weeklyGoal: g.weeklyGoal } : p.currentGoal,
+      }
     },
     async getSessions() {
       await wait()
@@ -145,6 +166,7 @@ export function demoClient(
           weeklyGoal: Math.min(suggestion.proposedWeeklyGoal ?? 2, trainingDays.length),
           dailyGoal: current?.dailyGoal ?? 1,
           trainingDays,
+          ...(current?.plan && { plan: current.plan }), // only the weekly target drops
         })
       }
     },

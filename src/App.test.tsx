@@ -34,22 +34,28 @@ test('signed-out user is sent to auth; sign up leads to onboarding', async () =>
   expect(await screen.findByTestId('onboarding-submit')).toBeTruthy()
 })
 
-test('onboarding blocks a weekly goal above training days, then saves', async () => {
+test('onboarding blocks sessions/week above training days, then saves the plan', async () => {
   const api = mockClient({ delayMs: 0 })
   const putGoals = vi.spyOn(api, 'putGoals')
   renderAt('/onboarding', api, { email: 'a@b.co', onboarded: false })
   fireEvent.change(screen.getByTestId('onboarding-name'), { target: { value: 'Asha' } })
   fireEvent.change(screen.getByTestId('weekly-goal'), { target: { value: '5' } }) // 3 days preselected
   fireEvent.click(screen.getByTestId('onboarding-submit'))
-  expect((await screen.findByTestId('onboarding-error-weeklyGoal')).textContent).toMatch(
-    /training days/,
-  )
+  expect((await screen.findByTestId('plan-error-weeklyGoal')).textContent).toMatch(/training days/)
   expect(putGoals).not.toHaveBeenCalled()
   fireEvent.change(screen.getByTestId('weekly-goal'), { target: { value: '2' } })
   fireEvent.click(screen.getByTestId('onboarding-submit'))
   fireEvent.click(await screen.findByTestId('about-you-skip'))
   expect(await screen.findByTestId('setup-screen')).toBeTruthy()
-  expect(putGoals).toHaveBeenCalledWith({ weeklyGoal: 2, dailyGoal: 6, trainingDays: [1, 3, 5] })
+  // §6.9: the plan replaces the daily goal; beginner starting reps, curls off by default.
+  expect(putGoals).toHaveBeenCalledWith({
+    weeklyGoal: 2,
+    trainingDays: [1, 3, 5],
+    plan: [
+      { exercise: 'squat', sets: 3, reps: 8 },
+      { exercise: 'pushup', sets: 3, reps: 5 },
+    ],
+  })
 })
 
 test('home shows loading, then risk, reasons, streak and suggestion; accept is saved', async () => {
@@ -108,8 +114,6 @@ test('log workout: status required; then posts a manual session with no server-o
   const body = post.mock.calls[0]![0]
   expect(body).toMatchObject({
     status: 'shorter',
-    energy: 3,
-    motivation: 3,
     sleep: 5.5,
     reason: 'pain_injury',
     method: 'manual',

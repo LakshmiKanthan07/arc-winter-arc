@@ -8,10 +8,14 @@ import {
 import type { SeasonRecap } from '../../shared/rules/recap'
 import { bmi, bmiApplies } from '../../shared/rules/body'
 import { localDate } from '../forms/schemas'
+import { nextMonday } from '../lib/plan'
 import type {
   CheckIn,
   FaceCheck,
-  GoalInput,
+  Goals,
+  NewSession,
+  Plan,
+  PlanInput,
   GroupSummary,
   Insights,
   Leaderboard,
@@ -22,7 +26,6 @@ import type {
   ProfileUpdate,
   WeightEntry,
   Session,
-  SessionInput,
   SuggestionResponse,
   UnverifiedReason,
 } from './types'
@@ -39,10 +42,13 @@ export interface ApiClient {
   /** Upsert the weigh-in for a local date (today or up to 365 days back). */
   putWeight(date: string, weightKg: number): Promise<WeightEntry>
   deleteWeight(date: string): Promise<void>
-  putGoals(body: GoalInput): Promise<void>
+  /** Saves a plan: the first starts today, a change starts next Monday (pending). */
+  putGoals(body: PlanInput): Promise<Goals>
+  /** Drops the pending plan; the current one carries on. */
+  cancelPendingGoal(): Promise<void>
   putGym(body: PositionInput): Promise<{ gymSaved: boolean; gymRadiusM: number }>
   postCheckIn(body: PositionInput): Promise<CheckIn>
-  postSession(body: SessionInput): Promise<Session>
+  postSession(body: NewSession): Promise<Session>
   getSessions(): Promise<Session[]>
   getInsights(): Promise<Insights>
   /** The season recap and the five badges (GET /recap). Nothing private: safe to share. */
@@ -115,14 +121,18 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
   }
   const id = encodeURIComponent
   return {
-    getProfile: async () =>
-      (await call<{ profile: Profile; goal: Profile['goal'] }>('GET', '/profile')).profile,
+    getProfile: async () => {
+      // v1.16: the goals sit beside the profile in the response.
+      const r = await call<{ profile: Profile } & Goals>('GET', '/profile')
+      return { ...r.profile, currentGoal: r.currentGoal, pendingGoal: r.pendingGoal }
+    },
     putProfile: async (b) => (await call<{ profile: Profile }>('PUT', '/profile', b)).profile,
     getWeights: async () => (await call<{ weights: WeightEntry[] }>('GET', '/weights')).weights,
     putWeight: async (date, weightKg) =>
       (await call<{ weight: WeightEntry }>('PUT', `/weights/${id(date)}`, { weightKg })).weight,
     deleteWeight: (date) => call('DELETE', `/weights/${id(date)}`),
-    putGoals: (b) => call('PUT', '/goals', b),
+    putGoals: (b) => call<Goals>('PUT', '/goals', b),
+    cancelPendingGoal: () => call('DELETE', '/goals/pending'),
     putGym: (b) => call('PUT', '/gym', b),
     postCheckIn: async (b) =>
       (await call<{ checkIn: CheckIn }>('POST', '/checkins', b, CHECKIN_TIMEOUT_MS)).checkIn,
@@ -154,6 +164,8 @@ export function mockClient(
     weights?: WeightEntry[]
     /** Starting §6.8 body details (demo Arjun). */
     body?: Partial<BodyFields>
+    /** The plan in effect (none = a new user before onboarding). */
+    plan?: Plan | null
     /** Demo: the teammate is holding the phone, so face checks fail. */
     faceMismatch?: () => boolean
     /** Demo mode: opted in to location and face, gym saved, face enrolled, sample group joined. */
@@ -175,6 +187,8 @@ export function mockClient(
     faceEnrolled: demo,
     createdAt: '2026-11-01T06:00:00.000Z',
     ...opts.body,
+    currentGoal: opts.plan ?? null,
+    pendingGoal: null,
   }
   const withBmi = (p: Profile): Profile => {
     const { heightCm: h, weightKg: w, birthYear: y } = p
@@ -233,8 +247,19 @@ export function mockClient(
       await wait()
       weights = weights.filter((x) => x.date !== date)
     },
-    async putGoals() {
+    async putGoals(b) {
       await wait()
+      const today = localDate()
+      // Like the server: no goal before today → it starts today (re-saving today replaces it);
+      // otherwise the change waits for next Monday and replaces any pending one.
+      const fresh = !profile.currentGoal || profile.currentGoal.effectiveFrom >= today
+      const goal = { ...b, effectiveFrom: fresh ? today : nextMonday(today) }
+      profile = fresh ? { ...profile, currentGoal: goal } : { ...profile, pendingGoal: goal }
+      return { currentGoal: profile.currentGoal ?? null, pendingGoal: profile.pendingGoal ?? null }
+    },
+    async cancelPendingGoal() {
+      await wait()
+      profile = { ...profile, pendingGoal: null }
     },
     async putGym() {
       await wait()

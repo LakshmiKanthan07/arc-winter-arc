@@ -19,8 +19,6 @@ async function pickStatus(page: Page, status: 'done' | 'shorter' | 'skipped') {
 
 async function fillAndSave(page: Page, status: 'done' | 'shorter' | 'skipped') {
   await pickStatus(page, status)
-  await page.getByTestId('log-energy').selectOption('3')
-  await page.getByTestId('log-motivation').selectOption('4')
   await page.getByTestId('log-sleep').fill('7.5')
   if (status === 'skipped') await page.getByTestId('log-reason-preset').selectOption('no_time')
   await page.getByTestId('log-submit').click()

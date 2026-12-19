@@ -23,24 +23,15 @@ export const resetSchema = z.object({
   password: newPasswordSchema,
 })
 
-export const onboardingSchema = z
-  .object({
-    name: z.string().trim().min(1, 'Enter your name').max(30, 'Name is 30 characters max'),
-    trainingDays: z.array(z.int().min(0).max(6)).min(1, 'Pick at least one training day'),
-    weeklyGoal: z.int().min(1, 'Weekly goal is 1–7').max(7, 'Weekly goal is 1–7'),
-    dailyGoal: z.int().min(1, 'Daily goal is 1–30 sets').max(30, 'Daily goal is 1–30 sets'),
-  })
-  .refine((v) => v.weeklyGoal <= v.trainingDays.length, {
-    message: 'Weekly goal can’t be more than your training days',
-    path: ['weeklyGoal'],
-  })
+/** Onboarding's name; the plan is checked by parsePlan (src/lib/plan.ts). */
+export const onboardingSchema = z.object({
+  name: z.string().trim().min(1, 'Enter your name').max(30, 'Name is 30 characters max'),
+})
 
 export const REASON_PRESETS = ReasonPreset.options
 
 export const logSchema = z.object({
   status: z.enum(SessionStatus.options, 'Pick how it went'),
-  energy: z.int().min(1).max(5),
-  motivation: z.int().min(1).max(5),
   sleep: z
     .number('Enter hours slept')
     .min(0, 'Sleep is 0–14 hours')

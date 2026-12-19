@@ -6,7 +6,7 @@ const noOverflow = (page: import('@playwright/test').Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 
 test.describe('body details (§6.8)', () => {
-  test('onboarding: "About you" in ft/in + lb, then Live set starts at the level’s target', async ({
+  test('onboarding: "About you" in ft/in + lb, then Live set targets: plan first, else level', async ({
     page,
   }) => {
     await requireScreens(page)
@@ -26,6 +26,9 @@ test.describe('body details (§6.8)', () => {
     await page.getByTestId('consent-face-skip').click()
     await page.getByTestId('setup-done').click()
     await page.getByRole('link', { name: 'Start workout' }).click()
+    // §6.9: squats are in the plan (beginner start, 8); curls aren't, so the advanced level's 15.
+    await expect(page.getByTestId('target-reps')).toHaveValue('8')
+    await page.getByTestId('exercise-curl').click()
     await expect(page.getByTestId('target-reps')).toHaveValue('15')
     await page.getByTestId('target-reps').fill('9')
     await expect(page.getByTestId('target-reps')).toHaveValue('9')

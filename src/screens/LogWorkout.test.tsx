@@ -39,8 +39,6 @@ test('says when the chosen day is already logged', async () => {
   await api.postSession({
     date: today,
     status: 'done',
-    energy: 3,
-    motivation: 3,
     sleep: 7,
     durationSec: 0,
     method: 'manual',
