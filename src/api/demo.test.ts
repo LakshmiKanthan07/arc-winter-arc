@@ -128,3 +128,17 @@ test('demo recap uses the shared seasonRecap rule over the sample season', async
   // Same counting as Home: the recap's current streak matches insights for the same day.
   expect(r.currentStreak).toBe((await api.getInsights()).streak)
 })
+
+test('demo Arjun has §6.8 body details, a BMI and weekly weigh-ins (private, own data only)', async () => {
+  const api = demoClient({ delayMs: 0 })
+  const p = await api.getProfile()
+  expect(p).toMatchObject({ heightCm: 175, birthYear: 1999, fitnessLevel: 'intermediate' })
+  expect(p.bmi).toBeGreaterThan(0)
+  const w = await api.getWeights()
+  expect(w.length).toBeGreaterThan(1)
+  expect(w.map((x) => x.date)).toEqual([...w.map((x) => x.date)].sort())
+  const board = JSON.stringify(
+    await api.getLeaderboard((await api.listGroups())[0]!.groupId, 'streak'),
+  )
+  expect(board).not.toMatch(/weight|height|birthYear|fitness|bmi/i)
+})

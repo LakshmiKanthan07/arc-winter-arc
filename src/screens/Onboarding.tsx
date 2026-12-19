@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useApi } from '../api/context'
+import type { ProfileInput } from '../api/types'
 import { useAuth } from '../auth/auth'
+import { BodyForm } from '../components/BodyForm'
 import { fieldErrors, onboardingSchema } from '../forms/schemas'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -13,6 +15,8 @@ export function Onboarding() {
   const [days, setDays] = useState<number[]>([1, 3, 5])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  /** Set once the arc is saved: then the optional "About you" step shows. */
+  const [base, setBase] = useState<ProfileInput | null>(null)
 
   const toggle = (d: number) =>
     setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d].sort()))
@@ -31,20 +35,21 @@ export function Onboarding() {
     setBusy(true)
     try {
       const v = parsed.data
-      await api.putProfile({
+      const input: ProfileInput = {
         name: v.name,
         trainingDays: v.trainingDays,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         locationConsent: false,
         faceConsent: false,
-      })
+      }
+      await api.putProfile(input)
       await api.putGoals({
         weeklyGoal: v.weeklyGoal,
         dailyGoal: v.dailyGoal,
         trainingDays: v.trainingDays,
       })
       if (user) setUser({ ...user, onboarded: true })
-      navigate('/setup', { replace: true })
+      setBase(input)
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : 'Could not save' })
     } finally {
@@ -57,6 +62,40 @@ export function Onboarding() {
       <p className="text-sm text-ember" data-testid={`onboarding-error-${k}`}>
         {errors[k]}
       </p>
+    )
+
+  const toSetup = () => navigate('/setup', { replace: true })
+  if (base)
+    return (
+      <main className="mx-auto flex max-w-md flex-col gap-4 p-6" data-testid="about-you-step">
+        <h1 className="stat text-5xl">About you</h1>
+        <p>
+          All optional. Your fitness level sets a starting rep target, and your weight can show a
+          trend on Progress.
+        </p>
+        <p className="rounded-lg bg-white p-3 text-sm" data-testid="body-privacy">
+          These stay private to you. They’re never shared with groups or on the leaderboard, and
+          never used in your streak or score.
+        </p>
+        <BodyForm
+          initial={{ heightCm: null, weightKg: null, birthYear: null, fitnessLevel: null }}
+          submitLabel="Save and continue"
+          onSave={async (body) => {
+            await api.putProfile({ ...base, ...body })
+            toSetup()
+          }}
+          extra={
+            <button
+              type="button"
+              data-testid="about-you-skip"
+              onClick={toSetup}
+              className="min-h-11 font-semibold text-action"
+            >
+              Skip for now
+            </button>
+          }
+        />
+      </main>
     )
 
   return (

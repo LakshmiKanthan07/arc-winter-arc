@@ -56,8 +56,13 @@ test('the profile load shows loading, then an error with retry', async () => {
   const api = mockClient({ delayMs: 0 })
   api.getProfile = () => Promise.reject(new Error('Network down'))
   renderAt('/settings', api)
-  expect(screen.getByTestId('loading')).toBeTruthy()
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Network down/)
+  // Two profile-backed cards (About you, face): each shows its own loading and error.
+  expect(screen.getAllByTestId('loading')).toHaveLength(2)
+  const alerts = await screen.findAllByRole('alert')
+  expect(alerts.map((a) => a.textContent)).toEqual([
+    expect.stringMatching(/Network down/),
+    expect.stringMatching(/Network down/),
+  ])
 })
 
 test('sign out in demo mode exits demo (clears the flag, full load of /auth?demo=0)', async () => {

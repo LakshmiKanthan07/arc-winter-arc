@@ -35,8 +35,31 @@ export type {
 export type Session = Omit<StoredSession, 'userId'>
 export type Suggestion = Omit<StoredSuggestion, 'userId'>
 
+export type FitnessLevel = 'beginner' | 'intermediate' | 'advanced'
+
+/** Spec §6.8 body details: optional, private, always metric. `null` = not set (PUT: clears it). */
+export interface BodyFields {
+  heightCm: number | null
+  weightKg: number | null
+  birthYear: number | null
+  fitnessLevel: FitnessLevel | null
+}
+
+/** One weigh-in (at most one per local date). */
+export interface WeightEntry {
+  date: string
+  weightKg: number
+}
+
+type BaseProfile = Omit<ProfileInput, keyof BodyFields>
+
+/** PUT /profile body: the base fields, plus any body fields to change (omitted = kept, null = cleared). */
+export type ProfileUpdate = BaseProfile & Partial<BodyFields>
+
 /** GET/PUT /profile response. Raw gym coordinates and faceId are never returned. */
-export interface Profile extends ProfileInput {
+export interface Profile extends BaseProfile, Partial<BodyFields> {
+  /** Server-computed; null without height and weight, or under 18. */
+  bmi?: number | null
   gymSaved: boolean
   gymRadiusM: number
   faceEnrolled: boolean

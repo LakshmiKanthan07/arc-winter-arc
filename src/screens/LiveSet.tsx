@@ -10,6 +10,7 @@ import { emptyRun, onRep, type Run } from '../fx/run'
 import { Liveness } from '../face/Liveness'
 import { pointRows, rememberCheckIn } from '../lib/checkin'
 import { getPosition } from '../lib/geo'
+import { suggestedTarget } from '../../shared/rules/body'
 import { addSet, checkedInToday, livenessDone, markLiveness } from '../lib/todaySets'
 import { captureStill, loadLandmarker, startCamera, stopCamera } from '../pose/camera'
 import { initialTrack, track, type TrackState } from '../pose/tracker'
@@ -71,7 +72,8 @@ export function LiveSet() {
   const api = useApi()
   const [phase, setPhase] = useState<Phase>('pick')
   const [exercise, setExercise] = useState<Exercise>('squat')
-  const [target, setTarget] = useState(10)
+  /** What the user typed; until then the §6.8 suggestion for their level (never raised by ARC). */
+  const [customTarget, setCustomTarget] = useState<number | null>(null)
   const [method, setMethod] = useState<'camera' | 'timer'>('camera')
   const [reps, setReps] = useState(0)
   const [counted, setCounted] = useState(0)
@@ -276,6 +278,7 @@ export function LiveSet() {
   }
 
   const ex = EXERCISES.find((e) => e.key === exercise)!
+  const target = customTarget ?? suggestedTarget(exercise, profile?.fitnessLevel ?? undefined)
   const elapsed = startedAt ? Math.round((now - startedAt) / 1000) : 0
   const faceBadge =
     face.status === 'checking'
@@ -343,7 +346,10 @@ export function LiveSet() {
                   key={e.key}
                   type="button"
                   aria-pressed={exercise === e.key}
-                  onClick={() => setExercise(e.key)}
+                  onClick={() => {
+                    setExercise(e.key)
+                    setCustomTarget(null) // each exercise starts from its own suggestion
+                  }}
                   data-testid={`exercise-${e.key}`}
                   className={`min-h-11 rounded-lg font-semibold ${exercise === e.key ? 'bg-action text-white' : 'bg-white'}`}
                 >
@@ -360,11 +366,20 @@ export function LiveSet() {
               min={1}
               max={500}
               value={target}
-              onChange={(e) => setTarget(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+              onChange={(e) =>
+                setCustomTarget(Math.max(1, Math.min(500, Number(e.target.value) || 1)))
+              }
               data-testid="target-reps"
               className="w-24 rounded-lg border border-navy/20 bg-white p-2 text-right"
             />
           </label>
+          {customTarget === null && (
+            <p className="-mt-2 text-sm text-navy/70" data-testid="target-suggested">
+              {profile?.fitnessLevel
+                ? 'A starting suggestion for your level. Change it any time.'
+                : 'A starting suggestion. Change it any time, or set your level in Settings.'}
+            </p>
+          )}
           <p className="text-sm text-navy/70">{ex.tip}</p>
           {demo && (
             <label className="flex items-center gap-2 rounded-lg bg-white p-3 text-sm">
