@@ -43,7 +43,7 @@ export function authErrorText(e: unknown, step: AuthStep): string {
   }
   if (typeof name === 'string' && BY_NAME[name]) return BY_NAME[name]
   if (e instanceof TypeError) return BY_NAME.NetworkError // fetch failed
-  // Name only (no message, no email) so the next unknown error can be diagnosed.
-  if (import.meta.env.DEV) console.warn('unmapped auth error', name)
+  // Name only (no message, no email), in production too, so a live login failure can be diagnosed.
+  console.warn('unmapped auth error', name)
   return 'Something went wrong. Try again.'
 }
