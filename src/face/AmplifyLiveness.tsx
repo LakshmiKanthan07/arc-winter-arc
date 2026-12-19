@@ -10,7 +10,7 @@ export default function AmplifyLiveness(props: {
   sessionId: string
   region: string
   onComplete: () => void
-  onError: (message: string) => void
+  onError: () => void
   onCancel: () => void
 }) {
   return (
@@ -18,7 +18,10 @@ export default function AmplifyLiveness(props: {
       sessionId={props.sessionId}
       region={props.region}
       onAnalysisComplete={async () => props.onComplete()}
-      onError={(e) => props.onError(e.error?.message || 'The face check couldn’t run.')}
+      onError={(e) => {
+        if (import.meta.env.DEV) console.warn('liveness error', e.state) // a state name, no AWS text
+        props.onError()
+      }}
       onUserCancel={props.onCancel}
     />
   )

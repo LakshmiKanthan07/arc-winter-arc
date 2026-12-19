@@ -41,3 +41,41 @@ test('a failed load is not cached: the next call tries the import again', async 
   expect(await auth.currentUser()).toEqual({ email: 'a@b.co' })
   expect(load).toHaveBeenCalledTimes(2)
 })
+
+const amplifyWith = (auth: Record<string, unknown>) =>
+  (() => Promise.resolve([{ Amplify: { configure: vi.fn() } }, auth])) as never
+
+test('stale tokens (UserAlreadyAuthenticated): sign out, then sign in once more', async () => {
+  const signIn = vi
+    .fn()
+    .mockRejectedValueOnce(
+      Object.assign(new Error('x'), { name: 'UserAlreadyAuthenticatedException' }),
+    )
+    .mockResolvedValueOnce({ isSignedIn: true, nextStep: { signInStep: 'DONE' } })
+  const signOut = vi.fn().mockResolvedValue(undefined)
+  const auth = cognitoAuth({}, amplifyWith({ signIn, signOut }))
+  expect(await auth.signIn('a@b.co', 'Winter-arc1')).toEqual({ email: 'a@b.co' })
+  expect(signOut).toHaveBeenCalledOnce()
+  expect(signIn).toHaveBeenCalledTimes(2)
+})
+
+test('other sign-in errors are not retried', async () => {
+  const signIn = vi
+    .fn()
+    .mockRejectedValue(Object.assign(new Error('x'), { name: 'NotAuthorizedException' }))
+  const signOut = vi.fn()
+  const auth = cognitoAuth({}, amplifyWith({ signIn, signOut }))
+  await expect(auth.signIn('a@b.co', 'bad')).rejects.toMatchObject({
+    name: 'NotAuthorizedException',
+  })
+  expect(signIn).toHaveBeenCalledOnce()
+  expect(signOut).not.toHaveBeenCalled()
+})
+
+test('currentUser drops stale tokens when the user can’t be fetched', async () => {
+  const signOut = vi.fn().mockResolvedValue(undefined)
+  const fetchUserAttributes = vi.fn().mockRejectedValue(new Error('expired'))
+  const auth = cognitoAuth({}, amplifyWith({ fetchUserAttributes, signOut }))
+  expect(await auth.currentUser()).toBeNull()
+  expect(signOut).toHaveBeenCalledOnce()
+})

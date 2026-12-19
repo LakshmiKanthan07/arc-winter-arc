@@ -29,3 +29,12 @@ test('our own messages and the app-updated notice pass through', () => {
   expect(authErrorText(new AppUpdated(), 'login')).toMatch(/app was updated/)
   expect(authErrorText(new TypeError('Failed to fetch'), 'login')).toMatch(/connection/)
 })
+
+test('password-reset-required and a stuck session read plainly', () => {
+  expect(authErrorText(cognito('PasswordResetRequiredException'), 'login')).toMatch(
+    /Reset your password to log in/,
+  )
+  expect(authErrorText(cognito('UserAlreadyAuthenticatedException'), 'login')).toMatch(
+    /Reload the page/,
+  )
+})
