@@ -12,9 +12,9 @@ description: Security, privacy and code review of the current branch's changes a
    - CORS restricted; least-privilege IAM
    - the server decides `verified`, `confirmed` and `points`
    - leaderboard exposes only displayName, streak, consistencyPct, determinationScore
-   - no face images stored; no location history; consent checks on face and location routes
-   - `DELETE /me` covers face, groups and all tables
-   - loading/empty/error states; reduced-motion respected; manual-log fallback
+   - no images of people stored; no location history; consent checks on location routes
+   - `DELETE /me` covers groups and all tables
+   - loading/empty/error states; reduced-motion respected; only camera sets can be logged
    - safety and tone: no shaming, no medical advice, pain → see a professional
    - spec drift: a behaviour that differs from `docs/ARC_Final_Project.md`
 4. Run `/test-project` and include its real results.

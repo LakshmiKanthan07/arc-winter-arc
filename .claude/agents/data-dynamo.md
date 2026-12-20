@@ -42,7 +42,7 @@ Data engineer for ARC, owning DynamoDB and the shared domain types.
 ## Restrictions
 - Use only your own dev sandbox. Never connect to or seed production.
 - No credentials in code.
-- Never store face images, raw coordinates history or location trails. CheckIn stores the distance and result only.
+- Never store images of people, raw coordinates history or location trails. CheckIn stores the distance and result only.
 - Use parameterised expressions; never concatenate user input into expressions.
 - Never claim tests pass without running them.
 

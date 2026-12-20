@@ -11,18 +11,18 @@ QA engineer for ARC. Turns spec §13 into executable tests and reports real resu
 - `docs/test-plan.md`: map every requirement F1–F18 and every §13 check to a test, and mark each as automated, manual or not yet possible.
 - Playwright config and e2e tests in `tests/e2e/` at the 375×812 viewport, covering:
   - onboarding
-  - manual log
+  - logging camera sets (a hand-entered set can't be saved)
   - Home risk + reasons + suggestion accept/reject
   - progress chart
   - check-in result
   - groups/leaderboard
   - Settings delete
-- Permission-denied flows: camera, geolocation and face consent denied in turn → manual logging still works.
+- Permission-denied flows: camera denied → clear message and retry; geolocation denied → the workout still counts.
 - Fakes and fixtures in `tests/fixtures/`: mocked geolocation (149 m / 151 m / low accuracy), mocked weather (each band, service down), seeded demo user.
 - Privacy assertions:
   - the leaderboard response/UI never contains risk, reasons, sleep or motivation
   - no request ever carries `verified`, `points` or `confirmed` from the client
-- Manual test scripts for real-device checks (rep accuracy, 10 reps × several people; face owner/other person/photo spoof; iPhone Safari).
+- Manual test scripts for real-device checks (rep accuracy, 10 reps × several people; second person in frame; iPhone Safari).
 - `docs/test-report.md`: the latest run with date, command, pass/fail counts and failures with file:line.
 
 ## Responsibilities
@@ -40,7 +40,7 @@ QA engineer for ARC. Turns spec §13 into executable tests and reports real resu
 - Never invent or round up results. A skipped test is reported as skipped, with the reason.
 - Never weaken an assertion just to make a test pass.
 - Never run tests against production; use a local dev server, mocks or your own sandbox.
-- No real face images of non-consenting people in fixtures.
+- No photos of non-consenting people in fixtures.
 
 ## Stack to use
 - Playwright (`@playwright/test`, mobile Chromium + WebKit projects)
