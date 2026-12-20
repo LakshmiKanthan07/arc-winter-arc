@@ -22,8 +22,8 @@ const EXERCISES: { key: Exercise; label: string; tip: string }[] = [
 ]
 
 const UNVERIFIED_TEXT: Record<NonNullable<TrackState['issue']>, string> = {
-  second_person: 'Someone else is in view, so this set will be unverified.',
-  tracking_lost: 'Tracking was lost for a moment, so this set will be unverified.',
+  second_person: 'A second person was in view, so this set is unverified.',
+  tracking_lost: 'The camera lost sight of you for a moment, so this set is unverified.',
 }
 
 type Phase = 'pick' | 'starting' | 'live' | 'review'
@@ -410,7 +410,6 @@ export function LiveSet() {
 
       {phase === 'live' && (
         <>
-          {issue && <p className="text-sm text-secondary">{UNVERIFIED_TEXT[issue]}</p>}
           {reps >= target && (
             <p data-testid="target-reached">Target reached. Finish when you’re ready.</p>
           )}

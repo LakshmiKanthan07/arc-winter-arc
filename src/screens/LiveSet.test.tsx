@@ -18,6 +18,7 @@ const cam = vi.hoisted(() => ({
   model: true,
   broken: false,
   people: 0,
+  frames: 0,
   track: new EventTarget(),
 }))
 vi.mock('../pose/camera', async (orig) => ({
@@ -26,6 +27,7 @@ vi.mock('../pose/camera', async (orig) => ({
     cam.model
       ? Promise.resolve({
           detectForVideo: () => {
+            cam.frames++
             if (cam.broken) throw new Error('context lost')
             return { landmarks: Array.from({ length: cam.people }, () => []) }
           },
@@ -164,9 +166,14 @@ test('§14 steps 5–6: a camera set is Verified in the log; with a second perso
   cleanup()
   cam.people = 2
   await demoSet(2, api)
-  await screen.findByText(/Someone else is in view/)
+  // Let the camera see both people for a few frames: nothing interrupts the set.
+  const seen = cam.frames
+  await waitFor(() => expect(cam.frames).toBeGreaterThan(seen + 2))
+  expect(screen.getByTestId('finish-set')).toBeTruthy()
+  expect(screen.queryByText(/unverified/i)).toBeNull()
   fireEvent.click(button('finish-set'))
   expect(screen.getByTestId('set-verdict').dataset.issue).toBe('second_person')
+  expect(screen.getByTestId('set-verdict').textContent).toMatch(/A second person was in view/)
   fireEvent.click(button('save-set'))
   await screen.findByText(/added to today’s log/)
   cleanup()
