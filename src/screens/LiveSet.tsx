@@ -105,7 +105,15 @@ export function LiveSet() {
     stopCamera(streamRef.current)
     streamRef.current = null
   }
-  useEffect(() => stop, [])
+  // True once the screen is left. Set on mount too: StrictMode runs this effect twice.
+  const goneRef = useRef(false)
+  useEffect(() => {
+    goneRef.current = false
+    return () => {
+      goneRef.current = true
+      stop()
+    }
+  }, [])
 
   function reset() {
     trackRef.current = initialTrack
@@ -174,16 +182,22 @@ export function LiveSet() {
     const video = videoRef.current
     try {
       if (!video) throw new Error('no video element')
-      streamRef.current = await startCamera(video)
+      const stream = await startCamera(video)
+      // Left while the camera was starting: turn it off and do nothing else.
+      if (goneRef.current) return stopCamera(stream)
+      streamRef.current = stream
     } catch {
+      if (goneRef.current) return
       return fail('Camera isn’t available. Allow the camera for this site, then try again.')
     }
     let landmarker: PoseLandmarker
     try {
       landmarker = await loadLandmarker()
     } catch {
+      if (goneRef.current) return
       return fail('The pose model couldn’t load. Check your connection, then try again.')
     }
+    if (goneRef.current) return // leaving already stopped the stream
     const start = Date.now()
     setStartedAt(start)
     setPhase('live')
@@ -194,7 +208,7 @@ export function LiveSet() {
       setFailure(text)
       finish(start)
     }
-    streamRef.current.getVideoTracks()[0]?.addEventListener('ended', interrupted)
+    streamRef.current?.getVideoTracks()[0]?.addEventListener('ended', interrupted)
     const loop = () => {
       if (video.readyState >= 2) {
         let res: ReturnType<PoseLandmarker['detectForVideo']>
@@ -232,6 +246,7 @@ export function LiveSet() {
     setSaving(true)
     const end = Date.now()
     const set: SetInput = {
+      setId: crypto.randomUUID(), // stays with the set through the queue, so a retry can't save it twice
       exercise,
       reps,
       durationSec: duration,

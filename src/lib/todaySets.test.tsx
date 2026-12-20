@@ -5,7 +5,15 @@ import { mockClient } from '../api/client'
 import type { SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { renderAt } from '../test-utils'
-import { addSet, markLogged, pendingSets, savedLog } from './todaySets'
+import {
+  addSet,
+  checkedInToday,
+  clearLocal,
+  markCheckedIn,
+  markLogged,
+  pendingSets,
+  savedLog,
+} from './todaySets'
 
 const squat: SetInput = {
   exercise: 'squat',
@@ -17,7 +25,10 @@ const squat: SetInput = {
 }
 
 beforeEach(() => localStorage.clear())
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  sessionStorage.clear()
+})
 
 test('a set before any log is queued, then sent with the log and the queue cleared', async () => {
   const api = mockClient({ delayMs: 0 })
@@ -154,4 +165,43 @@ test('a set on a day logged as skipped waits for the user to pick Done or Shorte
   markLogged(day, { status: 'skipped', sleep: 7, durationSec: 0, method: 'manual' }, 0)
   expect(await addSet(api, day, squat)).toBe('queued')
   expect(post).not.toHaveBeenCalled()
+})
+
+test('demo mode and a real account never see each other’s sets, log or check-in', async () => {
+  const day = localDate()
+  const api = mockClient({ delayMs: 0 })
+  const log = { status: 'done' as const, sleep: 7, durationSec: 0, method: 'camera' as const }
+  const demo = (on: boolean) =>
+    on ? sessionStorage.setItem('arc:demo', '1') : sessionStorage.removeItem('arc:demo')
+  for (const from of [true, false]) {
+    localStorage.clear()
+    demo(from)
+    await addSet(api, day, squat)
+    markLogged(day, log, 0)
+    markCheckedIn(day)
+    demo(!from)
+    expect([pendingSets(day), savedLog(day), checkedInToday(day)]).toEqual([[], null, false])
+    demo(from)
+    expect([pendingSets(day), savedLog(day), checkedInToday(day)]).toEqual([[squat], log, true])
+  }
+  // Real data is in place now: wiping the demo keeps it, a real sign-out clears both.
+  demo(true)
+  await addSet(api, day, squat)
+  clearLocal()
+  expect(pendingSets(day)).toEqual([])
+  await addSet(api, day, squat)
+  demo(false)
+  expect(pendingSets(day)).toEqual([squat])
+  clearLocal()
+  expect(Object.keys(localStorage)).toEqual([])
+})
+
+test('a set added after the log is saved adds to the day’s time', async () => {
+  const day = localDate()
+  const api = mockClient({ delayMs: 0, sessions: [] })
+  const log = { status: 'done' as const, sleep: 7, durationSec: 40, method: 'camera' as const }
+  await api.postSession({ ...log, date: day, sets: [squat] })
+  markLogged(day, log, 0)
+  expect(await addSet(api, day, { ...squat, durationSec: 30, restSec: 60 })).toBe('posted')
+  expect((await api.getSessions())[0]).toMatchObject({ durationSec: 130 })
 })

@@ -46,6 +46,10 @@ export function LogWorkout() {
     })
   }, [api])
   const existing = sessions?.find((x) => x.date === date)
+  // A queued set already on the saved session: it was stored but the reply was lost. It is still
+  // sent, so the queue clears (the server skips it), but shown and counted once.
+  const isNew = (x: SetInput) => !existing?.sets.some((s) => s.setId === x.setId)
+  const unsaved = queued.filter(isNew)
   // Sets on the session just saved, with verification, for the "Logged" screen.
   const [saved, setSaved] = useState<WorkoutSet[]>([])
   // §6.9: today's plan, shown as progress. Logging works without it.
@@ -81,7 +85,7 @@ export function LogWorkout() {
     const skipped = parsed.data.status === 'skipped'
     const sets: SetInput[] = skipped ? [] : pendingSets(date)
     // A re-post replaces the day's fields, so its time covers the sets already saved too.
-    const all = skipped ? [] : [...(existing?.sets ?? []), ...sets]
+    const all = skipped ? [] : [...(existing?.sets ?? []), ...sets.filter(isNew)]
     setState('saving')
     try {
       const { reasonPreset, reason: text, ...rest } = parsed.data
@@ -234,13 +238,13 @@ export function LogWorkout() {
           profile={profile}
           loading={sessions === null}
           saved={existing?.sets ?? []}
-          queued={queued}
+          queued={unsaved}
           onRetry={() => {
             setProfile(null)
             loadPlan()
           }}
         />
-        {status === 'skipped' && queued.length > 0 && (
+        {status === 'skipped' && unsaved.length > 0 && (
           <p className="text-sm text-muted" data-testid="log-skip-keeps">
             Skipped saves no sets. The ones you recorded stay on this phone; pick Done or Shorter to
             log them.

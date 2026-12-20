@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { localDate } from '../forms/schemas'
 import { pendingSets } from '../lib/todaySets'
@@ -19,12 +19,16 @@ const cam = vi.hoisted(() => ({
   broken: false,
   people: 0,
   frames: 0,
-  track: new EventTarget(),
+  /** Set to hold startCamera or loadLandmarker until it resolves. */
+  cameraWait: null as Promise<void> | null,
+  modelWait: null as Promise<void> | null,
+  track: Object.assign(new EventTarget(), { stop: vi.fn() }),
 }))
 vi.mock('../pose/camera', async (orig) => ({
   ...(await orig<typeof import('../pose/camera')>()),
-  loadLandmarker: () =>
-    cam.model
+  loadLandmarker: async () => {
+    await cam.modelWait
+    return cam.model
       ? Promise.resolve({
           detectForVideo: () => {
             cam.frames++
@@ -32,19 +36,28 @@ vi.mock('../pose/camera', async (orig) => ({
             return { landmarks: Array.from({ length: cam.people }, () => []) }
           },
         })
-      : Promise.reject(new Error('offline in tests')),
-  startCamera: (video: HTMLVideoElement) => {
+      : Promise.reject(new Error('offline in tests'))
+  },
+  startCamera: async (video: HTMLVideoElement) => {
+    await cam.cameraWait
     if (!cam.on) return Promise.reject(new Error('no camera'))
     Object.defineProperty(video, 'readyState', { value: 4, configurable: true })
-    return Promise.resolve({ getVideoTracks: () => [cam.track] })
+    return { getVideoTracks: () => [cam.track], getTracks: () => [cam.track] }
   },
-  stopCamera: () => {},
 }))
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   localStorage.clear()
-  Object.assign(cam, { on: true, model: true, broken: false, people: 0, track: new EventTarget() })
+  Object.assign(cam, {
+    on: true,
+    model: true,
+    broken: false,
+    people: 0,
+    cameraWait: null,
+    modelWait: null,
+    track: Object.assign(new EventTarget(), { stop: vi.fn() }),
+  })
 })
 afterEach(() => {
   cleanup()
@@ -122,10 +135,37 @@ test('the count can be lowered but never raised above the camera’s; 0 reps can
   expect((await screen.findByTestId('set-note')).textContent).toMatch(/sent when you save/)
   const [set] = pendingSets(localDate())
   expect(set).toMatchObject({ reps: 1, method: 'camera', corrected: true, restSec: 0 })
+  expect(set!.setId).toMatch(/^[0-9a-f-]{36}$/) // kept in the queue
   // The client never sends verified/points; the server decides them.
   for (const k of ['verified', 'points', 'trackingIssue']) expect(set).not.toHaveProperty(k)
   expect(screen.getByTestId('rest-timer')).toBeTruthy()
 })
+
+for (const wait of ['cameraWait', 'modelWait'] as const)
+  test(`leaving during ${wait} turns the camera off and starts nothing`, async () => {
+    configure({ reactStrictMode: true }) // as in main.tsx: effects run twice on mount
+    try {
+      let release!: () => void
+      cam[wait] = new Promise<void>((r) => (release = r))
+      renderAt('/live')
+      fireEvent.click(await screen.findByTestId('start-camera'))
+      await act(async () => {}) // reach the wait
+      cleanup()
+      const frames = cam.frames
+      release()
+      await waitFor(() => expect(cam.track.stop).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 60)) // a few frames: no loop was started
+      expect(cam.frames).toBe(frames)
+      // The same screen opened again still works.
+      const stops = cam.track.stop.mock.calls.length
+      renderAt('/live')
+      fireEvent.click(await screen.findByTestId('start-camera'))
+      await screen.findByTestId('finish-set')
+      expect(cam.track.stop).toHaveBeenCalledTimes(stops)
+    } finally {
+      configure({ reactStrictMode: false })
+    }
+  })
 
 test('a set with no reps counted can only be discarded', async () => {
   renderAt('/live')
