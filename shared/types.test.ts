@@ -7,7 +7,15 @@ const profileBase = {
   timezone: 'Asia/Kolkata',
   locationConsent: false,
 }
-import { GoalInput, InviteCode, ProfileInput, SessionInput, SleepHours, plannedSets } from './types'
+import {
+  GoalInput,
+  InviteCode,
+  ProfileInput,
+  SessionInput,
+  SetInput,
+  SleepHours,
+  plannedSets,
+} from './types'
 
 const session = {
   date: '2026-12-17',
@@ -188,5 +196,22 @@ describe('weekly plan (§6.9)', () => {
   it('sessions no longer need energy or motivation', () => {
     const { energy: _e, motivation: _m, ...rest } = session
     expect(SessionInput.safeParse(rest).success).toBe(true)
+  })
+})
+
+describe('SetInput.setId', () => {
+  const set = {
+    exercise: 'squat',
+    reps: 8,
+    durationSec: 30,
+    restSec: 60,
+    corrected: false,
+    method: 'camera',
+  }
+  it('accepts a uuid or no id, and rejects anything else', () => {
+    const setId = '3f2b8c1a-9d4e-4a6b-8c2f-1e5d7a9b0c3d'
+    expect(SetInput.parse({ ...set, setId }).setId).toBe(setId)
+    expect(SetInput.safeParse(set).success).toBe(true)
+    expect(SetInput.safeParse({ ...set, setId: 'set-1' }).success).toBe(false)
   })
 })
