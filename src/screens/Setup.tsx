@@ -13,7 +13,7 @@ export function Setup() {
   return (
     <section className="flex flex-col gap-4 p-4" data-testid="setup-screen">
       <h1 className="stat text-5xl">Setup</h1>
-      <p className="text-navy/70">
+      <p className="text-muted">
         Both are optional. Manual logging always works, and skipping never costs you a streak.
       </p>
       <AsyncView load={api.getProfile}>{(p) => <SetupContent initial={p} />}</AsyncView>
@@ -21,7 +21,7 @@ export function Setup() {
         type="button"
         data-testid="setup-done"
         onClick={() => navigate('/', { replace: true })}
-        className="rounded-lg bg-action p-3 font-semibold text-white"
+        className="rounded-lg bg-primary p-3 font-semibold text-canvas"
       >
         Continue
       </button>
@@ -90,14 +90,14 @@ function SetupContent({ initial }: { initial: Profile }) {
 
   return (
     <>
-      <article className="rounded-xl bg-white p-4" data-testid="consent-location">
+      <article className="rounded-xl bg-surface p-4" data-testid="consent-location">
         <h2 className="font-heading text-2xl font-bold">Gym check-in</h2>
         <p className="mt-1 text-sm">
           ARC reads your location only when you tap Check in or start a workout. It stores the
           distance to your gym and whether you were inside, never a location history.
         </p>
         {skipped.location ? (
-          <p className="mt-2 text-navy/70">Skipped. You can turn this on later in Settings.</p>
+          <p className="mt-2 text-muted">Skipped. You can turn this on later in Settings.</p>
         ) : (
           <>
             <label className="mt-3 flex items-center gap-2">
@@ -117,7 +117,7 @@ function SetupContent({ initial }: { initial: Profile }) {
                 disabled={!profile.locationConsent || busy !== null}
                 onClick={saveGym}
                 data-testid="gym-save"
-                className="min-h-11 flex-1 rounded-lg bg-navy font-semibold text-white disabled:opacity-40"
+                className="min-h-11 flex-1 rounded-lg bg-line font-semibold disabled:opacity-40"
               >
                 {busy === 'gym'
                   ? 'Locating…'
@@ -130,7 +130,7 @@ function SetupContent({ initial }: { initial: Profile }) {
                   type="button"
                   onClick={() => setSkipped((s) => ({ ...s, location: true }))}
                   data-testid="consent-location-skip"
-                  className="min-h-11 px-3 font-semibold text-action"
+                  className="min-h-11 px-3 font-semibold text-primary"
                 >
                   Skip
                 </button>
@@ -145,7 +145,7 @@ function SetupContent({ initial }: { initial: Profile }) {
         )}
       </article>
 
-      <article className="rounded-xl bg-white p-4" data-testid="consent-face">
+      <article className="rounded-xl bg-surface p-4" data-testid="consent-face">
         <h2 className="font-heading text-2xl font-bold">Face check</h2>
         <p className="mt-1 text-sm">
           So only your own reps count on the leaderboard. A short liveness capture goes to Amazon
@@ -153,7 +153,7 @@ function SetupContent({ initial }: { initial: Profile }) {
           time.
         </p>
         {skipped.face ? (
-          <p className="mt-2 text-navy/70">Skipped. Your sets will show as unverified.</p>
+          <p className="mt-2 text-muted">Skipped. Your sets will show as unverified.</p>
         ) : (
           <>
             <label className="mt-3 flex items-center gap-2">
@@ -176,7 +176,7 @@ function SetupContent({ initial }: { initial: Profile }) {
                   setCapturing(true)
                 }}
                 data-testid="face-enrol"
-                className="min-h-11 flex-1 rounded-lg bg-navy font-semibold text-white disabled:opacity-40"
+                className="min-h-11 flex-1 rounded-lg bg-line font-semibold disabled:opacity-40"
               >
                 {busy === 'enrol'
                   ? 'Checking…'
@@ -189,7 +189,7 @@ function SetupContent({ initial }: { initial: Profile }) {
                   type="button"
                   onClick={() => setSkipped((s) => ({ ...s, face: true }))}
                   data-testid="consent-face-skip"
-                  className="min-h-11 px-3 font-semibold text-action"
+                  className="min-h-11 px-3 font-semibold text-primary"
                 >
                   Skip
                 </button>

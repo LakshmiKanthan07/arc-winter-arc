@@ -47,17 +47,20 @@ export function Liveness({
   }, [api, attempt])
 
   return (
-    <div data-testid="liveness" className="flex flex-col gap-3 rounded-xl bg-white p-4">
+    <div data-testid="liveness" className="flex flex-col gap-3 rounded-xl bg-surface p-4">
       {state.s === 'loading' && <p role="status">Preparing the face check…</p>}
       {state.s === 'ready' && (
         <Suspense fallback={<p role="status">Loading the face check…</p>}>
-          <AmplifyLiveness
-            sessionId={state.sessionId}
-            region={state.region}
-            onComplete={() => onDone(state.sessionId)}
-            onError={() => setState({ s: 'error', msg: FACE_CHECK_FAILED })}
-            onCancel={onCancel}
-          />
+          {/* The AWS detector ships a light theme, so it keeps a light panel. */}
+          <div className="rounded-lg bg-white text-canvas scheme-light">
+            <AmplifyLiveness
+              sessionId={state.sessionId}
+              region={state.region}
+              onComplete={() => onDone(state.sessionId)}
+              onError={() => setState({ s: 'error', msg: FACE_CHECK_FAILED })}
+              onCancel={onCancel}
+            />
+          </div>
         </Suspense>
       )}
       {state.s === 'error' && (
@@ -72,7 +75,7 @@ export function Liveness({
               setState({ s: 'loading' })
               setAttempt((n) => n + 1)
             }}
-            className="min-h-11 rounded-lg bg-navy font-semibold text-white"
+            className="min-h-11 rounded-lg bg-line font-semibold"
           >
             Try again
           </button>
@@ -82,7 +85,7 @@ export function Liveness({
         type="button"
         data-testid="liveness-cancel"
         onClick={onCancel}
-        className="min-h-11 font-semibold text-action"
+        className="min-h-11 font-semibold text-primary"
       >
         Skip the face check
       </button>

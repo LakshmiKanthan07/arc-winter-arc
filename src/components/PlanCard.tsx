@@ -30,7 +30,7 @@ export function PlanCard() {
   const api = useApi()
   const load = useCallback(() => api.getProfile(), [api])
   return (
-    <article className="rounded-xl bg-white p-4" data-testid="plan-card">
+    <article className="rounded-xl bg-surface p-4" data-testid="plan-card">
       <h2 className="font-semibold">Your plan</h2>
       <AsyncView load={load}>{(p) => <PlanView profile={p} />}</AsyncView>
     </article>
@@ -84,13 +84,13 @@ function PlanView({ profile }: { profile: Profile }) {
     return (
       <div className="mt-3 flex flex-col gap-3">
         {current && (
-          <p className="text-sm text-navy/70">
+          <p className="text-sm text-muted">
             Changes start next Monday. This week keeps the plan it started with.
           </p>
         )}
         <PlanFields value={draft} onChange={setDraft} errors={errors} />
         {errors.form && (
-          <p role="alert" className="text-ember" data-testid="plan-form-error">
+          <p role="alert" className="text-secondary" data-testid="plan-form-error">
             {errors.form}
           </p>
         )}
@@ -99,14 +99,14 @@ function PlanView({ profile }: { profile: Profile }) {
           onClick={save}
           disabled={busy}
           data-testid="plan-save"
-          className="min-h-11 rounded-lg bg-action font-semibold text-white disabled:opacity-60"
+          className="min-h-11 rounded-lg bg-primary font-semibold text-canvas disabled:opacity-60"
         >
           {busy ? 'Saving…' : 'Save plan'}
         </button>
         <button
           type="button"
           onClick={() => setDraft(null)}
-          className="min-h-11 font-semibold text-action"
+          className="min-h-11 font-semibold text-primary"
         >
           Cancel
         </button>
@@ -118,12 +118,12 @@ function PlanView({ profile }: { profile: Profile }) {
       {current ? (
         <Summary plan={current} testId="plan-current" />
       ) : (
-        <p className="text-sm text-navy/70" data-testid="plan-empty">
+        <p className="text-sm text-muted" data-testid="plan-empty">
           No plan yet. Set one to see today’s sets on the Log screen.
         </p>
       )}
       {pending && (
-        <div className="rounded-lg bg-icy p-3" data-testid="plan-pending">
+        <div className="rounded-lg bg-canvas p-3" data-testid="plan-pending">
           <p className="font-semibold" role="status">
             Your new plan starts {mondayText(pending.effectiveFrom)}. This week stays as it is.
           </p>
@@ -135,7 +135,7 @@ function PlanView({ profile }: { profile: Profile }) {
             onClick={cancel}
             disabled={busy}
             data-testid="plan-cancel-pending"
-            className="mt-2 min-h-11 font-semibold text-action"
+            className="mt-2 min-h-11 font-semibold text-primary"
           >
             Cancel this change
           </button>
@@ -154,7 +154,7 @@ function PlanView({ profile }: { profile: Profile }) {
           // Editing again starts from the pending plan, and saving replaces it.
           setDraft(planDraft(pending ?? current, (e) => suggestedTarget(e, level)))
         }}
-        className="min-h-11 self-start font-semibold text-action"
+        className="min-h-11 self-start font-semibold text-primary"
       >
         {current ? 'Edit plan' : 'Set a plan'}
       </button>

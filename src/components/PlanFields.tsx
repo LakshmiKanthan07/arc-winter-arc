@@ -2,7 +2,7 @@ import type { PlanDraft } from '../lib/plan'
 import { EXERCISE_TEXT } from '../lib/plan'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const input = 'w-full rounded-lg border border-navy/20 bg-white p-3 text-base font-normal'
+const input = 'w-full rounded-lg border border-muted/60 bg-canvas p-3 text-base font-normal'
 
 /** §6.9 plan editor: training days, sessions per week, 1–3 exercises with sets × reps. */
 export function PlanFields({
@@ -16,7 +16,7 @@ export function PlanFields({
 }) {
   const err = (k: string) =>
     errors[k] && (
-      <p className="text-sm text-ember" data-testid={`plan-error-${k}`}>
+      <p className="text-sm text-secondary" data-testid={`plan-error-${k}`}>
         {errors[k]}
       </p>
     )
@@ -42,7 +42,7 @@ export function PlanFields({
               aria-pressed={d.trainingDays.includes(day)}
               data-testid={`training-day-${day}`}
               onClick={() => toggleDay(day)}
-              className={`min-h-11 flex-1 rounded-lg text-sm font-semibold ${d.trainingDays.includes(day) ? 'bg-action text-white' : 'bg-white'}`}
+              className={`min-h-11 flex-1 rounded-lg text-sm font-semibold ${d.trainingDays.includes(day) ? 'bg-primary text-canvas' : 'bg-line'}`}
             >
               {label}
             </button>
@@ -66,7 +66,7 @@ export function PlanFields({
         {d.items.map((x, i) => (
           <div
             key={x.exercise}
-            className="rounded-lg bg-white p-3"
+            className="rounded-lg bg-surface p-3"
             data-testid={`plan-item-${x.exercise}`}
           >
             <label className="flex min-h-11 items-center gap-2 font-semibold">
@@ -75,7 +75,7 @@ export function PlanFields({
                 checked={x.on}
                 onChange={(e) => setItem(i, { on: e.target.checked })}
                 data-testid={`plan-on-${x.exercise}`}
-                className="size-5 accent-action"
+                className="size-5 accent-primary"
               />
               {EXERCISE_TEXT[x.exercise]}
             </label>

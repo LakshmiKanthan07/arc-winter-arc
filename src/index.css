@@ -40,15 +40,13 @@
 
 /* ARC design tokens (spec §8) */
 @theme {
-  --color-icy: #eef3f8;
-  --color-navy: #0f2038;
-  --color-action: #1f55c4;
-  /* Bright orange: fire canvas and decoration only (2.8:1 on white, too low for text). */
-  --color-fire: #f97316;
-  /* Action orange for text and buttons: 5.18:1 on white, 4.64:1 on icy (WCAG AA). */
-  --color-ember: #c2410c;
-  /* Hairline dividers between stats and feed entries. */
-  --color-frost: #d6e0eb;
+  --color-canvas: #101214; /* page background, and text on lime or orange */
+  --color-surface: #1b1f22; /* cards, navigation */
+  --color-primary: #c7ff3d; /* actions, active states, progress */
+  --color-secondary: #ff6b35; /* records, achievements, fire, warnings */
+  --color-ink: #f5f5f0; /* main text */
+  --color-muted: #92999b; /* secondary text; 5.7:1 on surface, 6.5:1 on canvas */
+  --color-line: #303538; /* dividers, neutral buttons */
   --font-heading: 'Barlow Condensed', sans-serif;
   --font-sans: 'Barlow', system-ui, sans-serif;
   /* One gentle fade-up on reveal; no loop, no flash. Use with motion-safe: only. */
@@ -61,8 +59,25 @@
   }
 }
 
+html {
+  color-scheme: dark; /* native selects, checkboxes and scrollbars */
+  accent-color: var(--color-primary);
+}
+
 body {
-  @apply bg-icy text-navy font-sans antialiased;
+  @apply bg-canvas text-ink font-sans antialiased;
+}
+
+/* Recharts draws its own light tooltip and grey axis text. */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--color-muted) !important;
+}
+.recharts-default-tooltip {
+  background-color: var(--color-canvas) !important;
+  border-color: var(--color-line) !important;
+}
+.recharts-tooltip-cursor {
+  fill: var(--color-line);
 }
 
 /* Stat numerals: condensed italic with fixed-width digits, like a race bib. */

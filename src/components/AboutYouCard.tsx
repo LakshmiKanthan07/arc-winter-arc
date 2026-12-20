@@ -18,9 +18,9 @@ export function AboutYouCard() {
   const api = useApi()
   const load = useCallback(() => api.getProfile(), [api])
   return (
-    <article className="rounded-xl bg-white p-4" data-testid="about-you-card">
+    <article className="rounded-xl bg-surface p-4" data-testid="about-you-card">
       <h2 className="font-semibold">About you</h2>
-      <p className="mt-1 text-sm text-navy/70">
+      <p className="mt-1 text-sm text-muted">
         Optional and private: never shared with groups or on the leaderboard.
       </p>
       <AsyncView load={load}>{(p) => <AboutYou profile={p} />}</AsyncView>
@@ -56,7 +56,7 @@ function AboutYou({ profile: first }: { profile: Profile }) {
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className="min-h-11 font-semibold text-action"
+                className="min-h-11 font-semibold text-primary"
               >
                 Cancel
               </button>
@@ -66,7 +66,7 @@ function AboutYou({ profile: first }: { profile: Profile }) {
                 onClick={() =>
                   save(NONE, 'Cleared.').catch(() => setMsg('Couldn’t clear. Try again.'))
                 }
-                className="min-h-11 font-semibold text-action"
+                className="min-h-11 font-semibold text-primary"
               >
                 Clear all
               </button>
@@ -87,7 +87,7 @@ function AboutYou({ profile: first }: { profile: Profile }) {
       <dl className="grid grid-cols-2 gap-2 text-sm" data-testid="about-you-values">
         {rows.map(([k, v]) => (
           <div key={k}>
-            <dt className="text-navy/70">{k}</dt>
+            <dt className="text-muted">{k}</dt>
             <dd className="font-semibold">{v ?? 'Not set'}</dd>
           </div>
         ))}
@@ -99,7 +99,7 @@ function AboutYou({ profile: first }: { profile: Profile }) {
           setMsg(null)
           setEditing(true)
         }}
-        className="min-h-11 self-start font-semibold text-action"
+        className="min-h-11 self-start font-semibold text-primary"
       >
         Edit
       </button>

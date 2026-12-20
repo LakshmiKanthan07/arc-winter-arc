@@ -13,7 +13,7 @@ type Mode = 'signup' | 'login' | 'confirm' | 'forgot' | 'reset'
 const SENT = 'If an account exists for that email, we’ve sent a reset code.'
 const RESENT = 'If that email still needs confirming, we’ve sent a new code.'
 
-const input = 'rounded-lg border border-navy/20 bg-white p-3'
+const input = 'rounded-lg border border-muted/60 bg-canvas p-3'
 
 const SUBMIT: Record<Mode, string> = {
   signup: 'Sign up',
@@ -56,7 +56,7 @@ function DemoAuthNotice() {
         href="/auth?demo=0"
         onClick={clearDemo}
         data-testid="auth-exit-demo"
-        className="flex min-h-11 items-center justify-center rounded-lg bg-action font-semibold text-white"
+        className="flex min-h-11 items-center justify-center rounded-lg bg-primary font-semibold text-canvas"
       >
         Exit demo
       </a>
@@ -208,7 +208,7 @@ function AuthForms() {
       </header>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-3">
         {mode === 'forgot' && (
-          <p className="text-navy/70">
+          <p className="text-muted">
             Enter your email and we’ll send a code to reset your password.
           </p>
         )}
@@ -250,17 +250,17 @@ function AuthForms() {
           />
         )}
         {mode === 'reset' && (
-          <p className="text-sm text-navy/70">
+          <p className="text-sm text-muted">
             8+ characters with a capital, a lowercase letter, a number and a symbol.
           </p>
         )}
         {notice && (
-          <p role="status" data-testid="auth-notice" className="rounded-lg bg-action/10 p-3">
+          <p role="status" data-testid="auth-notice" className="rounded-lg bg-primary/10 p-3">
             {notice}
           </p>
         )}
         {error && (
-          <p role="alert" data-testid="auth-error" className="text-ember">
+          <p role="alert" data-testid="auth-error" className="text-secondary">
             {error}
           </p>
         )}
@@ -269,7 +269,7 @@ function AuthForms() {
           disabled={busy}
           aria-busy={busy}
           data-testid="auth-submit"
-          className="rounded-lg bg-action p-3 font-semibold text-white disabled:opacity-60"
+          className="rounded-lg bg-primary p-3 font-semibold text-canvas disabled:opacity-60"
         >
           {busy ? BUSY[mode] : SUBMIT[mode]}
         </button>
@@ -282,7 +282,7 @@ function AuthForms() {
               setError(null)
               resend().catch((e: unknown) => setError(authErrorText(e, 'resend')))
             }}
-            className="min-h-11 text-action"
+            className="min-h-11 text-primary"
           >
             Resend code
           </button>
@@ -295,7 +295,7 @@ function AuthForms() {
               const c = creds.current
               if (c) toConfirm(c.email, c.password).catch(() => {})
             }}
-            className="min-h-11 font-semibold text-action"
+            className="min-h-11 font-semibold text-primary"
           >
             Already signed up? Confirm your email
           </button>
@@ -305,7 +305,7 @@ function AuthForms() {
             type="button"
             data-testid="auth-forgot"
             onClick={() => go('forgot')}
-            className="min-h-11 text-action"
+            className="min-h-11 text-primary"
           >
             Forgot password?
           </button>
@@ -315,7 +315,7 @@ function AuthForms() {
             type="button"
             data-testid="auth-back"
             onClick={() => go('login')}
-            className="min-h-11 text-action"
+            className="min-h-11 text-primary"
           >
             Back to log in
           </button>
@@ -324,7 +324,7 @@ function AuthForms() {
             type="button"
             data-testid="auth-toggle"
             onClick={() => go(mode === 'signup' ? 'login' : 'signup')}
-            className="min-h-11 text-action"
+            className="min-h-11 text-primary"
           >
             {mode === 'signup' ? 'Have an account? Log in' : 'New here? Sign up'}
           </button>
@@ -334,7 +334,7 @@ function AuthForms() {
       <a
         href="/?demo=1"
         data-testid="try-demo"
-        className="flex min-h-11 items-center justify-center rounded-lg border border-navy/20 font-semibold"
+        className="flex min-h-11 items-center justify-center rounded-lg border border-muted/60 font-semibold"
       >
         Try the demo with sample data
       </a>

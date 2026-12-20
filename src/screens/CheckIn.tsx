@@ -45,7 +45,7 @@ export function CheckIn() {
       <h1 className="stat text-5xl">Check in</h1>
       {!result && (
         <>
-          <p className="text-navy/70">
+          <p className="text-muted">
             Tap when you’re at the gym. ARC reads your location once, just for this.
           </p>
           <button
@@ -53,25 +53,25 @@ export function CheckIn() {
             onClick={checkIn}
             disabled={busy}
             data-testid="checkin-now"
-            className="rounded-xl bg-navy p-4 font-semibold text-white disabled:opacity-60"
+            className="rounded-xl bg-primary p-4 font-semibold text-canvas disabled:opacity-60"
           >
             {busy ? 'Checking…' : 'I’m at the gym'}
           </button>
         </>
       )}
       {error && (
-        <div role="alert" data-testid="checkin-error" className="rounded-xl bg-white p-4">
+        <div role="alert" data-testid="checkin-error" className="rounded-xl bg-surface p-4">
           <p>{error.text}</p>
           {error.setup && (
-            <Link to="/setup" className="mt-2 inline-block font-semibold text-action">
+            <Link to="/setup" className="mt-2 inline-block font-semibold text-primary">
               Go to setup
             </Link>
           )}
-          <p className="mt-2 text-sm text-navy/70">You can still log your workout by hand.</p>
+          <p className="mt-2 text-sm text-muted">You can still log your workout by hand.</p>
         </div>
       )}
       {result && <Result r={result} />}
-      <Link to="/log" className="text-center font-semibold text-action">
+      <Link to="/log" className="text-center font-semibold text-primary">
         Log workout
       </Link>
     </section>
@@ -89,20 +89,20 @@ function Result({ r }: { r: CheckInResult }) {
     <article
       data-testid="checkin-result"
       data-confirmed={r.confirmed}
-      className={`overflow-hidden rounded-xl bg-white ${r.confirmed ? '' : 'border-l-4 border-fire'}`}
+      className={`overflow-hidden rounded-xl bg-surface ${r.confirmed ? '' : 'border-l-4 border-secondary'}`}
     >
       {earned && (
-        <div className="bg-gradient-to-br from-navy to-action p-5 text-center text-white">
-          <p className="font-semibold text-white/80">Visit confirmed</p>
+        <div className="border-b border-line p-5 text-center">
+          <p className="font-semibold text-muted">Visit confirmed</p>
           <p
             data-testid="checkin-points"
-            className="font-heading text-7xl font-bold text-orange-300 motion-safe:animate-rise"
+            className="font-heading text-7xl font-bold text-secondary motion-safe:animate-rise"
           >
             +{r.points}
           </p>
           <p className="font-semibold">Determination points</p>
           {b.cold > 0 && feels !== null && (
-            <p className="mt-2 text-sm text-white/90" data-testid="checkin-cheer">
+            <p className="mt-2 text-sm" data-testid="checkin-cheer">
               You showed up at {feels} °C. That’s what a Winter Arc is about.
             </p>
           )}
@@ -122,7 +122,7 @@ function Result({ r }: { r: CheckInResult }) {
             {rows.map((row, i) => (
               <div
                 key={row.label}
-                className="flex justify-between border-b border-navy/10 py-2 motion-safe:animate-rise"
+                className="flex justify-between border-b border-line py-2 motion-safe:animate-rise"
                 style={{ animationDelay: `${150 + i * 120}ms` }}
               >
                 <dt>{row.label}</dt>
@@ -131,14 +131,14 @@ function Result({ r }: { r: CheckInResult }) {
             ))}
             <div className="flex justify-between py-2 font-heading text-xl font-bold">
               <dt>Total</dt>
-              <dd className="text-ember">+{r.points}</dd>
+              <dd className="text-secondary">+{r.points}</dd>
             </div>
           </dl>
         )}
         <dl className="mt-2 grid grid-cols-2 gap-2 text-sm">
-          <dt className="text-navy/70">Distance</dt>
+          <dt className="text-muted">Distance</dt>
           <dd data-testid="checkin-distance">{Math.round(r.distanceM)} m</dd>
-          <dt className="text-navy/70">Weather</dt>
+          <dt className="text-muted">Weather</dt>
           <dd data-testid="checkin-weather">
             {feels !== null
               ? `Feels like ${feels} °C${w.rain ? ', raining' : ''}`
@@ -148,7 +148,7 @@ function Result({ r }: { r: CheckInResult }) {
           </dd>
           {!earned && (
             <>
-              <dt className="text-navy/70">Determination</dt>
+              <dt className="text-muted">Determination</dt>
               <dd data-testid="checkin-points" className="font-heading text-2xl font-bold">
                 +{r.points}
               </dd>
@@ -156,11 +156,11 @@ function Result({ r }: { r: CheckInResult }) {
           )}
         </dl>
         {b.cappedOut && (
-          <p className="mt-2 text-sm text-navy/70">
+          <p className="mt-2 text-sm text-muted">
             You’ve hit this week’s goal, so extra visits don’t add points. Rest counts too.
           </p>
         )}
-        <p className="mt-2 text-xs text-navy/70">
+        <p className="mt-2 text-xs text-muted">
           Points follow fixed rules (base, cold, early, rain), capped at your weekly goal.
         </p>
       </div>

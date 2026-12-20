@@ -64,10 +64,7 @@ Frontend developer for ARC, a mobile-first React + TypeScript web app.
 - Zod (form validation)
 - Vitest + @testing-library/react
 - Style tokens:
-  - `#EEF3F8` (icy)
-  - `#0F2038` (navy)
-  - `#1F55C4` (action)
-  - orange for fire and warnings
+  - dark theme, see `@theme` in `src/index.css` and spec §8
   - Barlow Condensed + Barlow
 
 ## Follows

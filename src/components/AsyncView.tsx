@@ -40,15 +40,15 @@ export function AsyncView<T>({
 
   if (state.kind === 'loading')
     return (
-      <p role="status" data-testid="loading" className="p-6 text-center text-navy/70">
+      <p role="status" data-testid="loading" className="p-6 text-center text-muted">
         Loading…
       </p>
     )
   if (state.kind === 'error')
     return (
-      <div role="alert" data-testid="load-error" className="m-4 rounded-xl bg-white p-4">
+      <div role="alert" data-testid="load-error" className="m-4 rounded-xl bg-surface p-4">
         <p>Couldn’t load this: {state.message}</p>
-        <button type="button" onClick={retry} className="mt-2 font-semibold text-action">
+        <button type="button" onClick={retry} className="mt-2 font-semibold text-primary">
           Try again
         </button>
       </div>

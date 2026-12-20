@@ -3,7 +3,7 @@ import { cmToFtIn, FITNESS_LEVELS, kgToLb, lbToKg } from '../../shared/rules/bod
 import type { BodyFields } from '../api/types'
 import { LEVEL_TEXT, parseBody, type BodyDraft } from '../lib/body'
 
-const input = 'w-full rounded-lg border border-navy/20 bg-white p-3 text-base font-normal'
+const input = 'w-full rounded-lg border border-muted/60 bg-canvas p-3 text-base font-normal'
 
 function draftFrom(b: BodyFields): BodyDraft {
   const ftin = b.heightCm ? cmToFtIn(b.heightCm) : null
@@ -32,7 +32,7 @@ function Units<T extends string>({
   onChange: (v: T) => void
 }) {
   return (
-    <div role="radiogroup" aria-label={`${name} unit`} className="flex rounded-lg bg-navy/10 p-0.5">
+    <div role="radiogroup" aria-label={`${name} unit`} className="flex rounded-lg bg-canvas p-0.5">
       {options.map(([v, label]) => (
         <button
           key={v}
@@ -41,7 +41,7 @@ function Units<T extends string>({
           aria-checked={value === v}
           data-testid={`unit-${v}`}
           onClick={() => onChange(v)}
-          className={`min-h-11 min-w-11 rounded-md px-2 text-sm font-semibold ${value === v ? 'bg-white shadow-sm' : 'text-navy/70'}`}
+          className={`min-h-11 min-w-11 rounded-md px-2 text-sm font-semibold ${value === v ? 'bg-line' : 'text-muted'}`}
         >
           {label}
         </button>
@@ -109,7 +109,7 @@ export function BodyForm({
 
   const err = (k: keyof BodyFields) =>
     errors[k] && (
-      <p className="text-sm text-ember" data-testid={`body-error-${k}`}>
+      <p className="text-sm text-secondary" data-testid={`body-error-${k}`}>
         {errors[k]}
       </p>
     )
@@ -213,14 +213,14 @@ export function BodyForm({
 
       <fieldset className="flex flex-col gap-1">
         <legend className="font-semibold">Fitness level</legend>
-        <p className="text-sm text-navy/70">
+        <p className="text-sm text-muted">
           Sets the starting rep target in Live set. You can always change it.
         </p>
         <div className="mt-1 grid grid-cols-2 gap-2">
           {[...FITNESS_LEVELS, ''].map((lv) => (
             <label
               key={lv || 'none'}
-              className={`flex min-h-11 items-center justify-center rounded-lg border text-sm font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-action ${d.fitnessLevel === lv ? 'border-action bg-action text-white' : 'border-navy/20 bg-white'}`}
+              className={`flex min-h-11 items-center justify-center rounded-lg border text-sm font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${d.fitnessLevel === lv ? 'border-primary bg-primary text-canvas' : 'border-muted/60 bg-surface'}`}
             >
               <input
                 type="radio"
@@ -238,7 +238,7 @@ export function BodyForm({
       </fieldset>
 
       {formError && (
-        <p role="alert" data-testid="body-form-error" className="text-ember">
+        <p role="alert" data-testid="body-form-error" className="text-secondary">
           {formError}
         </p>
       )}
@@ -246,7 +246,7 @@ export function BodyForm({
         type="submit"
         disabled={busy}
         data-testid="body-save"
-        className="min-h-11 rounded-lg bg-action p-3 font-semibold text-white disabled:opacity-60"
+        className="min-h-11 rounded-lg bg-primary p-3 font-semibold text-canvas disabled:opacity-60"
       >
         {busy ? 'Saving…' : submitLabel}
       </button>
