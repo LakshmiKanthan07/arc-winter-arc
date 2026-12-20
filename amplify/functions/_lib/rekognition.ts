@@ -2,6 +2,7 @@
 import {
   CreateFaceLivenessSessionCommand,
   DeleteFacesCommand,
+  type FeedbackCode,
   GetFaceLivenessSessionResultsCommand,
   IndexFacesCommand,
   RekognitionClient,
@@ -15,7 +16,10 @@ export const LIVENESS_THRESHOLD = 90
 
 export interface FaceService {
   createLivenessSession(): Promise<string>
-  livenessResult(sessionId: string): Promise<{ live: boolean; referenceImage?: Uint8Array }>
+  /** `feedback`: what Rekognition saw in the video that hurt the score (low light, eyes closed…). */
+  livenessResult(
+    sessionId: string,
+  ): Promise<{ live: boolean; referenceImage?: Uint8Array; feedback?: FeedbackCode[] }>
   /** faceId of the indexed face, or undefined when no usable face was found. */
   indexFace(image: Uint8Array, userId: string): Promise<string | undefined>
   /** Best match ≥ threshold, 'no_face' when the image has no face, undefined when nobody matches. */
@@ -40,7 +44,20 @@ export const rekognitionFaceService = (
     )
     const live = out.Status === 'SUCCEEDED' && (out.Confidence ?? 0) >= LIVENESS_THRESHOLD
     const bytes = out.ReferenceImage?.Bytes
-    return { live, ...(bytes && { referenceImage: bytes }) }
+    const feedback = (out.Feedback ?? []).flatMap((f) => f.Code ?? [])
+    // Why a check failed, for tuning the threshold. No user, session or image data.
+    if (!live || !bytes)
+      console.warn('liveness_not_passed', {
+        status: out.Status,
+        confidence: out.Confidence,
+        feedback,
+        referenceImage: !!bytes,
+      })
+    return {
+      live,
+      ...(bytes && { referenceImage: bytes }),
+      ...(feedback.length > 0 && { feedback }),
+    }
   },
   async indexFace(image, userId) {
     const out = await client.send(
@@ -52,7 +69,12 @@ export const rekognitionFaceService = (
         QualityFilter: 'AUTO',
       }),
     )
-    return out.FaceRecords?.[0]?.Face?.FaceId
+    const faceId = out.FaceRecords?.[0]?.Face?.FaceId
+    if (!faceId)
+      console.warn('face_not_indexed', {
+        reasons: out.UnindexedFaces?.flatMap((f) => f.Reasons ?? []) ?? [],
+      })
+    return faceId
   },
   async searchFace(image) {
     try {

@@ -1,5 +1,6 @@
 // Route group: /face/*. Spec §6.6. A failed check never blocks a workout: verify answers 200 with passed:false.
 // Only the Rekognition faceId is stored; images are used in memory and dropped.
+import type { FeedbackCode } from '@aws-sdk/client-rekognition'
 import { z } from 'zod'
 import {
   STILL_FRAME_MAX_BASE64,
@@ -21,6 +22,21 @@ import {
 import type { FaceService } from '../_lib/rekognition'
 import { MATCH_THRESHOLD } from '../_lib/rekognition'
 import type { FaceRepo } from '../_lib/repos'
+
+/** What to change before trying again, in our words (the score itself is never shown). */
+const LIVENESS_TIPS: Record<FeedbackCode, string> = {
+  LOW_LIGHTING_DETECTED: 'It was too dark. Face a window or a lamp and try again.',
+  HIGH_LIGHTING_DETECTED: 'It was too bright. Move away from direct light and try again.',
+  FACE_OBSTRUCTION_DETECTED: 'Something covered your face. Uncover it and try again.',
+  FACE_NOT_VISIBLE: 'Your whole face wasn’t in view. Keep it inside the oval and try again.',
+  FACE_NOT_ALIGNED: 'Your head was tilted. Look straight at the camera and try again.',
+  EYES_CLOSED_DETECTED: 'Your eyes were closed. Keep them open and try again.',
+  LOW_VIDEO_QUALITY_DETECTED: 'The video was unclear. Wipe the lens, hold still and try again.',
+}
+const LIVENESS_TIP =
+  'The check couldn’t confirm it was you live. Turn your screen brightness up, hold the phone at eye level and try again.'
+const FACE_UNCLEAR =
+  'The check didn’t get a clear enough picture of your face. Hold still, look straight at the camera and try again.'
 
 export interface FaceDeps {
   repo: FaceRepo
@@ -92,16 +108,12 @@ export const makeFaceHandler = ({
       await ownSession(userId, today, sessionId)
 
       const result = await faces.livenessResult(sessionId)
-      const faceId =
-        result.live && result.referenceImage
-          ? await faces.indexFace(result.referenceImage, userId)
-          : undefined
-      if (!faceId)
-        throw new HttpError(
-          422,
-          'liveness_failed',
-          'Liveness check did not pass; try again in good light',
-        )
+      if (!result.live) {
+        const tip = result.feedback?.map((code) => LIVENESS_TIPS[code]).find(Boolean)
+        throw new HttpError(422, 'liveness_failed', tip ?? LIVENESS_TIP)
+      }
+      const faceId = result.referenceImage && (await faces.indexFace(result.referenceImage, userId))
+      if (!faceId) throw new HttpError(422, 'liveness_failed', FACE_UNCLEAR)
 
       await repo.putProfile({ ...profile, faceId })
       if (profile.faceId && profile.faceId !== faceId) await faces.deleteFace(profile.faceId)
