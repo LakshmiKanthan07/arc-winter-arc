@@ -301,7 +301,7 @@ export function LiveSet() {
           to="/setup"
           data-testid="gym-status"
           data-state="setup"
-          className="text-sm text-action"
+          className="text-sm text-primary"
         >
           Save your gym in Setup to verify visits
         </Link>
@@ -311,11 +311,11 @@ export function LiveSet() {
           role="status"
           data-testid="gym-status"
           data-state={gym.status === 'checking' ? 'checking' : gym.ok ? 'ok' : 'not-confirmed'}
-          className={`rounded-lg p-2 text-sm ${gym.status === 'done' && gym.ok ? 'bg-action/10 font-semibold' : 'bg-white'}`}
+          className={`rounded-lg p-2 text-sm ${gym.status === 'done' && gym.ok ? 'bg-primary/10 font-semibold' : 'bg-surface'}`}
         >
           {gym.status === 'checking' ? 'Checking you’re at the gym…' : gym.text}
           {gym.status === 'done' && gym.detail && (
-            <span className="block text-xs font-normal text-navy/70">{gym.detail}</span>
+            <span className="block text-xs font-normal text-muted">{gym.detail}</span>
           )}
         </p>
       )}
@@ -332,12 +332,12 @@ export function LiveSet() {
       {phase === 'pick' && (
         <>
           {note && (
-            <p role="status" data-testid="set-note" className="rounded-lg bg-white p-3">
+            <p role="status" data-testid="set-note" className="rounded-lg bg-surface p-3">
               {note}
             </p>
           )}
           {lastSetEnd && (
-            <p data-testid="rest-timer" className="text-navy/70">
+            <p data-testid="rest-timer" className="text-muted">
               Resting {mmss(Math.round((now - lastSetEnd) / 1000))}
             </p>
           )}
@@ -354,7 +354,7 @@ export function LiveSet() {
                     setCustomTarget(null) // each exercise starts from its own suggestion
                   }}
                   data-testid={`exercise-${e.key}`}
-                  className={`min-h-11 rounded-lg font-semibold ${exercise === e.key ? 'bg-action text-white' : 'bg-white'}`}
+                  className={`min-h-11 rounded-lg font-semibold ${exercise === e.key ? 'bg-primary text-canvas' : 'bg-surface'}`}
                 >
                   {e.label}
                 </button>
@@ -373,11 +373,11 @@ export function LiveSet() {
                 setCustomTarget(Math.max(1, Math.min(500, Number(e.target.value) || 1)))
               }
               data-testid="target-reps"
-              className="w-24 rounded-lg border border-navy/20 bg-white p-2 text-right"
+              className="w-24 rounded-lg border border-muted/60 bg-canvas p-2 text-right"
             />
           </label>
           {customTarget === null && (
-            <p className="-mt-2 text-sm text-navy/70" data-testid="target-suggested">
+            <p className="-mt-2 text-sm text-muted" data-testid="target-suggested">
               {planned
                 ? 'From your plan. Change it any time.'
                 : profile?.fitnessLevel
@@ -385,9 +385,9 @@ export function LiveSet() {
                   : 'A starting suggestion. Change it any time, or set your level in Settings.'}
             </p>
           )}
-          <p className="text-sm text-navy/70">{ex.tip}</p>
+          <p className="text-sm text-muted">{ex.tip}</p>
           {demo && (
-            <label className="flex items-center gap-2 rounded-lg bg-white p-3 text-sm">
+            <label className="flex items-center gap-2 rounded-lg bg-surface p-3 text-sm">
               <input
                 type="checkbox"
                 checked={teammate}
@@ -405,7 +405,7 @@ export function LiveSet() {
             type="button"
             onClick={startCameraSet}
             data-testid="start-camera"
-            className="rounded-xl bg-ember p-4 font-heading text-2xl font-bold italic text-white"
+            className="rounded-xl bg-primary p-4 font-heading text-2xl font-bold italic text-canvas"
           >
             Start with camera
           </button>
@@ -417,22 +417,22 @@ export function LiveSet() {
               toTimer(null)
             }}
             data-testid="start-timer"
-            className="rounded-xl bg-white p-4 font-semibold"
+            className="rounded-xl bg-surface p-4 font-semibold"
           >
             Use timer and count by hand
           </button>
-          <p className="text-xs text-navy/70">
+          <p className="text-xs text-muted">
             Video stays on this phone. Only one still photo is sent for the face check, if you
             turned that on.
           </p>
-          <Link to="/log" className="text-center font-semibold text-action">
+          <Link to="/log" className="text-center font-semibold text-primary">
             Done for today? Log workout
           </Link>
         </>
       )}
 
       <div
-        className={`relative overflow-hidden rounded-xl bg-navy ${phase === 'starting' || phase === 'live' ? '' : 'hidden'}`}
+        className={`relative overflow-hidden rounded-xl bg-surface ${phase === 'starting' || phase === 'live' ? '' : 'hidden'}`}
       >
         <video
           ref={videoRef}
@@ -443,13 +443,13 @@ export function LiveSet() {
         {phase === 'live' && (
           <FireCanvas run={run} flare={reps >= target} now={now} target={target} />
         )}
-        <div className="absolute inset-x-0 top-0 flex justify-between p-3 text-white">
+        <div className="absolute inset-x-0 top-0 flex justify-between p-3">
           <span data-testid="live-timer-camera">{mmss(elapsed)}</span>
           {faceBadge && (
             <span
               data-testid="face-badge"
               data-passed={face.status === 'done' && face.passed}
-              className={`max-w-[70%] rounded-full px-3 py-1 text-sm font-semibold ${face.status === 'done' && face.passed ? 'bg-action' : 'bg-navy/80'}`}
+              className={`max-w-[70%] rounded-full px-3 py-1 text-sm font-semibold ${face.status === 'done' && face.passed ? 'bg-primary text-canvas' : 'bg-canvas/80'}`}
             >
               {faceBadge}
             </span>
@@ -458,7 +458,7 @@ export function LiveSet() {
         <p
           data-testid="rep-count"
           aria-live="polite"
-          className="absolute inset-x-0 bottom-4 text-center font-heading text-7xl font-bold text-white"
+          className="absolute inset-x-0 bottom-4 text-center font-heading text-7xl font-bold text-primary"
         >
           {phase === 'starting' ? '…' : reps}
         </p>
@@ -466,13 +466,13 @@ export function LiveSet() {
           <p
             role="status"
             data-testid="out-of-view"
-            className="absolute inset-x-4 top-1/3 rounded-lg bg-navy/80 p-2 text-center text-white"
+            className="absolute inset-x-4 top-1/3 rounded-lg bg-canvas/80 p-2 text-center"
           >
             Step back so your whole body is in view
           </p>
         )}
         {phase === 'starting' && (
-          <p className="absolute inset-x-0 top-1/2 text-center text-white" role="status">
+          <p className="absolute inset-x-0 top-1/2 text-center" role="status">
             Starting camera and pose model…
           </p>
         )}
@@ -480,7 +480,7 @@ export function LiveSet() {
 
       {phase === 'live' && (
         <>
-          {issue && <p className="text-sm text-ember">{UNVERIFIED_TEXT[issue]}</p>}
+          {issue && <p className="text-sm text-secondary">{UNVERIFIED_TEXT[issue]}</p>}
           {reps >= target && (
             <p data-testid="target-reached">Target reached. Finish when you’re ready.</p>
           )}
@@ -489,7 +489,7 @@ export function LiveSet() {
               type="button"
               onClick={finish}
               data-testid="finish-set"
-              className="rounded-xl bg-action p-4 font-semibold text-white"
+              className="rounded-xl bg-primary p-4 font-semibold text-canvas"
             >
               Finish set
             </button>
@@ -497,7 +497,7 @@ export function LiveSet() {
               type="button"
               onClick={() => toTimer('Camera off. Keep counting by hand.')}
               data-testid="camera-off"
-              className="rounded-xl bg-white p-4 font-semibold"
+              className="rounded-xl bg-surface p-4 font-semibold"
             >
               Camera off
             </button>
@@ -508,7 +508,7 @@ export function LiveSet() {
       {phase === 'timer' && (
         <>
           {note && (
-            <p role="status" data-testid="set-note" className="rounded-lg bg-white p-3">
+            <p role="status" data-testid="set-note" className="rounded-lg bg-surface p-3">
               {note}
             </p>
           )}
@@ -520,7 +520,7 @@ export function LiveSet() {
             type="button"
             onClick={finish}
             data-testid="finish-set"
-            className="rounded-xl bg-action p-4 font-semibold text-white"
+            className="rounded-xl bg-primary p-4 font-semibold text-canvas"
           >
             Finish set
           </button>
@@ -532,7 +532,7 @@ export function LiveSet() {
           {method === 'camera' && face.status === 'done' && (
             <p
               data-testid="face-result"
-              className={`rounded-lg p-3 ${face.passed ? 'bg-action/10' : 'bg-white'}`}
+              className={`rounded-lg p-3 ${face.passed ? 'bg-primary/10' : 'bg-surface'}`}
             >
               {face.passed
                 ? '✓ Face verified. This set can count on the leaderboard.'
@@ -549,7 +549,7 @@ export function LiveSet() {
             disabled={saving}
             onClick={save}
             data-testid="save-set"
-            className="rounded-xl bg-action p-4 font-semibold text-white disabled:opacity-60"
+            className="rounded-xl bg-primary p-4 font-semibold text-canvas disabled:opacity-60"
           >
             Save set
           </button>
@@ -567,7 +567,7 @@ function RepStepper({ reps, setReps }: { reps: number; setReps(n: number): void 
         aria-label="One fewer rep"
         onClick={() => setReps(Math.max(0, reps - 1))}
         data-testid="reps-minus"
-        className="size-14 rounded-full bg-white text-2xl font-bold"
+        className="size-14 rounded-full bg-surface text-2xl font-bold"
       >
         −
       </button>
@@ -579,7 +579,7 @@ function RepStepper({ reps, setReps }: { reps: number; setReps(n: number): void 
         aria-label="One more rep"
         onClick={() => setReps(Math.min(500, reps + 1))}
         data-testid="reps-plus"
-        className="size-14 rounded-full bg-white text-2xl font-bold"
+        className="size-14 rounded-full bg-surface text-2xl font-bold"
       >
         +
       </button>

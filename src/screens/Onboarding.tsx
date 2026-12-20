@@ -53,7 +53,7 @@ export function Onboarding() {
 
   const err = (k: string) =>
     errors[k] && (
-      <p className="text-sm text-ember" data-testid={`onboarding-error-${k}`}>
+      <p className="text-sm text-secondary" data-testid={`onboarding-error-${k}`}>
         {errors[k]}
       </p>
     )
@@ -67,7 +67,7 @@ export function Onboarding() {
           All optional. Your fitness level sets a starting rep target, and your weight can show a
           trend on Progress.
         </p>
-        <p className="rounded-lg bg-white p-3 text-sm" data-testid="body-privacy">
+        <p className="rounded-lg bg-surface p-3 text-sm" data-testid="body-privacy">
           These stay private to you. They’re never shared with groups or on the leaderboard, and
           never used in your streak or score.
         </p>
@@ -83,7 +83,7 @@ export function Onboarding() {
               type="button"
               data-testid="about-you-skip"
               onClick={toSetup}
-              className="min-h-11 font-semibold text-action"
+              className="min-h-11 font-semibold text-primary"
             >
               Skip for now
             </button>
@@ -101,13 +101,13 @@ export function Onboarding() {
           <input
             name="name"
             data-testid="onboarding-name"
-            className="rounded-lg border border-navy/20 bg-white p-3"
+            className="rounded-lg border border-muted/60 bg-canvas p-3"
           />
         </label>
         {err('name')}
         <PlanFields value={plan} onChange={setPlan} errors={errors} />
         {errors.form && (
-          <p role="alert" data-testid="onboarding-error" className="text-ember">
+          <p role="alert" data-testid="onboarding-error" className="text-secondary">
             {errors.form}
           </p>
         )}
@@ -120,7 +120,7 @@ export function Onboarding() {
           type="submit"
           disabled={busy}
           data-testid="onboarding-submit"
-          className="rounded-lg bg-action p-3 font-semibold text-white disabled:opacity-60"
+          className="rounded-lg bg-primary p-3 font-semibold text-canvas disabled:opacity-60"
         >
           {busy ? 'Saving…' : 'Start my arc'}
         </button>

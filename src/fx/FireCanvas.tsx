@@ -95,7 +95,7 @@ export function FireCanvas({
         }
         const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size)
         g.addColorStop(0, `rgba(255,200,80,${0.5 * p.life})`)
-        g.addColorStop(1, 'rgba(249,115,22,0)')
+        g.addColorStop(1, 'rgba(255,107,53,0)')
         ctx.fillStyle = g
         ctx.beginPath()
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
@@ -115,7 +115,7 @@ export function FireCanvas({
         data-testid="fire-static"
         className="pointer-events-none absolute inset-0"
         style={{
-          boxShadow: `inset 0 -40px 60px -20px rgba(249,115,22,${level})`,
+          boxShadow: `inset 0 -40px 60px -20px rgba(255,107,53,${level})`,
         }}
       />
     )

@@ -29,7 +29,7 @@ export function Layout() {
       </main>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 bg-navy pb-[env(safe-area-inset-bottom)]"
+        className="fixed inset-x-0 bottom-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"
       >
         <ul className="mx-auto flex max-w-md justify-around">
           {TABS.map((t) => (
@@ -39,7 +39,7 @@ export function Layout() {
                 end
                 data-testid={`nav-${t.id}`}
                 className={({ isActive }) =>
-                  `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-xs font-semibold ${isActive ? 'border-fire text-white' : 'border-transparent text-white/55'}`
+                  `flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-xs font-semibold ${isActive ? 'border-primary text-primary' : 'border-transparent text-muted'}`
                 }
               >
                 <svg

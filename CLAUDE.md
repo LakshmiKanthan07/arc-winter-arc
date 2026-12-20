@@ -98,7 +98,7 @@ Need a change in someone else's area? Message that agent's session (or the organ
 - Camera/pose/location/face failures fall back to timer + manual log.
 - Video frames never leave the device (except a single still / liveness capture sent to Rekognition).
 - Style tokens:
-  - icy `#EEF3F8`, navy `#0F2038`, action `#1F55C4`, orange for fire/warnings
+  - dark theme: canvas `#101214`, surface `#1B1F22`, primary `#C7FF3D` (actions), secondary `#FF6B35` (achievements/fire/warnings), ink `#F5F5F0`, muted `#92999B`, line `#303538`
   - Barlow Condensed (headings), Barlow (text)
 
 **Backend**

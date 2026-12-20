@@ -25,20 +25,22 @@ export function SetList({ saved, pending = [] }: { saved: WorkoutSet[]; pending?
           key={x.setId}
           data-testid="set-row"
           data-verified={x.verified}
-          className="flex items-center justify-between gap-2 rounded-lg bg-white p-2"
+          className="flex items-center justify-between gap-2 rounded-lg bg-surface p-2"
         >
           <span>
             {EXERCISE_LABEL[x.exercise]}: {x.reps} reps
             {x.corrected ? ' (corrected)' : ''}
           </span>
           {x.verified ? (
-            <span className="rounded-full bg-action px-2 font-semibold text-white">✓ Verified</span>
+            <span className="rounded-full bg-primary px-2 font-semibold text-canvas">
+              ✓ Verified
+            </span>
           ) : x.method === 'camera' ? (
-            <span className="text-right text-navy/70">
+            <span className="text-right text-muted">
               Unverified: {REASON[x.unverifiedReason ?? 'check_error']}
             </span>
           ) : (
-            <span className="text-navy/70">{x.method === 'timer' ? 'Timer' : 'Manual'}</span>
+            <span className="text-muted">{x.method === 'timer' ? 'Timer' : 'Manual'}</span>
           )}
         </li>
       ))}
@@ -47,13 +49,13 @@ export function SetList({ saved, pending = [] }: { saved: WorkoutSet[]; pending?
           key={`p-${i}`}
           data-testid="set-row"
           data-verified="pending"
-          className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-navy/20 p-2"
+          className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-muted/60 p-2"
         >
           <span>
             {EXERCISE_LABEL[x.exercise]}: {x.reps} reps ({x.method}
             {x.corrected ? ', corrected' : ''})
           </span>
-          <span className="text-navy/70">Checked when you save</span>
+          <span className="text-muted">Checked when you save</span>
         </li>
       ))}
     </ul>

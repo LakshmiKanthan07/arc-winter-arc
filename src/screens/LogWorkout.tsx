@@ -150,7 +150,7 @@ export function LogWorkout() {
         <button
           type="button"
           onClick={() => setState('idle')}
-          className="mt-4 font-semibold text-action"
+          className="mt-4 font-semibold text-primary"
         >
           Log another
         </button>
@@ -159,7 +159,7 @@ export function LogWorkout() {
 
   const err = (k: string) =>
     errors[k] && (
-      <p className="text-sm text-ember" data-testid={`log-error-${k}`}>
+      <p className="text-sm text-secondary" data-testid={`log-error-${k}`}>
         {errors[k]}
       </p>
     )
@@ -182,14 +182,14 @@ export function LogWorkout() {
                   className="peer sr-only"
                   data-testid={`log-day-${d}`}
                 />
-                <span className="block min-h-11 rounded-lg bg-white p-3 text-center font-semibold peer-checked:bg-navy peer-checked:text-white peer-focus-visible:ring-2">
+                <span className="block min-h-11 rounded-lg bg-surface p-3 text-center font-semibold peer-checked:bg-primary peer-checked:text-canvas peer-focus-visible:ring-2">
                   {d === 'today' ? 'Today' : 'Yesterday'}
                 </span>
               </label>
             ))}
           </div>
           {existing && (
-            <p data-testid="log-already" className="mt-2 text-sm text-navy/70">
+            <p data-testid="log-already" className="mt-2 text-sm text-muted">
               You’ve already logged {day}. Saving again updates that log; nothing is lost.
             </p>
           )}
@@ -206,7 +206,7 @@ export function LogWorkout() {
                   className="peer sr-only"
                   data-testid={`log-status-${s.value}`}
                 />
-                <span className="block min-h-11 rounded-lg bg-white p-3 text-center font-semibold peer-checked:bg-action peer-checked:text-white peer-focus-visible:ring-2">
+                <span className="block min-h-11 rounded-lg bg-surface p-3 text-center font-semibold peer-checked:bg-primary peer-checked:text-canvas peer-focus-visible:ring-2">
                   {s.label}
                 </span>
               </label>
@@ -226,7 +226,7 @@ export function LogWorkout() {
             max={14}
             defaultValue={7}
             data-testid="log-sleep"
-            className="rounded-lg border border-navy/20 bg-white p-3"
+            className="rounded-lg border border-muted/60 bg-canvas p-3"
           />
         </label>
         {err('sleep')}
@@ -237,7 +237,7 @@ export function LogWorkout() {
             value={preset}
             onChange={(e) => setPreset(e.target.value)}
             data-testid="log-reason-preset"
-            className="rounded-lg border border-navy/20 bg-white p-3"
+            className="rounded-lg border border-muted/60 bg-canvas p-3"
           >
             <option value="">None</option>
             {REASON_PRESETS.map((p) => (
@@ -255,7 +255,7 @@ export function LogWorkout() {
             maxLength={200}
             rows={2}
             data-testid="log-reason"
-            className="rounded-lg border border-navy/20 bg-white p-3"
+            className="rounded-lg border border-muted/60 bg-canvas p-3"
           />
         </label>
         {err('reason')}
@@ -269,7 +269,7 @@ export function LogWorkout() {
           onRetry={loadPlan}
         />
         {errors.form && (
-          <p role="alert" data-testid="log-error" className="text-ember">
+          <p role="alert" data-testid="log-error" className="text-secondary">
             {errors.form}
           </p>
         )}
@@ -277,7 +277,7 @@ export function LogWorkout() {
           type="submit"
           disabled={state === 'saving'}
           data-testid="log-submit"
-          className="rounded-lg bg-action p-3 font-semibold text-white disabled:opacity-60"
+          className="rounded-lg bg-primary p-3 font-semibold text-canvas disabled:opacity-60"
         >
           {state === 'saving' ? 'Saving…' : 'Save'}
         </button>
@@ -288,7 +288,7 @@ export function LogWorkout() {
 
 function PainAdvice() {
   return (
-    <p data-testid="pain-advice" className="rounded-lg bg-fire/10 p-3 text-sm">
+    <p data-testid="pain-advice" className="rounded-lg bg-secondary/10 p-3 text-sm">
       Please don’t train through pain. If it continues, see a qualified professional such as a
       doctor or physiotherapist.
     </p>
@@ -331,7 +331,7 @@ function PlannedSets({
     <div data-testid="log-sets" className="flex flex-col gap-3">
       <p className="font-semibold">{day === 'today' ? 'Today’s sets' : 'Yesterday’s sets'}</p>
       {profile === null && (
-        <p className="text-sm text-navy/70" data-testid="plan-loading">
+        <p className="text-sm text-muted" data-testid="plan-loading">
           Loading your plan…
         </p>
       )}
@@ -340,14 +340,14 @@ function PlannedSets({
           Couldn’t load your plan. You can still add sets below.{' '}
           {/* A retry rebuilds the rows, so it is offered only while there are none to lose. */}
           {!rows.some((r) => r.kind === 'manual') && (
-            <button type="button" onClick={onRetry} className="font-semibold text-action">
+            <button type="button" onClick={onRetry} className="font-semibold text-primary">
               Try again
             </button>
           )}
         </p>
       )}
       {profile && profile !== 'error' && plan.length === 0 && (
-        <p className="text-sm text-navy/70" data-testid="plan-none">
+        <p className="text-sm text-muted" data-testid="plan-none">
           No plan yet: add any sets you did, or set a plan in Settings.
         </p>
       )}
@@ -359,7 +359,7 @@ function PlannedSets({
           const manual = mine.filter((r) => r.kind === 'manual')
           const offset = saved.length + pending.length
           return (
-            <div key={e} className="rounded-lg bg-white p-3" data-testid={`log-group-${e}`}>
+            <div key={e} className="rounded-lg bg-surface p-3" data-testid={`log-group-${e}`}>
               <p className="font-semibold">{EXERCISE_TEXT[e]}</p>
               {offset > 0 && (
                 <div className="mt-1">
@@ -376,7 +376,7 @@ function PlannedSets({
                       data-testid={`log-row-${e}`}
                       data-kind={r.kind}
                     >
-                      <span className="w-12 text-navy/70">Set {i + 1}</span>
+                      <span className="w-12 text-muted">Set {i + 1}</span>
                       {r.kind === 'manual' ? (
                         <>
                           <label className="flex flex-1 items-center gap-2">
@@ -394,7 +394,7 @@ function PlannedSets({
                                 )
                               }
                               data-testid={`log-reps-${e}-${i}`}
-                              className="w-20 rounded-lg border border-navy/20 bg-white p-2 text-right text-base"
+                              className="w-20 rounded-lg border border-muted/60 bg-canvas p-2 text-right text-base"
                             />
                             reps
                           </label>
@@ -407,14 +407,14 @@ function PlannedSets({
                               )
                             }
                             data-testid={`log-remove-${e}-${i}`}
-                            className="min-h-11 min-w-11 font-semibold text-action"
+                            className="min-h-11 min-w-11 font-semibold text-primary"
                           >
                             Remove
                           </button>
                         </>
                       ) : null}
                       {r.kind === 'manual' && errors[`row-${r.id}`] && (
-                        <span className="text-ember">{errors[`row-${r.id}`]}</span>
+                        <span className="text-secondary">{errors[`row-${r.id}`]}</span>
                       )}
                     </li>
                   )
@@ -424,7 +424,7 @@ function PlannedSets({
                 type="button"
                 onClick={() => add(e)}
                 data-testid={`log-add-${e}`}
-                className="mt-1 min-h-11 font-semibold text-action"
+                className="mt-1 min-h-11 font-semibold text-primary"
               >
                 Add a set
               </button>

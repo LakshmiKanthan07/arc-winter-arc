@@ -22,9 +22,9 @@ import { repsByWeek, shortDate, usualDays } from '../lib/progress'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const EXERCISES: { key: Exercise; label: string; color: string }[] = [
-  { key: 'squat', label: 'Squats', color: '#1F55C4' },
-  { key: 'pushup', label: 'Push-ups', color: '#0F2038' },
-  { key: 'curl', label: 'Curls', color: '#C2410C' },
+  { key: 'squat', label: 'Squats', color: '#C7FF3D' },
+  { key: 'pushup', label: 'Push-ups', color: '#92999B' },
+  { key: 'curl', label: 'Curls', color: '#FF6B35' },
 ]
 
 /** Progress (F7): six weeks of consistency, reps per exercise, usual week, best set, what changed. */
@@ -37,7 +37,7 @@ export function Progress() {
       <Link
         to="/recap"
         data-testid="recap-link"
-        className="flex min-h-11 items-center justify-between rounded-xl bg-navy px-4 py-3 font-semibold text-white"
+        className="flex min-h-11 items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 font-semibold"
       >
         Your Winter Arc recap and badges
         <span aria-hidden>›</span>
@@ -46,9 +46,7 @@ export function Progress() {
         load={load}
         isEmpty={([, sessions]) => sessions.length === 0}
         empty={
-          <p className="text-navy/70">
-            No workouts logged yet. Your last six weeks will show here.
-          </p>
+          <p className="text-muted">No workouts logged yet. Your last six weeks will show here.</p>
         }
       >
         {([insights, sessions]) => <ProgressContent insights={insights} sessions={sessions} />}
@@ -106,7 +104,7 @@ function ProgressContent({ insights, sessions }: { insights: Insights; sessions:
             <Bar
               dataKey="pct"
               name="Planned days done"
-              fill="#1F55C4"
+              fill="#C7FF3D"
               radius={4}
               isAnimationActive={false}
             />
@@ -225,8 +223,8 @@ function Card({
   children: React.ReactNode
 }) {
   return (
-    <article className="rounded-xl bg-white p-4" data-testid={testId}>
-      <h2 className="mb-2 text-sm font-semibold text-navy/70">{title}</h2>
+    <article className="rounded-xl bg-surface p-4" data-testid={testId}>
+      <h2 className="mb-2 text-sm font-semibold text-muted">{title}</h2>
       {children}
     </article>
   )
@@ -321,7 +319,7 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
                   type="monotone"
                   dataKey="value"
                   name={unit}
-                  stroke="#0F2038"
+                  stroke="#C7FF3D"
                   strokeWidth={2}
                   dot={{ r: 3 }}
                   isAnimationActive={false}
@@ -331,7 +329,7 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
           )}
         </div>
       ) : (
-        <p className="text-navy/70" data-testid="weight-empty">
+        <p className="text-muted" data-testid="weight-empty">
           No weigh-ins yet. Log one whenever you like; a trend shows from the second.
         </p>
       )}
@@ -349,7 +347,7 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
                 className="peer sr-only"
                 data-testid={`weight-day-${d}`}
               />
-              <span className="block min-h-11 rounded-lg bg-icy p-3 text-center text-sm font-semibold peer-checked:bg-navy peer-checked:text-white peer-focus-visible:ring-2">
+              <span className="block min-h-11 rounded-lg bg-canvas p-3 text-center text-sm font-semibold peer-checked:bg-primary peer-checked:text-canvas peer-focus-visible:ring-2">
                 {d === 'today' ? 'Today' : 'Yesterday'}
               </span>
             </label>
@@ -362,13 +360,13 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
               name="weight"
               inputMode="decimal"
               data-testid="weight-input"
-              className="rounded-lg border border-navy/20 bg-white p-3 text-base font-normal"
+              className="rounded-lg border border-muted/60 bg-canvas p-3 text-base font-normal"
             />
           </label>
           <div
             role="radiogroup"
             aria-label="Weight unit"
-            className="flex rounded-lg bg-navy/10 p-0.5"
+            className="flex rounded-lg bg-canvas p-0.5"
           >
             {(['kg', 'lb'] as const).map((u) => (
               <button
@@ -378,7 +376,7 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
                 aria-checked={unit === u}
                 data-testid={`weight-unit-${u}`}
                 onClick={() => setUnit(u)}
-                className={`min-h-11 min-w-11 rounded-md text-sm font-semibold ${unit === u ? 'bg-white shadow-sm' : 'text-navy/70'}`}
+                className={`min-h-11 min-w-11 rounded-md text-sm font-semibold ${unit === u ? 'bg-surface shadow-sm' : 'text-muted'}`}
               >
                 {u}
               </button>
@@ -386,7 +384,7 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
           </div>
         </div>
         {error && (
-          <p role="alert" data-testid="weight-error" className="text-sm text-ember">
+          <p role="alert" data-testid="weight-error" className="text-sm text-secondary">
             {error}
           </p>
         )}
@@ -399,7 +397,7 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
           type="submit"
           disabled={busy}
           data-testid="weight-log"
-          className="min-h-11 rounded-lg bg-action font-semibold text-white disabled:opacity-60"
+          className="min-h-11 rounded-lg bg-primary font-semibold text-canvas disabled:opacity-60"
         >
           {busy ? 'Saving…' : 'Log weight'}
         </button>
@@ -410,11 +408,11 @@ function Weight({ first, profile }: { first: WeightEntry[]; profile: Profile }) 
           <p>
             BMI <span className="font-heading text-xl font-semibold">{profile.bmi}</span>
           </p>
-          <p className="text-sm text-navy/70">{BMI_NOTE}</p>
+          <p className="text-sm text-muted">{BMI_NOTE}</p>
         </div>
       ) : (
         under18 && (
-          <p data-testid="bmi-under-18" className="text-sm text-navy/70">
+          <p data-testid="bmi-under-18" className="text-sm text-muted">
             {BMI_UNDER_18_NOTE}
           </p>
         )

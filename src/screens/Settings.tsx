@@ -64,10 +64,10 @@ export function Settings() {
       <Link
         to="/setup"
         data-testid="settings-setup"
-        className="rounded-xl bg-white p-4 font-semibold"
+        className="rounded-xl bg-surface p-4 font-semibold"
       >
         Location and face setup
-        <span className="block text-sm font-normal text-navy/70">
+        <span className="block text-sm font-normal text-muted">
           Reset your gym location, or turn either opt-in on or off
         </span>
       </Link>
@@ -91,14 +91,14 @@ export function Settings() {
               testId="remove-face"
             />
           ) : (
-            <article className="rounded-xl bg-white p-4" data-testid="face-not-enrolled">
+            <article className="rounded-xl bg-surface p-4" data-testid="face-not-enrolled">
               <h2 className="font-semibold">No face enrolled</h2>
-              <p className="mt-1 text-sm text-navy/70">
+              <p className="mt-1 text-sm text-muted">
                 ARC holds no face data for you. Your sets show as unverified.
               </p>
               <Link
                 to="/setup"
-                className="mt-2 inline-block min-h-11 py-2 font-semibold text-action"
+                className="mt-2 inline-block min-h-11 py-2 font-semibold text-primary"
               >
                 Enrol your face in Setup
               </Link>
@@ -129,7 +129,7 @@ export function Settings() {
         type="button"
         onClick={signOut}
         data-testid="sign-out"
-        className="font-semibold text-action"
+        className="font-semibold text-primary"
       >
         Sign out
       </button>
@@ -149,9 +149,9 @@ function Danger(p: {
   testId: string
 }) {
   return (
-    <article className="rounded-xl bg-white p-4">
+    <article className="rounded-xl bg-surface p-4">
       <h2 className="font-semibold">{p.title}</h2>
-      <p className="mt-1 text-sm text-navy/70">{p.body}</p>
+      <p className="mt-1 text-sm text-muted">{p.body}</p>
       {p.open ? (
         <div className="mt-3 flex gap-2">
           <button
@@ -159,7 +159,7 @@ function Danger(p: {
             disabled={p.busy}
             onClick={p.onConfirm}
             data-testid={`${p.testId}-confirm`}
-            className="min-h-11 flex-1 rounded-lg bg-ember font-semibold text-white disabled:opacity-60"
+            className="min-h-11 flex-1 rounded-lg bg-secondary font-semibold text-canvas disabled:opacity-60"
           >
             {p.busy ? 'Working…' : p.confirmText}
           </button>
@@ -172,7 +172,7 @@ function Danger(p: {
           type="button"
           onClick={p.onAsk}
           data-testid={p.testId}
-          className="mt-3 min-h-11 rounded-lg border border-ember px-4 font-semibold text-ember"
+          className="mt-3 min-h-11 rounded-lg border border-secondary px-4 font-semibold text-secondary"
         >
           {p.title}
         </button>

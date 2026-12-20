@@ -27,7 +27,7 @@ function RequireUser({ onboarded, children }: { onboarded: boolean; children: Re
   const { user, ready } = useAuth()
   if (!ready)
     return (
-      <p role="status" data-testid="loading" className="p-6 text-center text-navy/70">
+      <p role="status" data-testid="loading" className="p-6 text-center text-muted">
         Loading…
       </p>
     )
@@ -40,7 +40,7 @@ export function AppRoutes() {
   return (
     <Suspense
       fallback={
-        <p role="status" className="p-6 text-center text-navy/70">
+        <p role="status" className="p-6 text-center text-muted">
           Loading…
         </p>
       }
@@ -132,7 +132,7 @@ export default function App() {
         <p
           data-testid="sample-data-banner"
           data-demo="true"
-          className="bg-fire/15 py-1 text-center text-xs font-semibold"
+          className="bg-secondary/15 py-1 text-center text-xs font-semibold"
         >
           Demo mode: sample data ({DEMO_NAME}).{' '}
           <a
@@ -148,7 +148,7 @@ export default function App() {
         !apiUrl && (
           <p
             data-testid="sample-data-banner"
-            className="bg-fire/15 py-1 text-center text-xs font-semibold"
+            className="bg-secondary/15 py-1 text-center text-xs font-semibold"
           >
             Sample data: not connected to the ARC backend
           </p>

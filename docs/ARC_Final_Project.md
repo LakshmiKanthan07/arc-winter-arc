@@ -254,7 +254,7 @@ Points per confirmed check-in, using the "feels like" temperature at the gym at 
 | Groups | Create or join by code, leaderboard with three ranking tabs |
 | Settings | Notifications, reset gym location, remove face, delete all data |
 
-**Style:** icy blue background (#EEF3F8), navy (#0F2038), action blue (#1F55C4), orange for fire and warnings. Barlow Condensed for headings and Barlow for text.
+**Style:** dark theme (Athletic Tech): near-black background (#101214), charcoal cards (#1B1F22), neon lime for actions, active states and progress (#C7FF3D), orange for achievements, fire and warnings (#FF6B35), off-white text (#F5F5F0), muted grey text (#92999B), dark grey dividers (#303538). Barlow Condensed for headings and Barlow for text.
 
 [Screen mockups](https://claude.ai/artifact/W5Qzg6NgSL9aMhmtrzgwTr) (sample data, no working camera; does not yet include the new screens).
 

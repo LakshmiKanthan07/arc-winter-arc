@@ -6,7 +6,7 @@ import { AsyncView } from '../components/AsyncView'
 import { groupCreateSchema, groupJoinSchema } from '../forms/schemas'
 import { errorText } from '../lib/geo'
 
-const input = 'rounded-lg border border-navy/20 bg-white p-3 text-base font-normal'
+const input = 'rounded-lg border border-muted/60 bg-canvas p-3 text-base font-normal'
 
 /** Groups (F15): your groups, create, join by code. */
 export function Groups() {
@@ -19,7 +19,7 @@ export function Groups() {
         key={version}
         load={api.listGroups}
         isEmpty={(g) => g.length === 0}
-        empty={<p className="text-navy/70">No groups yet. Create one or join a friend’s.</p>}
+        empty={<p className="text-muted">No groups yet. Create one or join a friend’s.</p>}
       >
         {(groups) => (
           <ul className="flex flex-col gap-2" data-testid="group-list">
@@ -27,10 +27,10 @@ export function Groups() {
               <li key={g.groupId}>
                 <Link
                   to={`/groups/${g.groupId}`}
-                  className="flex justify-between rounded-xl bg-white p-4 font-semibold"
+                  className="flex justify-between rounded-xl bg-surface p-4 font-semibold"
                 >
                   {g.name}
-                  <span className="text-right text-sm text-navy/70">
+                  <span className="text-right text-sm text-muted">
                     {g.memberCount} members
                     <span className="block" data-testid="invite-code">
                       Code {g.inviteCode}
@@ -88,7 +88,7 @@ function GroupForms({ onChange }: { onChange(): void }) {
       <form
         onSubmit={(e) => submit(e, 'join')}
         noValidate
-        className="flex flex-col gap-2 rounded-xl bg-white p-4"
+        className="flex flex-col gap-2 rounded-xl bg-surface p-4"
       >
         <h2 className="font-semibold">Join with a code</h2>
         {invited && (
@@ -115,7 +115,7 @@ function GroupForms({ onChange }: { onChange(): void }) {
           type="submit"
           disabled={busy}
           data-testid="join-submit"
-          className="min-h-11 rounded-lg bg-action font-semibold text-white disabled:opacity-60"
+          className="min-h-11 rounded-lg bg-primary font-semibold text-canvas disabled:opacity-60"
         >
           Join
         </button>
@@ -123,7 +123,7 @@ function GroupForms({ onChange }: { onChange(): void }) {
       <form
         onSubmit={(e) => submit(e, 'create')}
         noValidate
-        className="flex flex-col gap-2 rounded-xl bg-white p-4"
+        className="flex flex-col gap-2 rounded-xl bg-surface p-4"
       >
         <h2 className="font-semibold">Create a group</h2>
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -143,17 +143,17 @@ function GroupForms({ onChange }: { onChange(): void }) {
           type="submit"
           disabled={busy}
           data-testid="create-submit"
-          className="min-h-11 rounded-lg bg-navy font-semibold text-white disabled:opacity-60"
+          className="min-h-11 rounded-lg bg-line font-semibold disabled:opacity-60"
         >
           Create
         </button>
       </form>
       {error && (
-        <p role="alert" data-testid="group-error" className="text-ember">
+        <p role="alert" data-testid="group-error" className="text-secondary">
           {error}
         </p>
       )}
-      <p className="text-xs text-navy/70">
+      <p className="text-xs text-muted">
         Friends see only your display name, streak, consistency and Determination Score. Never your
         risk, sleep, motivation or logs.
       </p>
@@ -220,7 +220,7 @@ function GroupHeader({ id }: { id: string }) {
                   .then(() => setCopied('Invite link copied.'))
                   .catch(() => setCopied(`Copy this link: ${link}`))
               }
-              className="mt-2 min-h-11 rounded-lg border border-action px-4 font-semibold text-action"
+              className="mt-2 min-h-11 rounded-lg border border-primary px-4 font-semibold text-primary"
             >
               Copy invite link
             </button>
@@ -257,14 +257,14 @@ export function GroupBoard() {
 
   return (
     <section className="flex flex-col gap-4 p-4">
-      <Link to="/groups" className="font-semibold text-action">
+      <Link to="/groups" className="font-semibold text-primary">
         ← Groups
       </Link>
       <GroupHeader id={id} />
       <div
         role="tablist"
         aria-label="Rank by"
-        className="grid grid-cols-3 gap-1 rounded-xl bg-white p-1"
+        className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1"
       >
         {TABS.map((t) => (
           <button
@@ -274,7 +274,7 @@ export function GroupBoard() {
             aria-selected={t.metric === metric}
             onClick={() => setMetric(t.metric)}
             data-testid={`board-tab-${t.metric}`}
-            className={`min-h-11 rounded-lg text-sm font-semibold ${t.metric === metric ? 'bg-action text-white' : ''}`}
+            className={`min-h-11 rounded-lg text-sm font-semibold ${t.metric === metric ? 'bg-primary text-canvas' : ''}`}
           >
             {t.label}
           </button>
@@ -285,7 +285,7 @@ export function GroupBoard() {
           <>
             <ol
               data-testid="leaderboard"
-              className="divide-y divide-frost overflow-hidden rounded-xl bg-white"
+              className="divide-y divide-line overflow-hidden rounded-xl bg-surface"
             >
               {b.entries.map((e) => {
                 const top = Math.max(...b.entries.map(tab.num), 0)
@@ -294,11 +294,11 @@ export function GroupBoard() {
                   <li
                     key={`${e.rank}-${e.displayName}`}
                     data-testid="leaderboard-row"
-                    className={`p-3 ${e.isMe ? 'border-l-4 border-action bg-action/5' : ''}`}
+                    className={`p-3 ${e.isMe ? 'border-l-4 border-primary bg-primary/5' : ''}`}
                   >
                     <div className="flex items-center gap-3">
                       <span
-                        className={`stat flex size-8 items-center justify-center rounded-full text-lg ${e.rank === 1 ? 'bg-ember text-white' : 'bg-icy'}`}
+                        className={`stat flex size-8 items-center justify-center rounded-full text-lg ${e.rank === 1 ? 'bg-secondary text-canvas' : 'bg-canvas'}`}
                       >
                         {e.rank}
                       </span>
@@ -309,15 +309,15 @@ export function GroupBoard() {
                       <span className="stat text-3xl">
                         {tab.value(e)}
                         {tab.unit && (
-                          <span className="ml-1 text-sm font-semibold not-italic text-navy/70">
+                          <span className="ml-1 text-sm font-semibold not-italic text-muted">
                             {tab.unit}
                           </span>
                         )}
                       </span>
                     </div>
-                    <div className="mt-2 h-1.5 rounded-full bg-icy" aria-hidden>
+                    <div className="mt-2 h-1.5 rounded-full bg-line" aria-hidden>
                       <div
-                        className={`h-full rounded-full ${e.rank === 1 ? 'bg-ember' : 'bg-action'} motion-safe:transition-[width] motion-safe:duration-500`}
+                        className={`h-full rounded-full ${e.rank === 1 ? 'bg-secondary' : 'bg-primary'} motion-safe:transition-[width] motion-safe:duration-500`}
                         style={{ width: `${Math.round(share * 100)}%` }}
                       />
                     </div>
@@ -325,7 +325,7 @@ export function GroupBoard() {
                 )
               })}
             </ol>
-            <p className="text-xs text-navy/70" data-testid="board-rule">
+            <p className="text-xs text-muted" data-testid="board-rule">
               {tab.rule} Simple rules, not AI. Friends see only these numbers.
             </p>
           </>
@@ -335,7 +335,7 @@ export function GroupBoard() {
         type="button"
         onClick={leave}
         data-testid="leave-group"
-        className="font-semibold text-ember"
+        className="font-semibold text-secondary"
       >
         Leave group
       </button>
