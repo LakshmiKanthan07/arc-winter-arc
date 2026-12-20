@@ -1,7 +1,7 @@
 import type { Exercise, SetInput } from '../api/types'
 import { measure, step, type Phase, type Point } from './reps'
 
-/** Tracking lost for longer than this marks the set unverified (spec §6.6). */
+/** Tracking lost for longer than this, with a rep counted afterwards, marks the set unverified (§6.6). */
 export const LOST_MS = 2000
 /** A phase change must hold this many frames in a row (ignores one-frame landmark jumps). */
 export const HOLD_FRAMES = 3
@@ -19,6 +19,8 @@ export interface TrackState {
   /** When the single tracked person was last seen with a usable angle. */
   lastSeenAt: number | null
   issue: SetInput['trackingIssue'] | null
+  /** Out of view for over LOST_MS at some point; only a rep counted after it sets the issue. */
+  lost: boolean
   /** True on the frame a rep was counted (drives the fire). */
   repNow: boolean
   /** No whole person clearly in view on this frame. */
@@ -36,6 +38,7 @@ export const initialTrack: TrackState = {
   reps: 0,
   lastSeenAt: null,
   issue: null,
+  lost: false,
   repNow: false,
   outOfView: false,
   pending: null,
@@ -57,11 +60,11 @@ export function track(
   if (poses.length >= 2) return { ...s, issue, repNow: false }
   const m = poses.length === 1 ? measure(exercise, poses[0]!) : null
   if (m === null) {
-    if (s.lastSeenAt !== null && now - s.lastSeenAt > LOST_MS) issue ??= 'tracking_lost'
     // Nobody clearly in view: start over, so a half rep before and after never adds up.
     return {
       ...s,
       issue,
+      lost: s.lost || (s.lastSeenAt !== null && now - s.lastSeenAt > LOST_MS),
       repNow: false,
       outOfView: true,
       phase: 'unknown',
@@ -97,8 +100,11 @@ export function track(
   // Back up: a rep only if it took long enough and moved like the exercise.
   const counted =
     next.rep && s.downAt !== null && now - s.downAt >= MIN_REP_MS && moved(exercise, r)
+  // Walking up to the phone to tap Finish is a gap too, so it matters only if a rep follows.
+  if (counted && s.lost) issue ??= 'tracking_lost'
   return {
     ...base,
+    issue,
     phase: 'up',
     pending: null,
     downAt: null,

@@ -43,10 +43,9 @@ function curl(deg: number, upperArm = 0): Point[] {
   return lm
 }
 
-/** 30 fps frames; each entry is held for `n` frames. */
-function run(exercise: Exercise, seq: [Point[][], number][], start: TrackState = initialTrack) {
-  let s = start
-  let t = 0
+/** 30 fps frames from `t`; each entry is held for `n` frames. */
+function run(exercise: Exercise, seq: [Point[][], number][], start = initialTrack, t = 0) {
+  let s: TrackState = start
   for (const [poses, n] of seq)
     for (let i = 0; i < n; i++) {
       s = track(s, exercise, poses, t)
@@ -147,10 +146,35 @@ test('a second person marks the set but counting continues', () => {
   expect(s.reps).toBe(1)
 })
 
-test('tracking lost for over 2 s marks the set; exactly 2 s does not', () => {
+/** Out of view until `ms` after the last sighting, then back for `seq`. */
+function gap(s: TrackState, ms: number, seq: [Point[][], number][] = []) {
+  const back = s.lastSeenAt! + ms
+  return run('squat', seq, track(s, 'squat', [], back), back + 33)
+}
+
+test('out of view for over 2 s after the last rep changes nothing, even once back in view', () => {
+  const done = run('squat', squatRep)
+  expect(gap(done, 10_000)).toMatchObject({ reps: 1, issue: null })
+  expect(gap(done, 10_000, [[[squat(170)], 30]])).toMatchObject({ reps: 1, issue: null })
+})
+
+test('a rep counted after over 2 s out of view marks the set; exactly 2 s does not', () => {
+  const done = run('squat', squatRep)
+  expect(gap(done, 2001, squatRep)).toMatchObject({ reps: 2, issue: 'tracking_lost' })
+  expect(gap(done, 2000, squatRep)).toMatchObject({ reps: 2, issue: null })
+})
+
+test('a gap before the first rep marks the set only once a rep is counted', () => {
   const seen = track(initialTrack, 'squat', [squat(170)], 0)
-  expect(track(seen, 'squat', [], 2000).issue).toBeNull()
-  expect(track(seen, 'squat', [], 2001).issue).toBe('tracking_lost')
+  expect(gap(seen, 2001).issue).toBeNull()
+  expect(gap(seen, 2001, squatRep)).toMatchObject({ reps: 1, issue: 'tracking_lost' })
+})
+
+test('a second person marks the set at once, even after the last rep, and the first issue sticks', () => {
+  const two: [Point[][], number][] = [[[squat(170), squat(170)], 1]]
+  const s = gap(run('squat', squatRep), 2001, two)
+  expect(s.issue).toBe('second_person')
+  expect(run('squat', squatRep, s, 20_000)).toMatchObject({ reps: 2, issue: 'second_person' })
 })
 
 test('no person at the start is not "lost" (nothing tracked yet)', () => {
