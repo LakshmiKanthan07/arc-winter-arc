@@ -23,7 +23,7 @@ export function getPosition(
         reject(
           new Error(
             e.code === e.PERMISSION_DENIED
-              ? 'Location permission was denied. You can still log workouts by hand.'
+              ? 'Location permission was denied. You can still record your workout.'
               : 'Couldn’t get your location. Try again near a window or outside.',
           ),
         )

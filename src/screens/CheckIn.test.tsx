@@ -41,7 +41,7 @@ test('not confirmed shows the reason and zero points', async () => {
   expect(screen.getByTestId('checkin-points').textContent).toBe('+0')
 })
 
-test('gym not set links to setup and keeps manual logging', async () => {
+test('gym not set links to setup and says the workout still counts', async () => {
   stubGeolocation({ accuracy: 22 })
   const api = mockClient({ delayMs: 0 })
   vi.spyOn(api, 'postCheckIn').mockRejectedValue(new ApiError(409, 'gym_not_set', 'x'))
@@ -49,5 +49,5 @@ test('gym not set links to setup and keeps manual logging', async () => {
   fireEvent.click(screen.getByTestId('checkin-now'))
   const err = await screen.findByTestId('checkin-error')
   expect(err.textContent).toMatch(/Save your gym/)
-  expect(err.textContent).toMatch(/by hand/)
+  expect(err.textContent).toMatch(/still record and log/)
 })

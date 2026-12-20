@@ -1,5 +1,5 @@
 import { addDays, weekStart } from '../../shared/rules/dates'
-import type { Exercise, PlanInput, PlanItem, SetInput, WorkoutSet } from '../api/types'
+import type { Exercise, Method, PlanInput, PlanItem } from '../api/types'
 
 export const EXERCISE_TEXT: Record<Exercise, string> = {
   squat: 'Squats',
@@ -20,38 +20,20 @@ export const mondayText = (date: string) =>
 
 export const planText = (p: PlanItem) => `${EXERCISE_TEXT[p.exercise]} ${p.sets} × ${p.reps}`
 
-/** One Log row: a recorded set (camera/timer/already saved) or an editable planned set. */
-export type LogRow =
-  | { kind: 'saved'; exercise: Exercise; set: WorkoutSet }
-  | { kind: 'pending'; exercise: Exercise; set: SetInput }
-  | { kind: 'manual'; exercise: Exercise; reps: string; id: number }
-
-let rowId = 0
-export const manualRow = (exercise: Exercise, reps: number | string): LogRow => ({
-  kind: 'manual',
-  exercise,
-  reps: String(reps),
-  id: ++rowId,
-})
-
 /**
- * §6.9 daily log rows: for each planned exercise, recorded sets fill its rows first, then the
- * rest of the planned sets are editable rows prefilled with the planned reps. Recorded sets for
- * exercises outside the plan come after.
+ * §6.9 plan as progress: only sets the camera counted are "recorded". Planned exercises first,
+ * then any recorded outside the plan (planned: 0).
  */
-export function logRows(plan: PlanItem[], saved: WorkoutSet[], pending: SetInput[]): LogRow[] {
-  const recorded: LogRow[] = [
-    ...saved.map((set): LogRow => ({ kind: 'saved', exercise: set.exercise, set })),
-    ...pending.map((set): LogRow => ({ kind: 'pending', exercise: set.exercise, set })),
-  ]
-  const rows: LogRow[] = []
-  for (const p of plan) {
-    const done = recorded.filter((r) => r.exercise === p.exercise)
-    rows.push(...done)
-    for (let i = done.length; i < p.sets; i++) rows.push(manualRow(p.exercise, p.reps))
-  }
-  const planned = new Set(plan.map((p) => p.exercise))
-  return [...rows, ...recorded.filter((r) => !planned.has(r.exercise))]
+export function planProgress(
+  plan: PlanItem[],
+  sets: { exercise: Exercise; method: Method }[],
+): { exercise: Exercise; recorded: number; planned: number }[] {
+  const camera = sets.filter((x) => x.method === 'camera').map((x) => x.exercise)
+  return [...new Set([...plan.map((p) => p.exercise), ...camera])].map((exercise) => ({
+    exercise,
+    recorded: camera.filter((e) => e === exercise).length,
+    planned: plan.find((p) => p.exercise === exercise)?.sets ?? 0,
+  }))
 }
 
 /** What the plan editor holds: strings as typed. */

@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useApi } from '../api/context'
-import type { Exercise, Method, Profile, Session, SetInput, WorkoutSet } from '../api/types'
+import type { Profile, Session, SessionStatus, SetInput, WorkoutSet } from '../api/types'
 import { SetList } from '../components/SetList'
 import { combineReason, fieldErrors, localDate, logSchema, REASON_PRESETS } from '../forms/schemas'
 import { markLogged, pendingSets } from '../lib/todaySets'
 import { addDays } from '../../shared/rules/dates'
-import { EXERCISE_TEXT, logRows, manualRow, type LogRow } from '../lib/plan'
+import { EXERCISE_TEXT, planProgress } from '../lib/plan'
 
 const STATUSES = [
   { value: 'done', label: 'Done' },
@@ -21,115 +22,80 @@ const PRESET_LABEL: Record<(typeof REASON_PRESETS)[number], string> = {
   other: 'Other',
 }
 
-/** Session method: camera if any set used it, else timer, else manual. */
-const sessionMethod = (sets: SetInput[]): Method =>
-  sets.some((x) => x.method === 'camera')
-    ? 'camera'
-    : sets.some((x) => x.method === 'timer')
-      ? 'timer'
-      : 'manual'
-
 export function LogWorkout() {
   const api = useApi()
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [preset, setPreset] = useState('')
-  const [sets, setSets] = useState(() => pendingSets(localDate()))
-  // The server accepts today or yesterday (device time zone). Queued Live-set sets belong to today.
+  const [status, setStatus] = useState<SessionStatus | null>(null)
+  // The server accepts today or yesterday (device time zone).
   const [day, setDay] = useState<'today' | 'yesterday'>('today')
   const today = localDate()
   const date = day === 'today' ? today : addDays(today, -1)
-  const daySets = day === 'today' ? sets : []
+  // Read on every render: the queue on the phone is the only copy, so nothing here can go stale.
+  const queued = pendingSets(date)
   // Saved sessions, to show sets already on the chosen day and warn that it is already logged.
   const [sessions, setSessions] = useState<Session[] | null>(null) // null = still loading
+  const [sessionsFailed, setSessionsFailed] = useState(false)
   useEffect(() => {
-    // Optional; logging works without it. A session saved meanwhile stays first, so it wins `find`.
+    // Logging works without it. A session saved meanwhile stays first, so it wins `find`.
     const add = (all: Session[]) => setSessions((cur) => [...(cur ?? []), ...all])
-    api.getSessions().then(add, () => add([]))
+    api.getSessions().then(add, () => {
+      setSessionsFailed(true)
+      add([])
+    })
   }, [api])
   const existing = sessions?.find((x) => x.date === date)
   // Sets on the session just saved, with verification, for the "Logged" screen.
   const [saved, setSaved] = useState<WorkoutSet[]>([])
-  // §6.9: today's plan → one row per planned set. Logging works without it.
+  // §6.9: today's plan, shown as progress. Logging works without it.
   const [profile, setProfile] = useState<Profile | null | 'error'>(null)
   const loadPlan = () => {
-    setProfile(null)
     api.getProfile().then(setProfile, () => setProfile('error'))
   }
   useEffect(loadPlan, [api]) // eslint-disable-line react-hooks/exhaustive-deps
   // shortcut: yesterday also uses the plan in effect today; they differ only on a Monday
   // right after a plan change. Read the goal history if that matters.
-  const plan = profile && profile !== 'error' ? (profile.currentGoal?.plan ?? []) : []
-  const [rows, setRows] = useState<LogRow[]>([])
-  // Build rows once both the plan and the saved sets are in, so a late load never wipes edits.
-  // Layout effect: rows must be in place before a tap on Save, or queued sets would be dropped.
-  const ready = profile !== null && sessions !== null
-  useLayoutEffect(
-    () => {
-      if (ready) setRows(logRows(plan, existing?.sets ?? [], daySets))
-    },
-    // Rebuild when the day, plan or recorded sets change; edits in between are the user's.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, day, profile, existing, sets],
-  )
+
+  // Done and Shorter need a camera set that day (the server checks too: camera_set_required).
+  // If the saved sessions can't load, only the server can tell, so Save stays on.
+  const hasCameraSet =
+    queued.length > 0 || !!existing?.sets.some((x) => x.method === 'camera') || sessionsFailed
+  const needsSet = (status === 'done' || status === 'shorter') && !hasCameraSet
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (needsSet) return
     const fd = new FormData(e.currentTarget)
     const sleepRaw = String(fd.get('sleep') ?? '')
     const reason = String(fd.get('reason') ?? '').trim()
     const parsed = logSchema.safeParse({
-      status: fd.get('status') ?? undefined,
+      status: status ?? undefined,
       sleep: sleepRaw === '' ? undefined : Number(sleepRaw),
       reasonPreset: preset || undefined,
       reason: reason || undefined,
     })
-    const rowErrors: Record<string, string> = {}
-    // Saved before the plan/sets loaded: still send the queued Live-set sets, never drop them.
-    const current = ready ? rows : logRows([], [], daySets)
-    for (const r of current)
-      if (
-        (r.kind === 'manual' && !/^\d+$/.test(r.reps.trim())) ||
-        (r.kind === 'manual' && Number(r.reps) > 500)
-      )
-        rowErrors[`row-${r.id}`] = 'Reps is 0–500'
-    if (!parsed.success || Object.keys(rowErrors).length)
-      return setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), ...rowErrors })
+    if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
-    // Skipped saves no sets (§6.9). Otherwise: recorded Live-set sets + the planned rows done.
-    const done: SetInput[] =
-      parsed.data.status === 'skipped'
-        ? []
-        : current.flatMap((r): SetInput[] =>
-            r.kind === 'pending'
-              ? [r.set]
-              : r.kind === 'manual' && Number(r.reps) > 0
-                ? [
-                    {
-                      exercise: r.exercise,
-                      reps: Number(r.reps),
-                      durationSec: 0,
-                      restSec: 0,
-                      corrected: false,
-                      method: 'manual',
-                    },
-                  ]
-                : [],
-          )
+    // Skipped sends no sets; any recorded ones stay queued on the phone.
+    const skipped = parsed.data.status === 'skipped'
+    const sets: SetInput[] = skipped ? [] : pendingSets(date)
+    // A re-post replaces the day's fields, so its time covers the sets already saved too.
+    const all = skipped ? [] : [...(existing?.sets ?? []), ...sets]
     setState('saving')
     try {
       const { reasonPreset, reason: text, ...rest } = parsed.data
       const log = {
         ...rest,
         reason: combineReason(reasonPreset, text),
-        durationSec: done.reduce((n, x) => n + x.durationSec + x.restSec, 0),
-        method: sessionMethod(done),
+        durationSec: all.reduce((n, x) => n + x.durationSec + x.restSec, 0),
+        method: skipped ? ('manual' as const) : ('camera' as const),
       }
-      const session = await api.postSession({ ...log, date, sets: done })
+      const session = await api.postSession({ ...log, date, sets })
       setSaved(session.sets)
       setSessions((all) => [session, ...(all ?? []).filter((x) => x.date !== date)])
-      markLogged(date, log)
-      if (day === 'today') setSets([])
+      markLogged(date, log, sets.length)
+      setStatus(null)
       setState('saved')
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : 'Could not save' })
@@ -204,6 +170,8 @@ export function LogWorkout() {
                   type="radio"
                   name="status"
                   value={s.value}
+                  checked={status === s.value}
+                  onChange={() => setStatus(s.value)}
                   className="peer sr-only"
                   data-testid={`log-status-${s.value}`}
                 />
@@ -261,14 +229,51 @@ export function LogWorkout() {
         </label>
         {err('reason')}
 
-        <PlannedSets
+        <RecordedSets
           day={day}
-          profile={ready ? profile : null}
-          rows={rows}
-          setRows={setRows}
-          errors={errors}
-          onRetry={loadPlan}
+          profile={profile}
+          loading={sessions === null}
+          saved={existing?.sets ?? []}
+          queued={queued}
+          onRetry={() => {
+            setProfile(null)
+            loadPlan()
+          }}
         />
+        {status === 'skipped' && queued.length > 0 && (
+          <p className="text-sm text-muted" data-testid="log-skip-keeps">
+            Skipped saves no sets. The ones you recorded stay on this phone; pick Done or Shorter to
+            log them.
+          </p>
+        )}
+        {needsSet && (
+          <p
+            id="log-needs-set"
+            role="status"
+            data-testid="log-needs-set"
+            className="rounded-lg bg-surface p-3 text-sm"
+          >
+            {sessions === null ? (
+              'Checking for sets you already saved…'
+            ) : day === 'today' ? (
+              <>
+                Done and Shorter need at least one set counted by the camera today.{' '}
+                <Link to="/live" className="font-semibold text-primary">
+                  Record a set
+                </Link>
+                , or pick Skipped.
+              </>
+            ) : (
+              <>
+                No set was recorded yesterday, so it can only be logged as Skipped. You can still{' '}
+                <Link to="/live" className="font-semibold text-primary">
+                  record a set for today
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        )}
         {errors.form && (
           <p role="alert" data-testid="log-error" className="text-secondary">
             {errors.form}
@@ -276,7 +281,8 @@ export function LogWorkout() {
         )}
         <button
           type="submit"
-          disabled={state === 'saving'}
+          disabled={state === 'saving' || needsSet}
+          aria-describedby={needsSet ? 'log-needs-set' : undefined}
           data-testid="log-submit"
           className="rounded-lg bg-primary p-3 font-semibold text-canvas disabled:opacity-60"
         >
@@ -296,142 +302,72 @@ function PainAdvice() {
   )
 }
 
-/** §6.9 rows: planned sets prefilled with planned reps; Live-set sets fill their rows. */
-function PlannedSets({
+/** §6.9: the plan as progress, from sets the camera counted. Nothing here can be typed in. */
+function RecordedSets({
   day,
   profile,
-  rows,
-  setRows,
-  errors,
+  loading,
+  saved,
+  queued,
   onRetry,
 }: {
   day: 'today' | 'yesterday'
   profile: Profile | null | 'error'
-  rows: LogRow[]
-  setRows: (f: (rows: LogRow[]) => LogRow[]) => void
-  errors: Record<string, string>
+  loading: boolean
+  saved: WorkoutSet[]
+  queued: SetInput[]
   onRetry: () => void
 }) {
   const plan = profile && profile !== 'error' ? (profile.currentGoal?.plan ?? []) : []
-  const groups: Exercise[] = [
-    ...new Set<Exercise>([
-      ...plan.map((p) => p.exercise),
-      ...rows.map((r) => r.exercise),
-      ...(plan.length === 0 ? (['squat', 'pushup', 'curl'] as const) : []),
-    ]),
-  ]
-  const reps = (e: Exercise) => plan.find((p) => p.exercise === e)?.reps ?? 10
-  const add = (e: Exercise) =>
-    setRows((rs) => {
-      const last = rs.map((r) => r.exercise).lastIndexOf(e)
-      const row = manualRow(e, reps(e))
-      return last < 0 ? [...rs, row] : [...rs.slice(0, last + 1), row, ...rs.slice(last + 1)]
-    })
-
+  const progress = planProgress(plan, [...saved, ...queued])
   return (
     <div data-testid="log-sets" className="flex flex-col gap-3">
       <p className="font-semibold">{day === 'today' ? 'Today’s sets' : 'Yesterday’s sets'}</p>
-      {profile === null && (
-        <p className="text-sm text-muted" data-testid="plan-loading">
-          Loading your plan…
+      {(profile === null || loading) && (
+        <p className="text-sm text-muted" data-testid="plan-loading" role="status">
+          Loading your plan and sets…
         </p>
       )}
       {profile === 'error' && (
         <p className="text-sm" role="alert" data-testid="plan-load-error">
-          Couldn’t load your plan. You can still add sets below.{' '}
-          {/* A retry rebuilds the rows, so it is offered only while there are none to lose. */}
-          {!rows.some((r) => r.kind === 'manual') && (
-            <button type="button" onClick={onRetry} className="font-semibold text-primary">
-              Try again
-            </button>
-          )}
+          Couldn’t load your plan. You can still save this log.{' '}
+          <button type="button" onClick={onRetry} className="font-semibold text-primary">
+            Try again
+          </button>
         </p>
       )}
       {profile && profile !== 'error' && plan.length === 0 && (
         <p className="text-sm text-muted" data-testid="plan-none">
-          No plan yet: add any sets you did, or set a plan in Settings.
+          No plan yet. You can set one in Settings.
         </p>
       )}
-      {profile !== null &&
-        groups.map((e) => {
-          const mine = rows.filter((r) => r.exercise === e)
-          const saved = mine.flatMap((r) => (r.kind === 'saved' ? [r.set] : []))
-          const pending = mine.flatMap((r) => (r.kind === 'pending' ? [r.set] : []))
-          const manual = mine.filter((r) => r.kind === 'manual')
-          const offset = saved.length + pending.length
-          return (
-            <div key={e} className="rounded-lg bg-surface p-3" data-testid={`log-group-${e}`}>
-              <p className="font-semibold">{EXERCISE_TEXT[e]}</p>
-              {offset > 0 && (
-                <div className="mt-1">
-                  <SetList saved={saved} pending={pending} />
-                </div>
-              )}
-              <ol className="mt-1 flex flex-col gap-1">
-                {manual.map((r, j) => {
-                  const i = offset + j
-                  return (
-                    <li
-                      key={r.kind === 'manual' ? r.id : i}
-                      className="flex min-h-11 items-center gap-2 text-sm"
-                      data-testid={`log-row-${e}`}
-                      data-kind={r.kind}
-                    >
-                      <span className="w-12 text-muted">Set {i + 1}</span>
-                      {r.kind === 'manual' ? (
-                        <>
-                          <label className="flex flex-1 items-center gap-2">
-                            <input
-                              inputMode="numeric"
-                              aria-label={`${EXERCISE_TEXT[e]} set ${i + 1} reps`}
-                              value={r.reps}
-                              onChange={(ev) =>
-                                setRows((rs) =>
-                                  rs.map((x) =>
-                                    x.kind === 'manual' && x.id === r.id
-                                      ? { ...x, reps: ev.target.value }
-                                      : x,
-                                  ),
-                                )
-                              }
-                              data-testid={`log-reps-${e}-${i}`}
-                              className="w-20 rounded-lg border border-muted/60 bg-canvas p-2 text-right text-base"
-                            />
-                            reps
-                          </label>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${EXERCISE_TEXT[e]} set ${i + 1}`}
-                            onClick={() =>
-                              setRows((rs) =>
-                                rs.filter((x) => !(x.kind === 'manual' && x.id === r.id)),
-                              )
-                            }
-                            data-testid={`log-remove-${e}-${i}`}
-                            className="min-h-11 min-w-11 font-semibold text-primary"
-                          >
-                            Remove
-                          </button>
-                        </>
-                      ) : null}
-                      {r.kind === 'manual' && errors[`row-${r.id}`] && (
-                        <span className="text-secondary">{errors[`row-${r.id}`]}</span>
-                      )}
-                    </li>
-                  )
-                })}
-              </ol>
-              <button
-                type="button"
-                onClick={() => add(e)}
-                data-testid={`log-add-${e}`}
-                className="mt-1 min-h-11 font-semibold text-primary"
-              >
-                Add a set
-              </button>
-            </div>
-          )
-        })}
+      {progress.length > 0 && (
+        <ul className="flex flex-col divide-y divide-line rounded-lg bg-surface px-3">
+          {progress.map((p) => (
+            <li
+              key={p.exercise}
+              className="py-3"
+              data-testid={`log-progress-${p.exercise}`}
+              data-recorded={p.recorded}
+            >
+              <span className="font-semibold">{EXERCISE_TEXT[p.exercise]}:</span>{' '}
+              {p.planned > 0
+                ? `${p.recorded} of ${p.planned} sets recorded`
+                : `${p.recorded} ${p.recorded === 1 ? 'set' : 'sets'} recorded`}
+            </li>
+          ))}
+        </ul>
+      )}
+      {saved.length + queued.length > 0 && <SetList saved={saved} pending={queued} />}
+      {day === 'today' && (
+        <Link
+          to="/live"
+          data-testid="log-record"
+          className="min-h-11 rounded-lg border border-primary p-3 text-center font-semibold text-primary"
+        >
+          Record a set with the camera
+        </Link>
+      )}
     </div>
   )
 }

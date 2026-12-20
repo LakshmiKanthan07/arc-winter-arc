@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '../fixtures/test'
-import { logInToHome, openSetup, requireScreens } from '../fixtures/app'
+import { logInToHome, openSetup, queueCameraSet, requireScreens } from '../fixtures/app'
 import { POSITIONS } from '../fixtures/geolocation'
 import { grantGeolocation } from '../fixtures/permissions'
 
@@ -102,7 +102,7 @@ test.describe('Run 11 findings', () => {
       }
     })
     await page.getByRole('link', { name: 'Start workout' }).click()
-    await page.getByTestId('start-timer').click()
+    await page.getByTestId('start-camera').click()
     await expect(page.getByTestId('gym-status')).toBeVisible()
     const reads = await page.evaluate(() => (window as unknown as { __reads: number }).__reads)
     expect(reads, 'Start workout read the location').toBeGreaterThan(0)
@@ -124,6 +124,7 @@ test.describe('Run 11 findings', () => {
     await demoHome(page)
     const week = page.getByText(/^\d+ of \d+$/).first()
     await expect(week).toHaveText('0 of 4')
+    await queueCameraSet(page)
     await page.getByTestId('nav-log').click()
     await page.locator('label', { has: page.getByTestId('log-status-done') }).click()
     await page.getByTestId('log-submit').click()

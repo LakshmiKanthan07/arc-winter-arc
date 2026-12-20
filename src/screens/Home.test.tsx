@@ -2,15 +2,25 @@
 import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { mockClient } from '../api/client'
+import { sampleSessions } from '../api/sample'
+import type { Session } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { renderAt } from '../test-utils'
 
 afterEach(cleanup)
 
 test('week strip marks today; feed shows minutes and hides empty stats on hand logs', async () => {
-  const api = mockClient({ delayMs: 0 })
-  const base = { sleep: 7, status: 'done' as const }
-  await api.postSession({ ...base, date: localDate(), durationSec: 0, method: 'manual', sets: [] })
+  // A hand log from before camera-only logging: still readable in history.
+  const old: Session = {
+    sessionId: 'old',
+    date: localDate(),
+    status: 'done',
+    sleep: 7,
+    durationSec: 0,
+    method: 'manual',
+    sets: [],
+  }
+  const api = mockClient({ delayMs: 0, sessions: [old, ...sampleSessions()] })
   renderAt('/', api)
   const today = await screen.findByTestId('week-today')
   expect(today.getAttribute('aria-current')).toBe('date')

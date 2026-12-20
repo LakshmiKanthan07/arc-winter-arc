@@ -2,18 +2,17 @@ import type { PoseLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useApi } from '../api/context'
-import { demoControls, isDemo } from '../demo'
-import type { CheckIn, Exercise, FaceCheck, Profile, SetInput } from '../api/types'
+import { isDemo } from '../demo'
+import type { CheckIn, Exercise, Profile, SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { FireCanvas } from '../fx/FireCanvas'
 import type { PoseFrame } from '../fx/flames'
 import { emptyRun, onRep, type Run } from '../fx/run'
-import { Liveness } from '../face/Liveness'
 import { pointRows, rememberCheckIn } from '../lib/checkin'
 import { getPosition } from '../lib/geo'
 import { suggestedTarget } from '../../shared/rules/body'
-import { addSet, checkedInToday, livenessDone, markLiveness } from '../lib/todaySets'
-import { captureStill, loadLandmarker, startCamera, stopCamera } from '../pose/camera'
+import { addSet, checkedInToday } from '../lib/todaySets'
+import { loadLandmarker, startCamera, stopCamera } from '../pose/camera'
 import { initialTrack, track, type TrackState } from '../pose/tracker'
 
 const EXERCISES: { key: Exercise; label: string; tip: string }[] = [
@@ -22,19 +21,12 @@ const EXERCISES: { key: Exercise; label: string; tip: string }[] = [
   { key: 'curl', label: 'Curls', tip: 'Stand side-on, working arm towards the camera.' },
 ]
 
-const UNVERIFIED_TEXT: Record<string, string> = {
+const UNVERIFIED_TEXT: Record<NonNullable<TrackState['issue']>, string> = {
   second_person: 'Someone else is in view, so this set will be unverified.',
   tracking_lost: 'Tracking was lost for a moment, so this set will be unverified.',
-  face_mismatch: 'Face didn’t match, so this set will be unverified.',
-  no_face_enrolled: 'No face enrolled, so this set will be unverified.',
-  liveness_failed: 'Face check failed, so this set will be unverified.',
-  check_error: 'Face check couldn’t run, so this set will be unverified.',
-  check_reused: 'That face check was already used for another set, so this set will be unverified.',
-  no_consent: 'Face checks are off, so this set will be unverified.',
 }
 
-type Phase = 'pick' | 'liveness' | 'starting' | 'live' | 'timer' | 'review'
-type Face = { status: 'none' } | { status: 'checking' } | ({ status: 'done' } & FaceCheck)
+type Phase = 'pick' | 'starting' | 'live' | 'review'
 type Gym =
   | { status: 'setup' }
   | { status: 'checking' }
@@ -68,21 +60,21 @@ function gymResult(r: CheckIn): Gym {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-/** Live set (F10–F14, F16): camera rep count with fire, or timer + manual count as fallback. */
+/** Live set (F10–F14, F16): camera rep count with fire. Only what the camera counted is saved. */
 export function LiveSet() {
   const api = useApi()
   const [phase, setPhase] = useState<Phase>('pick')
   const [exercise, setExercise] = useState<Exercise>('squat')
   /** What the user typed; until then the §6.8 suggestion for their level (never raised by ARC). */
   const [customTarget, setCustomTarget] = useState<number | null>(null)
-  const [method, setMethod] = useState<'camera' | 'timer'>('camera')
   const [reps, setReps] = useState(0)
   const [counted, setCounted] = useState(0)
   const [issue, setIssue] = useState<TrackState['issue']>(null)
   const [outOfView, setOutOfView] = useState(false)
   const [run, setRun] = useState<Run>(emptyRun)
-  const [face, setFace] = useState<Face>({ status: 'none' })
   const [note, setNote] = useState<string | null>(null)
+  /** Why the camera or pose model stopped; shown with Try again. */
+  const [failure, setFailure] = useState<string | null>(null)
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [duration, setDuration] = useState(0)
   const [lastSetEnd, setLastSetEnd] = useState<number | null>(null)
@@ -115,36 +107,33 @@ export function LiveSet() {
   }
   useEffect(() => stop, [])
 
-  function reset(m: 'camera' | 'timer') {
+  function reset() {
     trackRef.current = initialTrack
     poseRef.current = null
-    setMethod(m)
     setReps(0)
     setCounted(0)
     setIssue(null)
     setOutOfView(false)
     setRun(emptyRun)
-    setFace({ status: 'none' })
     setNote(null)
+    setFailure(null)
   }
 
-  function toTimer(message: string | null) {
+  function fail(message: string) {
     stop()
-    setMethod('timer')
-    setNote(message)
-    setStartedAt((t) => t ?? Date.now())
-    setPhase('timer')
+    setFailure(message)
+    setPhase('pick')
   }
 
   function showRep(total: number) {
-    setReps(total)
-    setCounted(total)
+    const capped = Math.min(500, total) // the API's most reps per set
+    setReps(capped)
+    setCounted(capped)
     setRun((r) => onRep(r, Date.now()))
   }
 
   // Demo mode only: R counts a rep, for scripted e2e runs (a fake camera shows no person).
   const demo = isDemo()
-  const [teammate, setTeammate] = useState(demoControls.teammate)
   const scriptedRep = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'r' && e.key !== 'R') return
     trackRef.current = { ...trackRef.current, reps: trackRef.current.reps + 1 }
@@ -178,64 +167,42 @@ export function LiveSet() {
     }
   }
 
-  // Workout start (spec §6.6): a full liveness check once a day before the first camera set.
-  // The server marks the day's session livenessPassed from it. Skipping or failing never blocks.
   async function startCameraSet() {
     void gymCheck()
-    const me = profile ?? (await api.getProfile().catch(() => null))
-    if (me?.faceConsent && me.faceEnrolled && !livenessDone(localDate())) setPhase('liveness')
-    else await runCameraSet()
-  }
-
-  async function afterLiveness(sessionId: string | null) {
-    markLiveness(localDate())
-    if (sessionId) await api.verifyFace({ kind: 'liveness', sessionId }).catch(() => null)
-    await runCameraSet()
-  }
-
-  async function runCameraSet() {
-    reset('camera')
+    reset()
     setPhase('starting')
     const video = videoRef.current
     try {
       if (!video) throw new Error('no video element')
       streamRef.current = await startCamera(video)
     } catch {
-      return toTimer('Camera isn’t available, so use the timer and count by hand.')
+      return fail('Camera isn’t available. Allow the camera for this site, then try again.')
     }
     let landmarker: PoseLandmarker
     try {
       landmarker = await loadLandmarker()
     } catch {
-      return toTimer('The pose model couldn’t load, so use the timer and count by hand.')
+      return fail('The pose model couldn’t load. Check your connection, then try again.')
     }
-    // Face check before the set: one still frame. A failure never blocks the set.
-    // A quick tap can beat the mount-time profile load, so fetch it here if needed.
-    const me = profile ?? (await api.getProfile().catch(() => null))
-    if (me?.faceConsent && me.faceEnrolled) {
-      setFace({ status: 'checking' })
-      const still = captureStill(video)
-      try {
-        if (!still) throw new Error('no frame')
-        setFace({
-          status: 'done',
-          ...(await api.verifyFace({ kind: 'still', imageBase64: still })),
-        })
-      } catch {
-        setFace({
-          status: 'done',
-          faceCheckId: '',
-          passed: false,
-          reason: 'check_error',
-          validOn: '',
-        })
-      }
-    }
-    setStartedAt(Date.now())
+    const start = Date.now()
+    setStartedAt(start)
     setPhase('live')
+    // The camera or pose model gave out mid-set: keep the reps it did count.
+    const interrupted = () => {
+      const text = 'The camera stopped, so counting ended early.'
+      if (trackRef.current.reps === 0) return fail(`${text} No reps were counted.`)
+      setFailure(text)
+      finish(start)
+    }
+    streamRef.current.getVideoTracks()[0]?.addEventListener('ended', interrupted)
     const loop = () => {
       if (video.readyState >= 2) {
-        const res = landmarker.detectForVideo(video, performance.now())
+        let res: ReturnType<PoseLandmarker['detectForVideo']>
+        try {
+          res = landmarker.detectForVideo(video, performance.now())
+        } catch {
+          return interrupted()
+        }
         const t = track(trackRef.current, exercise, res.landmarks, Date.now())
         trackRef.current = t
         // Flames follow one person only; with none or two in view the last pose goes stale.
@@ -255,27 +222,26 @@ export function LiveSet() {
     rafRef.current = requestAnimationFrame(loop)
   }
 
-  function finish() {
+  function finish(start: number) {
     stop()
-    setDuration(startedAt ? Math.round((Date.now() - startedAt) / 1000) : 0)
+    setDuration(Math.round((Date.now() - start) / 1000))
     setPhase('review')
   }
 
   async function save() {
     setSaving(true)
     const end = Date.now()
-    const faceCheckId = face.status === 'done' && face.faceCheckId ? face.faceCheckId : undefined
     const set: SetInput = {
       exercise,
       reps,
       durationSec: duration,
       restSec:
         lastSetEnd && startedAt ? Math.max(0, Math.round((startedAt - lastSetEnd) / 1000)) : 0,
-      corrected: method === 'camera' && reps !== counted,
-      method,
-      ...(method === 'camera' && faceCheckId ? { faceCheckId } : {}),
-      ...(method === 'camera' && issue ? { trackingIssue: issue } : {}),
+      corrected: reps !== counted,
+      method: 'camera',
+      ...(issue ? { trackingIssue: issue } : {}),
     }
+    setFailure(null)
     const where = await addSet(api, localDate(), set)
     setSaving(false)
     setLastSetEnd(end)
@@ -294,14 +260,6 @@ export function LiveSet() {
   const target =
     customTarget ?? planned ?? suggestedTarget(exercise, profile?.fitnessLevel ?? undefined)
   const elapsed = startedAt ? Math.round((now - startedAt) / 1000) : 0
-  const faceBadge =
-    face.status === 'checking'
-      ? 'Checking face…'
-      : face.status === 'done'
-        ? face.passed
-          ? '✓ Verified'
-          : UNVERIFIED_TEXT[face.reason ?? 'check_error']
-        : null
 
   return (
     <section className="flex flex-col gap-4 p-4">
@@ -331,13 +289,10 @@ export function LiveSet() {
         </p>
       )}
 
-      {phase === 'liveness' && (
-        <>
-          <p>
-            A quick face check starts today’s workout, so your sets can count on the leaderboard.
-          </p>
-          <Liveness onDone={afterLiveness} onCancel={() => afterLiveness(null)} />
-        </>
+      {failure && (
+        <p role="alert" data-testid="camera-error" className="rounded-lg bg-surface p-3">
+          {failure}
+        </p>
       )}
 
       {phase === 'pick' && (
@@ -397,44 +352,17 @@ export function LiveSet() {
             </p>
           )}
           <p className="text-sm text-muted">{ex.tip}</p>
-          {demo && (
-            <label className="flex items-center gap-2 rounded-lg bg-surface p-3 text-sm">
-              <input
-                type="checkbox"
-                checked={teammate}
-                onChange={(e) => {
-                  demoControls.teammate = e.target.checked
-                  setTeammate(e.target.checked)
-                }}
-                data-testid="demo-teammate"
-                className="size-5"
-              />
-              Demo: a teammate is holding the phone (the sample face check won’t match)
-            </label>
-          )}
           <button
             type="button"
             onClick={startCameraSet}
             data-testid="start-camera"
             className="rounded-xl bg-primary p-4 font-heading text-2xl font-bold italic text-canvas"
           >
-            Start with camera
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              void gymCheck()
-              reset('timer')
-              toTimer(null)
-            }}
-            data-testid="start-timer"
-            className="rounded-xl bg-surface p-4 font-semibold"
-          >
-            Use timer and count by hand
+            {failure ? 'Try again' : 'Start with camera'}
           </button>
           <p className="text-xs text-muted">
-            Video stays on this phone. Only one still photo is sent for the face check, if you
-            turned that on.
+            Only sets the camera counts can be logged. Video never leaves this phone, and no photo
+            is sent.
           </p>
           <Link to="/log" className="text-center font-semibold text-primary">
             Done for today? Log workout
@@ -454,17 +382,8 @@ export function LiveSet() {
         {phase === 'live' && (
           <FireCanvas run={run} flare={reps >= target} now={now} target={target} pose={poseRef} />
         )}
-        <div className="absolute inset-x-0 top-0 flex justify-between p-3">
+        <div className="absolute top-0 left-0 p-3">
           <span data-testid="live-timer-camera">{mmss(elapsed)}</span>
-          {faceBadge && (
-            <span
-              data-testid="face-badge"
-              data-passed={face.status === 'done' && face.passed}
-              className={`max-w-[70%] rounded-full px-3 py-1 text-sm font-semibold ${face.status === 'done' && face.passed ? 'bg-primary text-canvas' : 'bg-canvas/80'}`}
-            >
-              {faceBadge}
-            </span>
-          )}
         </div>
         <p
           data-testid="rep-count"
@@ -495,41 +414,9 @@ export function LiveSet() {
           {reps >= target && (
             <p data-testid="target-reached">Target reached. Finish when you’re ready.</p>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={finish}
-              data-testid="finish-set"
-              className="rounded-xl bg-primary p-4 font-semibold text-canvas"
-            >
-              Finish set
-            </button>
-            <button
-              type="button"
-              onClick={() => toTimer('Camera off. Keep counting by hand.')}
-              data-testid="camera-off"
-              className="rounded-xl bg-surface p-4 font-semibold"
-            >
-              Camera off
-            </button>
-          </div>
-        </>
-      )}
-
-      {phase === 'timer' && (
-        <>
-          {note && (
-            <p role="status" data-testid="set-note" className="rounded-lg bg-surface p-3">
-              {note}
-            </p>
-          )}
-          <p className="text-center font-heading text-5xl font-bold" data-testid="live-timer">
-            {mmss(elapsed)}
-          </p>
-          <RepStepper reps={reps} setReps={setReps} />
           <button
             type="button"
-            onClick={finish}
+            onClick={() => finish(startedAt ?? Date.now())}
             data-testid="finish-set"
             className="rounded-xl bg-primary p-4 font-semibold text-canvas"
           >
@@ -540,29 +427,45 @@ export function LiveSet() {
 
       {phase === 'review' && (
         <>
-          {method === 'camera' && face.status === 'done' && (
+          {counted > 0 && (
             <p
-              data-testid="face-result"
-              className={`rounded-lg p-3 ${face.passed ? 'bg-primary/10' : 'bg-surface'}`}
+              data-testid="set-verdict"
+              data-issue={issue ?? 'none'}
+              className={`rounded-lg p-3 ${issue ? 'bg-surface' : 'bg-primary/10'}`}
             >
-              {face.passed
-                ? '✓ Face verified. This set can count on the leaderboard.'
-                : `${UNVERIFIED_TEXT[face.reason ?? 'check_error']} It still counts in this log; only the leaderboard needs verified sets.`}
+              {issue
+                ? `${UNVERIFIED_TEXT[issue]} It still counts in this log; only the leaderboard needs verified sets.`
+                : '✓ Counted by the camera. This set can count on the leaderboard.'}
             </p>
           )}
           <p>
             {ex.label}, {mmss(duration)}.{' '}
-            {method === 'camera' ? 'Fix the count if the camera missed any.' : ''}
+            {counted === 0
+              ? 'The camera counted no reps, so there’s nothing to save.'
+              : `The camera counted ${counted}. Lower it if that’s too many; it can’t go higher.`}
           </p>
-          <RepStepper reps={reps} setReps={setReps} />
+          {counted > 0 && <RepStepper reps={reps} max={counted} setReps={setReps} />}
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || reps === 0}
             onClick={save}
             data-testid="save-set"
             className="rounded-xl bg-primary p-4 font-semibold text-canvas disabled:opacity-60"
           >
             Save set
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              setFailure(null)
+              setStartedAt(null)
+              setPhase('pick')
+            }}
+            data-testid="discard-set"
+            className="min-h-11 font-semibold text-primary"
+          >
+            Discard set
           </button>
         </>
       )}
@@ -570,15 +473,25 @@ export function LiveSet() {
   )
 }
 
-function RepStepper({ reps, setReps }: { reps: number; setReps(n: number): void }) {
+/** Corrects a miscount downwards only: never above what the camera counted. */
+function RepStepper({
+  reps,
+  max,
+  setReps,
+}: {
+  reps: number
+  max: number
+  setReps(n: number): void
+}) {
   return (
     <div className="flex items-center justify-center gap-6">
       <button
         type="button"
         aria-label="One fewer rep"
-        onClick={() => setReps(Math.max(0, reps - 1))}
+        disabled={reps <= 0}
+        onClick={() => setReps(reps - 1)}
         data-testid="reps-minus"
-        className="size-14 rounded-full bg-surface text-2xl font-bold"
+        className="size-14 rounded-full bg-surface text-2xl font-bold disabled:opacity-40"
       >
         −
       </button>
@@ -588,9 +501,10 @@ function RepStepper({ reps, setReps }: { reps: number; setReps(n: number): void 
       <button
         type="button"
         aria-label="One more rep"
-        onClick={() => setReps(Math.min(500, reps + 1))}
+        disabled={reps >= max}
+        onClick={() => setReps(reps + 1)}
         data-testid="reps-plus"
-        className="size-14 rounded-full bg-surface text-2xl font-bold"
+        className="size-14 rounded-full bg-surface text-2xl font-bold disabled:opacity-40"
       >
         +
       </button>
