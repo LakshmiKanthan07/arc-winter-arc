@@ -11,9 +11,10 @@ Source of truth: `docs/ARC_Final_Project.md`. This file condenses it for impleme
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| Profile | userId (PK), name, trainingDays (`0–6[]`, 0=Sun), timezone (IANA), gymLat, gymLng, gymRadiusM (=150), faceId?, locationConsent, faceConsent, createdAt | One per user |
-| Goal | userId, effectiveFrom (date), weeklyGoal (1–7), dailyGoal (sets, 1–30), trainingDays | **Append-only.** The goal active on date D is the one with the latest `effectiveFrom ≤ D` |
-| Session | sessionId, userId, date (local YYYY-MM-DD), status, energy (1–5), motivation (1–5), sleep (hours 0–14, 0.5 steps), reason?, durationSec, method, checkInId?, livenessPassed | At most one session per user per date (last write wins or merge sets — decide in the contract) |
+| Profile | userId (PK), name, trainingDays (`0–6[]`, 0=Sun), timezone (IANA), gymLat, gymLng, gymRadiusM (=150), faceId?, locationConsent, faceConsent, createdAt, heightCm?, weightKg?, birthYear?, fitnessLevel? | One per user. Body details (spec §6.8) are optional and private: never in risk, streak, score or any group view |
+| WeightEntry | userId, localDate, weightKg, createdAt | At most one per local date; a new one replaces it |
+| Goal | userId, effectiveFrom (date), weeklyGoal (1–7), trainingDays, plan (1–3 items: exercise, sets, reps), dailyGoal (derived: total planned sets) | **Append-only.** The goal active on date D is the one with the latest `effectiveFrom ≤ D`. The first plan starts today; a later edit starts next Monday (pending until then) (spec §6.9) |
+| Session | sessionId, userId, date (local YYYY-MM-DD), status, sleep (hours 0–14, 0.5 steps), reason?, durationSec, method, checkInId?, livenessPassed | One session per user per date: a re-post replaces the check-in fields and appends sets. Only today or yesterday can be logged. Old items may still hold energy/motivation; no rule reads them (§6.9) |
 | Set | setId, sessionId, exercise, reps (0–500), durationSec, restSec, corrected, method, verified, unverifiedReason? | `verified` is set by the server |
 | CheckIn | checkInId, userId, timestamp, distanceM, accuracyM, confirmed, feelsLikeC?, rain?, points | **No raw coordinates stored**. `confirmed`/`points` are set by the server |
 | Suggestion | suggestionId, userId, date, type, riskLevel, reasons[], response | |
@@ -27,8 +28,8 @@ Source of truth: `docs/ARC_Final_Project.md`. This file condenses it for impleme
 - `exercise`: `squat | pushup | curl`.
 - `riskLevel`: `insufficient_data | low | moderate | high`.
 - `Suggestion.type`: `restart_gradually | lighter_or_rest | shorter_workout | move_day | lower_target | see_professional`.
-- `Suggestion.response`: `pending → accepted | rejected`. Terminal once answered. Accepting `lower_target` writes a **new** Goal effective today.
-- Set verification: `verified | unverified(reason)`. Reasons: `no_face_enrolled | liveness_failed | face_mismatch | tracking_lost | second_person | check_error | no_consent`.
+- `Suggestion.response`: `pending → accepted | rejected`. Terminal once answered. Accepting `lower_target` writes a **new** Goal effective today (the one exception to "next Monday"); a pending plan is left in place.
+- Set verification: `verified | unverified(reason)`. Reasons: `no_face_enrolled | liveness_failed | face_mismatch | tracking_lost | second_person | check_error | check_reused | no_consent`. One face check verifies one set.
 - CheckIn: `confirmed | not_confirmed(outside_radius | low_accuracy | already_checked_in_today)`.
 - Planned day outcome (derived, not stored): `completed | missed | pending (today, not over yet) | rest (not planned)`.
 
@@ -38,7 +39,7 @@ Source of truth: `docs/ARC_Final_Project.md`. This file condenses it for impleme
 - Less than 14 days since the first session/profile → `insufficient_data`.
 - `completion = completed planned days / planned days` in the window. Planned days come from the Goal active on each date.
 - **High:** completion < 50% **or** 3 planned sessions missed in a row.
-- **Moderate:** 50% ≤ completion < 75% **or** weekly average motivation dropped vs the previous week **for 2 weeks running** (needs 3 weeks of data; otherwise this trigger doesn't fire).
+- **Moderate:** 50% ≤ completion < 75%. (The motivation trend was removed, §6.9.)
 - **Low:** completion ≥ 75% and no other trigger.
 - Several match → take the highest. Always return the `reasons[]` that fired, in plain words.
 - Unplanned-day sessions count in totals, not in completion.
@@ -46,7 +47,7 @@ Source of truth: `docs/ARC_Final_Project.md`. This file condenses it for impleme
 ### 3.2 Suggestion (pick one, in this priority)
 1. Reason mentions pain/injury → `see_professional` (overrides everything)
 2. First session after ≥7 days off → `restart_gradually`
-3. Energy ≤ 2 or sleep < 6 h (latest check-in) → `lighter_or_rest`
+3. Sleep < 6 h (latest session) → `lighter_or_rest`
 4. Reason = "no time" → `shorter_workout`
 5. Same planned weekday missed in 2 of the last 3 weeks → `move_day`
 6. Low completion (risk moderate/high from completion) → `lower_target`
@@ -107,11 +108,11 @@ Source of truth: `docs/ARC_Final_Project.md`. This file condenses it for impleme
 ## 4. Validation rules
 - Every body is parsed with Zod; unknown keys are rejected. Dates are `YYYY-MM-DD`; the timezone must be valid IANA.
 - Ranges:
-  - energy/motivation are integers 1–5
   - sleep is 0–14
   - reps are 0–500
   - weeklyGoal is 1–7 and ≤ trainingDays.length
-  - dailyGoal is 1–30
+  - plan has 1–3 items, each exercise once, sets 1–10, reps 1–100; dailyGoal is derived by the server
+  - heightCm 100–250, weightKg 25–350 (one decimal), birthYear 1925 to (current year − 13)
 - `reason` is free text ≤ 200 chars, plus the presets `no_time | tired | sick | pain_injury | other`.
 - Lat in −90..90, lng in −180..180, accuracy > 0.
 - Still frame: JPEG ≤ 1 MB base64.
@@ -119,7 +120,7 @@ Source of truth: `docs/ARC_Final_Project.md`. This file condenses it for impleme
 
 ## 5. Permission / access rules
 - Every route needs a Cognito JWT, and `userId = token.sub`.
-- A user reads/writes only their own Profile, Goal, Session, Set, CheckIn and Suggestion.
+- A user reads/writes only their own Profile, Goal, Session, Set, CheckIn, Suggestion and WeightEntry.
 - Group leaderboard: only members of that group; only the exposed fields.
 - Only the owner can delete their own data (`DELETE /me`, `DELETE /face`). Leaving a group removes only the caller.
 - Face and location endpoints need the matching consent flag = true; otherwise return 403 `consent_required`.

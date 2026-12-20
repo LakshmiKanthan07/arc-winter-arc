@@ -103,7 +103,7 @@ npx ampx sandbox delete --profile arc-dev
 | Resource                                                                                         | Defined in                                       | Checked by                                     |
 | ------------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
 | Cognito user pool (email) + identity pool; signed-in role may only start a liveness stream       | `amplify/auth/resource.ts`, `amplify/backend.ts` | `backend.synth.test.ts`                        |
-| HTTP API `arcApi`, JWT authoriser on all 19 routes, CORS allow-list                              | `amplify/api.ts`                                 | `api.test.ts`, `backend.synth.test.ts`, step B |
+| HTTP API `arcApi`, JWT authoriser on all 24 routes, CORS allow-list                              | `amplify/api.ts`                                 | `api.test.ts`, `backend.synth.test.ts`, step B |
 | Stage throttling 20 req/s, burst 40 (per stage, not per user) → `429`                            | `amplify/api.ts` `THROTTLE`                      | both synth tests                               |
 | 6 Lambdas, Node 22, 10 s; 1024 MB (profile, sessions, insights, checkins), 512 MB (groups, face) | `amplify/functions/*/resource.ts`                | `backend.synth.test.ts`                        |
 | Per-function DynamoDB actions on the table + indexes only (no Scan)                              | `amplify/iam.ts`                                 | `iam.test.ts`, `backend.synth.test.ts`, step D |

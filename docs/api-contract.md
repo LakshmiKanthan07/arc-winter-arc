@@ -177,7 +177,7 @@ Request:
 | `plan[].sets`     | integer 1–10                                                                        |
 | `plan[].reps`     | integer 1–100 (reps per set)                                                        |
 
-`dailyGoal` is no longer sent: the server derives it as the total planned sets (the sum of `plan[].sets`). Other unknown keys are `400 validation_failed`. _Transition:_ a `dailyGoal` sent alongside a plan is ignored. A pre-§6.9 body with `dailyGoal` and no `plan` is still accepted and saved with `plan: null`. That fallback goes away once the frontend always sends a plan.
+`plan` is required. The server derives `dailyGoal` as the total planned sets (the sum of `plan[].sets`). Sending `dailyGoal`, or any other unknown key, is `400 validation_failed` (v1.17).
 
 Response `200`: the same `currentGoal` / `pendingGoal` pair as `GET /profile`, so the UI can replace its state in one step:
 
@@ -598,6 +598,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-19 — v1.17: `PUT /goals` is strict `{ weeklyGoal, trainingDays, plan }`. `plan` is required; `dailyGoal` is rejected and always derived. The transitional dailyGoal-only body is gone.
 - 2026-12-19 — v1.16: weekly plan (spec §6.9). `PUT /goals` takes `plan` (1–3 exercises × sets × reps); `dailyGoal` is derived by the server. A change starts next Monday, except the first plan, which starts today. New `DELETE /goals/pending`. `GET /profile` and `PUT /goals` return `currentGoal` and `pendingGoal` (`goal` renamed). `POST /sessions`: `energy` and `motivation` are optional and deprecated. Rules no longer read them: no motivation-trend risk, and lighter_or_rest comes from sleep only. The `GET /insights` shape is unchanged.
 - 2026-12-19 — v1.15: body details (spec §6.8). `PUT/GET /profile` add `heightCm`, `weightKg`, `birthYear` and `fitnessLevel` (optional; `null` clears) plus a server-computed `bmi`. New `GET /weights`, `PUT /weights/{date}` and `DELETE /weights/{date}`. `DELETE /me` also removes weights. Body fields never appear on the leaderboard, group or recap responses.
 - 2026-12-19 — v1.14: new `GET /recap` (Winter Arc season recap + 5 milestone badges), approved by the human as an addition beyond spec v1.

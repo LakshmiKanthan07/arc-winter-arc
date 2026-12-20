@@ -77,7 +77,7 @@ Manual logging must always work. Nobody is marked inactive, or loses a streak, f
 
 ## 5. User flow
 
-1. Sign up, then set a profile, training days, weekly and daily goals.
+1. Sign up, then set a profile, training days and a weekly plan (§6.9).
 2. Optional: save the gym location and enrol a face (each with its own consent screen).
 3. At the gym, tap **Check in**. ARC confirms the location, records the weather and adds Determination points.
 4. Start a workout. A face liveness check runs once at the start.
@@ -244,7 +244,7 @@ Points per confirmed check-in, using the "feels like" temperature at the gym at 
 | Screen | Contents |
 | --- | --- |
 | Sign up / log in | Email and password |
-| Onboarding | Name, training days, weekly goal, daily goal |
+| Onboarding | Name, training days, sessions per week, exercises with sets × reps (§6.9); optional body details (§6.8) |
 | Consent and setup | Location opt-in and "I'm at my gym now", face opt-in and enrolment (both skippable) |
 | Home | Weekly arc, streak, Determination Score, risk and reasons, suggestion, Check in and Start buttons |
 | Check-in result | Confirmed or not, distance, weather, points earned |
@@ -291,16 +291,17 @@ Skip SageMaker, SNS, EventBridge and a separate native app for this version.
 
 | Record | Fields |
 | --- | --- |
-| Profile | userId, name, trainingDays, timezone, gymLat, gymLng, gymRadiusM, faceId, locationConsent, faceConsent, createdAt |
-| Goal | userId, effectiveFrom, weeklyGoal, dailyGoal, trainingDays |
+| Profile | userId, name, trainingDays, timezone, gymLat, gymLng, gymRadiusM, faceId, locationConsent, faceConsent, createdAt, heightCm, weightKg, birthYear, fitnessLevel |
+| Goal | userId, effectiveFrom, weeklyGoal, trainingDays, plan (exercise, sets, reps), dailyGoal |
 | Session | sessionId, userId, date, status, sleep, reason, durationSec, method, checkInId, livenessPassed |
 | Set | setId, sessionId, exercise, reps, durationSec, restSec, corrected, method, verified, unverifiedReason |
 | CheckIn | checkInId, userId, timestamp, distanceM, accuracyM, confirmed, feelsLikeC, rain, points |
 | Suggestion | suggestionId, userId, date, type, riskLevel, reasons, response |
 | Group | groupId, name, inviteCode, ownerId, createdAt |
 | GroupMember | groupId, userId, displayName, joinedAt |
+| WeightEntry | userId, localDate, weightKg, createdAt |
 
-`method` is camera, timer or manual. `dailyGoal` is the target number of sets for a training day.
+`method` is camera, timer or manual. `dailyGoal` is the total planned sets for a training day, derived from the plan.
 
 ## 11. API
 
@@ -308,18 +309,23 @@ All endpoints need a Cognito token. The user ID always comes from the token, nev
 
 | Method and path | Purpose |
 | --- | --- |
-| `PUT /profile` | Create or update name, days, timezone and consents |
-| `PUT /goals` | Add a new goal from today onwards |
+| `GET /profile` | Return the profile, the current plan and any pending plan |
+| `PUT /profile` | Create or update name, days, timezone, consents and body details |
+| `PUT /goals` | Save the weekly plan: the first starts today, a change starts next Monday (§6.9) |
+| `DELETE /goals/pending` | Cancel the pending plan |
+| `GET /weights`, `PUT /weights/{date}`, `DELETE /weights/{date}` | Read, save or remove weigh-ins (§6.8) |
 | `PUT /gym` | Save the gym location |
 | `POST /checkins` | Check the location, fetch weather, award points |
 | `POST /sessions` | Save a session and its sets |
 | `GET /sessions` | List history |
 | `GET /insights` | Return risk, reasons, suggestion, streak and score |
+| `GET /recap` | Return the season recap and badges |
 | `POST /suggestions/{id}/response` | Save accept or reject |
 | `POST /face/liveness-session` | Create a Rekognition Face Liveness session |
 | `POST /face/enroll` | Read the liveness result and index the face |
 | `POST /face/verify` | Check a liveness result or a still frame against the user's face |
 | `DELETE /face` | Remove the user's face from the collection |
+| `GET /groups` | List the caller's groups |
 | `POST /groups` | Create a group |
 | `POST /groups/join` | Join by invite code |
 | `GET /groups/{id}/leaderboard` | Rankings for members only |
