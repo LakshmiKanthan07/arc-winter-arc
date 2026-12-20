@@ -8,6 +8,14 @@ import { makeSessionsHandler } from '../../../amplify/functions/sessions/session
 // `it.fails` = the bug is still present on this build: the test passes while the assertion fails, and
 // turns red the moment backend's fix lands → then change `it.fails` to `it`.
 const NOW = new Date('2026-12-17T06:00:00Z') // Thu 2026-12-17 in Asia/Kolkata
+const cameraSet = {
+  exercise: 'squat',
+  reps: 10,
+  durationSec: 40,
+  restSec: 60,
+  corrected: false,
+  method: 'camera',
+}
 const log = (date: string, extra: Record<string, unknown> = {}) => ({
   date,
   status: 'done',
@@ -15,30 +23,20 @@ const log = (date: string, extra: Record<string, unknown> = {}) => ({
   motivation: 3,
   sleep: 7.5,
   durationSec: 1800,
-  method: 'manual',
-  ...extra,
-})
-const cameraSet = (faceCheckId: string) => ({
-  exercise: 'squat',
-  reps: 10,
-  durationSec: 40,
-  restSec: 60,
-  corrected: false,
   method: 'camera',
-  faceCheckId,
+  sets: [cameraSet],
+  ...extra,
 })
 
 let repo: ReturnType<typeof memoryRepo>
 let sessions: ReturnType<typeof makeSessionsHandler>
 let groups: ReturnType<typeof makeGroupsHandler>
-const passedCheck = (checkId: string, userId: string, localDate: string) =>
-  repo.faceChecks.push({ checkId, userId, localDate, kind: 'still', passed: true })
 const post = (sub: string, body: unknown) => sessions(event('POST /sessions', { sub, body }))
 
 beforeEach(() => {
   repo = memoryRepo()
   for (const u of ['u1', 'u2']) {
-    repo.profiles.set(u, profile(u, { faceId: `face-${u}`, trainingDays: [1, 2, 3, 4, 5] }))
+    repo.profiles.set(u, profile(u, { trainingDays: [1, 2, 3, 4, 5] }))
     repo.goals.push({
       userId: u,
       effectiveFrom: '2026-11-01',
@@ -49,40 +47,6 @@ beforeEach(() => {
   }
   sessions = makeSessionsHandler(repo, () => NOW)
   groups = makeGroupsHandler(repo, () => NOW)
-})
-
-describe('B1: one face check verifies one set (spec §6.6)', () => {
-  it('control: a set with its own passed check is verified', async () => {
-    passedCheck('fc1', 'u1', '2026-12-17')
-    const res = parse(
-      await post('u1', log('2026-12-17', { method: 'camera', sets: [cameraSet('fc1')] })),
-    )
-    expect(res.session.sets.map((s: { verified: boolean }) => s.verified)).toEqual([true])
-  })
-
-  it('reusing one faceCheckId on 3 sets verifies at most 1 of them', async () => {
-    passedCheck('fc1', 'u1', '2026-12-17')
-    const res = parse(
-      await post(
-        'u1',
-        log('2026-12-17', {
-          method: 'camera',
-          sets: [cameraSet('fc1'), cameraSet('fc1'), cameraSet('fc1')],
-        }),
-      ),
-    )
-    const verified = res.session.sets.filter((s: { verified: boolean }) => s.verified)
-    expect(verified.length).toBeLessThanOrEqual(1)
-  })
-
-  it('reusing a faceCheckId in a later POST does not verify again', async () => {
-    passedCheck('fc1', 'u1', '2026-12-17')
-    await post('u1', log('2026-12-17', { method: 'camera', sets: [cameraSet('fc1')] }))
-    const res = parse(
-      await post('u1', log('2026-12-17', { method: 'camera', sets: [cameraSet('fc1')] })),
-    )
-    expect(res.session.sets.map((s: { verified: boolean }) => s.verified)).toEqual([true, false])
-  })
 })
 
 describe('B2: log only today or yesterday (default until the human decides)', () => {
@@ -110,7 +74,7 @@ describe('B3: leaderboard streak and consistency count only verified sessions (s
     await groups(
       event('POST /groups/join', {
         sub: 'u2',
-        body: { inviteCode: g.inviteCode, displayName: 'Manual' },
+        body: { inviteCode: g.inviteCode, displayName: 'Unverified' },
       }),
     )
     const res = await groups({
@@ -131,10 +95,9 @@ describe('B3: leaderboard streak and consistency count only verified sessions (s
     for (const d of days) {
       const at = new Date(`${d}T06:00:00Z`)
       const h = makeSessionsHandler(repo, () => at)
-      if (verified) passedCheck(`fc-${user}-${d}`, user, d)
       const body = verified
-        ? log(d, { method: 'camera', sets: [cameraSet(`fc-${user}-${d}`)] })
-        : log(d)
+        ? log(d)
+        : log(d, { sets: [{ ...cameraSet, trackingIssue: 'second_person' }] })
       expect((await h(event('POST /sessions', { sub: user, body }))).statusCode).toBe(201)
     }
   }
@@ -145,9 +108,9 @@ describe('B3: leaderboard streak and consistency count only verified sessions (s
     expect(row('Verified').streak).toBe(3)
   })
 
-  it('manual-only (unverified) sessions → streak 0 and consistency 0', async () => {
+  it('sessions with only unverified sets → streak 0 and consistency 0', async () => {
     await logEachDay('u2', false)
     const row = await board()
-    expect(row('Manual')).toMatchObject({ streak: 0, consistencyPct: 0 })
+    expect(row('Unverified')).toMatchObject({ streak: 0, consistencyPct: 0 })
   })
 })

@@ -38,6 +38,8 @@ const ProfileBody = ProfileInput.extend({
   weightKg: WeightKg.nullable().optional(),
   birthYear: BirthYear.nullable().optional(),
   fitnessLevel: FitnessLevel.nullable().optional(),
+  // shortcut: a tab opened before v2.0 still sends this; accept and drop it. Delete once everyone has reloaded.
+  faceConsent: z.unknown().optional(),
 })
 const WeightBody = WeightInput.pick({ weightKg: true })
 const WeightsQuery = z.strictObject({ from: LocalDate.optional(), to: LocalDate.optional() })
@@ -52,10 +54,8 @@ const profileView = (p: Profile, today: string) => ({
   trainingDays: p.trainingDays,
   timezone: p.timezone,
   locationConsent: p.locationConsent,
-  faceConsent: p.faceConsent,
   gymSaved: p.gymLat !== undefined && p.gymLng !== undefined,
   gymRadiusM: p.gymRadiusM,
-  faceEnrolled: p.faceId !== undefined,
   createdAt: p.createdAt,
   heightCm: p.heightCm ?? null,
   weightKg: p.weightKg ?? null,
@@ -75,15 +75,7 @@ const goalView = (g: Goal) => ({
   plan: g.plan ?? null,
 })
 
-export interface ProfileFaces {
-  deleteFace(faceId: string): Promise<void>
-}
-
-export const makeProfileHandler = (
-  repo: ProfileRepo,
-  now: () => Date = () => new Date(),
-  faces: ProfileFaces = { deleteFace: async () => {} },
-) => {
+export const makeProfileHandler = (repo: ProfileRepo, now: () => Date = () => new Date()) => {
   const goals = async (userId: string, today: string) => {
     const [current, pending] = await Promise.all([
       repo.getActiveGoal(userId, today),
@@ -103,7 +95,7 @@ export const makeProfileHandler = (
     },
 
     'PUT /profile': async ({ userId, event }) => {
-      const input = parseBody(event, ProfileBody)
+      const { faceConsent: _old, ...input } = parseBody(event, ProfileBody)
       const existing = await repo.getProfile(userId)
       const merged = {
         ...existing,
@@ -114,14 +106,10 @@ export const makeProfileHandler = (
       } as Profile
       // null clears a body field (saving weightKg here never adds a weight-log entry).
       for (const k of BODY_FIELDS) if (input[k] === null) delete merged[k]
-      // Withdrawing consent removes what it covered: location → the gym, face → the enrolled face.
+      // Withdrawing location consent forgets the gym.
       if (!input.locationConsent) {
         delete merged.gymLat
         delete merged.gymLng
-      }
-      if (!input.faceConsent && merged.faceId) {
-        await faces.deleteFace(merged.faceId)
-        delete merged.faceId
       }
       await repo.putProfile(merged)
       await refreshMemberStats(repo, userId, now()) // training days or timezone change the numbers
@@ -149,10 +137,8 @@ export const makeProfileHandler = (
       return json(200, { gymSaved: true, gymRadiusM: GYM_RADIUS_M })
     },
 
-    // F17: face first (so a Rekognition failure leaves the records for a retry), then every record.
+    // F17: every record in the user's partition, and their group memberships.
     'DELETE /me': async ({ userId }) => {
-      const profile = await repo.getProfile(userId)
-      if (profile?.faceId) await faces.deleteFace(profile.faceId)
       await repo.deleteAllForUser(userId)
       return noContent()
     },

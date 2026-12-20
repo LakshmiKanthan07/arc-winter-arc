@@ -98,7 +98,7 @@ export const summarise = (s: SummaryInput) => {
     }
   })
 
-  // ---- Determination Score this week; leaderboard counts only days with a face-verified set ----
+  // ---- Determination Score this week; leaderboard counts only days with a camera-verified set ----
   const confirmed = s.checkIns.filter(
     (c) => c.confirmed && c.localDate >= thisWeek && c.localDate <= s.today,
   )

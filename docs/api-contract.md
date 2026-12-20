@@ -9,7 +9,7 @@ Each route says **Day 1** / **Implemented** when built on `agent/backend`; a day
 - **Base URL:** the HTTP API URL from `amplify_outputs.json` → `custom.API.arcApi.endpoint` (no trailing slash).
 - **Auth:** every route needs `Authorization: Bearer <Cognito ID token>`. API Gateway's JWT authoriser rejects missing/invalid tokens with `401` _before_ the Lambda runs (that body is API Gateway's `{"message":"Unauthorized"}`, not our error shape). The user ID is always the token `sub`; it is never read from the body, path or query.
 - **Accounts (Cognito, pinned in `amplify/backend.ts`, asserted by `amplify/backend.synth.test.ts`):** passwords need 8+ characters with an uppercase letter, a lowercase letter, a number and a symbol, the same rule as the sign-up form (`src/forms` `newPasswordSchema`), enforced by Cognito itself, not only the form. The app client has `PreventUserExistenceErrors: ENABLED`, so sign-in and password-reset answers don't reveal whether an email has an account.
-- **JSON:** request and response bodies are `application/json`. Bodies are validated with Zod; **unknown keys are rejected** (`400 validation_failed`). That includes server-computed fields: sending `userId`, `verified`, `unverifiedReason`, `confirmed`, `points`, `riskLevel`, `faceId` or `livenessPassed` is a `400`.
+- **JSON:** request and response bodies are `application/json`. Bodies are validated with Zod; **unknown keys are rejected** (`400 validation_failed`). That includes server-computed fields: sending `userId`, `verified`, `unverifiedReason`, `confirmed`, `points`, or `riskLevel` is a `400`.
 - **Dates:** `YYYY-MM-DD` in the user's own timezone (from the profile). Timestamps: ISO 8601 UTC (`2026-12-17T06:41:00.000Z`).
 - **CORS:** allowed origins are the Amplify Hosting domain and `https://localhost:5173` / `http://localhost:5173` in dev.
 - **Errors:** always
@@ -27,23 +27,22 @@ Each route says **Day 1** / **Implemented** when built on `agent/backend`; a day
 
 ### Error codes
 
-| Status | `code`              | When                                                                                     |
-| ------ | ------------------- | ---------------------------------------------------------------------------------------- |
-| 400    | `invalid_json`      | Body isn't valid JSON                                                                    |
-| 400    | `validation_failed` | Body/query fails the schema (message names the first bad field)                          |
-| 400    | `date_out_of_range` | `POST /sessions` for a date older than yesterday (user's timezone)                       |
-| 401    | `unauthorized`      | No `sub` claim reached the Lambda (defence in depth; normally API Gateway answers first) |
-| 403    | `consent_required`  | Location or face route without the matching consent flag                                 |
-| 404    | `not_found`         | Record doesn't exist **or belongs to someone else** (we never say which)                 |
-| 404    | `route_not_found`   | Unknown method/path in a function                                                        |
-| 409    | `profile_required`  | Route needs a profile (`PUT /profile` first)                                             |
-| 409    | `gym_not_set`       | Check-in before `PUT /gym`                                                               |
-| 409    | `already_answered`  | Suggestion already accepted/rejected                                                     |
-| 409    | `group_full`        | Group already has 20 members                                                             |
-| 413    | `payload_too_large` | Still frame over 1 MB                                                                    |
-| 422    | `low_accuracy`      | `PUT /gym` with accuracy ≥ 100 m                                                         |
-| 422    | `liveness_failed`   | Enrolment liveness didn't pass                                                           |
-| 500    | `internal_error`    | Anything unexpected (logged without PII)                                                 |
+| Status | `code`                | When                                                                                     |
+| ------ | --------------------- | ---------------------------------------------------------------------------------------- |
+| 400    | `invalid_json`        | Body isn't valid JSON                                                                    |
+| 400    | `validation_failed`   | Body/query fails the schema (message names the first bad field)                          |
+| 400    | `date_out_of_range`   | `POST /sessions` for a date older than yesterday (user's timezone)                       |
+| 400    | `camera_set_required` | `POST /sessions` `done`/`shorter` with no camera set on that date                        |
+| 401    | `unauthorized`        | No `sub` claim reached the Lambda (defence in depth; normally API Gateway answers first) |
+| 403    | `consent_required`    | Location route without location consent                                                  |
+| 404    | `not_found`           | Record doesn't exist **or belongs to someone else** (we never say which)                 |
+| 404    | `route_not_found`     | Unknown method/path in a function                                                        |
+| 409    | `profile_required`    | Route needs a profile (`PUT /profile` first)                                             |
+| 409    | `gym_not_set`         | Check-in before `PUT /gym`                                                               |
+| 409    | `already_answered`    | Suggestion already accepted/rejected                                                     |
+| 409    | `group_full`          | Group already has 20 members                                                             |
+| 422    | `low_accuracy`        | `PUT /gym` with accuracy ≥ 100 m                                                         |
+| 500    | `internal_error`      | Anything unexpected (logged without PII)                                                 |
 
 ### Shared shapes
 
@@ -54,15 +53,7 @@ type Method = 'camera' | 'timer' | 'manual'
 type Exercise = 'squat' | 'pushup' | 'curl'
 type ReasonCode /* presets for the free-text `reason` */ =
   'no_time' | 'tired' | 'sick' | 'pain_injury' | 'other'
-type UnverifiedReason =
-  | 'no_face_enrolled'
-  | 'liveness_failed'
-  | 'face_mismatch'
-  | 'tracking_lost'
-  | 'second_person'
-  | 'check_error'
-  | 'check_reused'
-  | 'no_consent'
+type UnverifiedReason = 'tracking_lost' | 'second_person'
 type RiskLevel = 'insufficient_data' | 'low' | 'moderate' | 'high'
 type SuggestionType =
   | 'restart_gradually'
@@ -88,17 +79,16 @@ Request:
   "name": "Priya",
   "trainingDays": [1, 3, 5],
   "timezone": "Asia/Kolkata",
-  "locationConsent": true,
-  "faceConsent": false
+  "locationConsent": true
 }
 ```
 
-| Field                            | Rule                                      |
-| -------------------------------- | ----------------------------------------- |
-| `name`                           | string, trimmed, 1–60 chars               |
-| `trainingDays`                   | 1–7 unique integers 0–6                   |
-| `timezone`                       | valid IANA zone                           |
-| `locationConsent`, `faceConsent` | boolean, required (explicit opt-in, DPDP) |
+| Field             | Rule                                      |
+| ----------------- | ----------------------------------------- |
+| `name`            | string, trimmed, 1–60 chars               |
+| `trainingDays`    | 1–7 unique integers 0–6                   |
+| `timezone`        | valid IANA zone                           |
+| `locationConsent` | boolean, required (explicit opt-in, DPDP) |
 
 **Body details (spec §6.8), all optional.** Leave a field out to keep its stored value; send `null` to clear it. Saving `weightKg` here does **not** add a weight-log entry.
 
@@ -120,10 +110,8 @@ Response `200`:
     "trainingDays": [1, 3, 5],
     "timezone": "Asia/Kolkata",
     "locationConsent": true,
-    "faceConsent": false,
     "gymSaved": false,
     "gymRadiusM": 150,
-    "faceEnrolled": false,
     "createdAt": "2026-12-17T06:41:00.000Z",
     "heightCm": 175,
     "weightKg": 70.5,
@@ -136,8 +124,8 @@ Response `200`:
 
 The four body fields are always present (`null` when unset). `bmi` is server-computed with `shared/rules/body.ts` `bmi()`: `weightKg / (heightCm / 100)²`, one decimal. It is `null` when height or weight is missing, or when the user is under 18. Age is taken from the birth year only, as the age reached this calendar year in the user's timezone: born 2008 counts as 18 in 2026. An unknown birth year still shows BMI. When `birthYear` is set and the user is under 18, the UI shows the "adult BMI doesn't apply" note instead (`bmiApplies()`). No categories, colours or verdicts. The starting rep target for Live set is `suggestedTarget(exercise, fitnessLevel)` in `shared/rules/body.ts`, computed in the client.
 
-Server-computed: `gymSaved`, `gymRadiusM`, `faceEnrolled`, `createdAt` (kept from first write), `bmi`. Raw gym coordinates and `faceId` are never returned.
-Side effects: setting `locationConsent: false` clears the saved gym. Setting `faceConsent: false` while enrolled deletes the face from the collection.
+Server-computed: `gymSaved`, `gymRadiusM`, `createdAt` (kept from first write), `bmi`. Raw gym coordinates are never returned.
+Side effects: setting `locationConsent: false` clears the saved gym.
 
 ### `GET /profile` — Day 1
 
@@ -254,7 +242,7 @@ Removes that date's entry. Response `204`; it is also `204` when there was no en
 
 ### `DELETE /me` — Implemented (F17)
 
-Deletes the face from the Rekognition collection, every group membership (deleting groups left empty), and all Profile/Goal/Session/Set/CheckIn/Suggestion/**Weight** records, including the body fields on the profile. Response `204`, no body. The Cognito account is then deleted by the client with Amplify `deleteUser()`.
+Deletes every group membership (deleting groups left empty), and all Profile/Goal/Session/Set/CheckIn/Suggestion/**Weight** records, including the body fields on the profile. Response `204`, no body. The Cognito account is then deleted by the client with Amplify `deleteUser()`.
 
 ---
 
@@ -283,30 +271,29 @@ Request:
       "restSec": 90,
       "corrected": false,
       "method": "camera",
-      "faceCheckId": "f9a1…"
+      "trackingIssue": "second_person"
     }
   ]
 }
 ```
 
-| Field                                  | Rule                                                                                                                                                                           |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `date`                                 | `YYYY-MM-DD`, not after today (user's timezone)                                                                                                                                |
-| `status`                               | `done \| shorter \| skipped`                                                                                                                                                   |
-| `energy`, `motivation`                 | **deprecated (§6.9)**: optional integer 1–5, stored if sent but read by no rule. New clients omit them.                                                                        |
-| `sleep`                                | 0–14, steps of 0.5                                                                                                                                                             |
-| `reason`                               | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text                                                          |
-| `durationSec`                          | integer 0–86 400                                                                                                                                                               |
-| `method`                               | `camera \| timer \| manual`                                                                                                                                                    |
-| `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise)                                                                                                        |
-| `sets`                                 | optional, 0–100 items (default `[]`). §6.9: one item per set actually done, with the reps actually done (the Log screen prefills them from the plan); a skipped day sends none |
-| `sets[].exercise`                      | `squat \| pushup \| curl`                                                                                                                                                      |
-| `sets[].reps`                          | integer 0–500                                                                                                                                                                  |
-| `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown)                                                                                                                                          |
-| `sets[].corrected`                     | boolean — user edited the camera count                                                                                                                                         |
-| `sets[].method`                        | `camera \| timer \| manual`                                                                                                                                                    |
-| `sets[].faceCheckId`                   | optional, from `POST /face/verify`                                                                                                                                             |
-| `sets[].trackingIssue`                 | optional `tracking_lost \| second_person` — what the on-device tracker saw (omit when tracking was fine)                                                                       |
+| Field                                  | Rule                                                                                                                                                        |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `date`                                 | `YYYY-MM-DD`, not after today (user's timezone)                                                                                                             |
+| `status`                               | `done \| shorter \| skipped`                                                                                                                                |
+| `energy`, `motivation`                 | **deprecated (§6.9)**: optional integer 1–5, stored if sent but read by no rule. New clients omit them.                                                     |
+| `sleep`                                | 0–14, steps of 0.5                                                                                                                                          |
+| `reason`                               | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text                                       |
+| `durationSec`                          | integer 0–86 400                                                                                                                                            |
+| `method`                               | `camera \| timer \| manual`; the app sends `camera`. Not used by any rule                                                                                   |
+| `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise)                                                                                     |
+| `sets`                                 | 0–100 items (default `[]`), one per camera-counted set with the reps actually done. Required for `done`/`shorter` unless that date already has a camera set |
+| `sets[].exercise`                      | `squat \| pushup \| curl`                                                                                                                                   |
+| `sets[].reps`                          | integer 1–500                                                                                                                                               |
+| `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown)                                                                                                                       |
+| `sets[].corrected`                     | boolean — user edited the camera count                                                                                                                      |
+| `sets[].method`                        | `camera` only                                                                                                                                               |
+| `sets[].trackingIssue`                 | optional `tracking_lost \| second_person` — what the on-device tracker saw (omit when tracking was fine)                                                    |
 
 Response `201` (new session) or `200` (existing session updated):
 
@@ -321,7 +308,6 @@ Response `201` (new session) or `200` (existing session updated):
     "durationSec": 2400,
     "method": "camera",
     "checkInId": "c1f0…",
-    "livenessPassed": false,
     "sets": [
       {
         "setId": "a71d…",
@@ -333,24 +319,22 @@ Response `201` (new session) or `200` (existing session updated):
         "corrected": false,
         "method": "camera",
         "verified": false,
-        "unverifiedReason": "no_face_enrolled"
+        "unverifiedReason": "second_person"
       }
     ]
   }
 }
 ```
 
-Server-computed: `sessionId`, `setId`, `livenessPassed`, `verified`, `unverifiedReason`. Request/stored shapes are `SessionInput` / `Session` in `shared/types.ts`.
-Set verification (spec §6.6), first match wins:
+Server-computed: `sessionId`, `setId`, `verified`, `unverifiedReason`. Request/stored shapes are `SessionInput` / `Session` in `shared/types.ts`.
 
-1. `sets[].method` isn't `camera` → `verified: false`, no `unverifiedReason` (not applicable; never penalised).
-2. `trackingIssue` set → unverified with that reason.
-3. No `faceConsent` → `no_consent`.
-4. No face enrolled → `no_face_enrolled`.
-5. No `faceCheckId` → `check_error`.
-6. `faceCheckId` must be the caller's own check (not a liveness-session placeholder) from the session's `date`; otherwise `check_error`. One check verifies one set: a verified set stores its `faceCheckId`, and any later set (in this request or a later post for the same date) carrying that id → `check_reused`. A passed check → `verified: true`; a failed one → its reason (`face_mismatch` / `liveness_failed`).
+**Camera only (v2.0):** every new set must have `method: "camera"`; `timer` or `manual` is `400 validation_failed`. `done` and `shorter` need at least one camera set on that date, either already stored or in this request, otherwise `400 camera_set_required`. Its message can be shown to the user. A set with a `trackingIssue` still counts for this. `skipped` needs no sets.
 
-A failed verification never rejects the request.
+Set verification (spec §6.6): a set is `verified: true` unless it carries a `trackingIssue`; then it is `verified: false` with that value as `unverifiedReason` (`tracking_lost` or `second_person`). An unverified set never rejects the request.
+
+**Older history** is kept as stored. Its sets may have `method: "timer"` or `"manual"`, and `verified: false` with no `unverifiedReason`. Face-check fields and reasons from before v2.0 are never returned.
+
+**Limit:** `method` and `reps` come from the client, so this stops hand logging in the app, not someone calling the API directly.
 
 ### `GET /sessions` — Day 1 (F4, F7)
 
@@ -512,42 +496,6 @@ Errors: `404 not_found` (missing or another user's), `409 already_answered`.
 
 ---
 
-## Face (function `face`) — all except `DELETE /face` need `faceConsent` (`403 consent_required` otherwise)
-
-### `POST /face/liveness-session` — Implemented (F14)
-
-Request: `{}`. Response `200`: `{ "sessionId": "…", "region": "us-east-1" }` → pass to `FaceLivenessDetector`. The component streams with identity-pool credentials limited to `rekognition:StartFaceLivenessSession`.
-
-### `POST /face/enroll` — Implemented (F14)
-
-Request: `{ "sessionId": "…" }`. The server reads the liveness result, indexes the reference image (ExternalImageId = userId), stores only the `faceId`, keeps no image. Re-enrolling replaces the old face.
-Response `200`: `{ "faceEnrolled": true }`. Errors: `422 liveness_failed`, `404 not_found` (unknown session).
-The `422` `message` is meant for the user: it says what to change (too dark, eyes closed, face covered…), taken from Rekognition's feedback codes. Liveness passes at a Rekognition confidence of 70 or more, here and in `POST /face/verify`. The score is never returned.
-
-### `POST /face/verify` — Implemented (F14)
-
-Request, one of:
-
-```json
-{ "kind": "liveness", "sessionId": "…" }
-{ "kind": "still", "imageBase64": "<JPEG, ≤ 1 MB>" }
-```
-
-Response `200` **even when the check fails** (a failed check never blocks the workout):
-
-```json
-{ "faceCheckId": "f9a1…", "passed": false, "reason": "face_mismatch", "validOn": "2026-12-17" }
-```
-
-`reason ∈ liveness_failed | face_mismatch | no_face_enrolled | check_error`. Pass = top match is the caller's `faceId` with similarity ≥ 95. `reason` is `null` when passed. A passed liveness check makes the session for that day `livenessPassed: true` (set by `POST /sessions`). The `faceCheckId` only counts for a set on the same local date (`validOn`); put it on the set in `POST /sessions`. The liveness `sessionId` must be one the caller created (`404 not_found` otherwise).
-Errors: `413 payload_too_large`, `400 validation_failed` (not a JPEG), `404 not_found` (someone else's liveness session).
-
-### `DELETE /face` — Implemented (F17)
-
-Removes the face from the collection and clears `faceEnrolled`. Response `204`. Idempotent. Works without consent, so withdrawing consent can always remove the face.
-
----
-
 ## Groups (function `groups`)
 
 ### `POST /groups` — Implemented (F15)
@@ -588,7 +536,7 @@ Response `200`:
 }
 ```
 
-Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a face-verified set that day. `streak` and `consistencyPct` here count only sessions with at least one face-verified set (§6.7); Home (`GET /insights`) still counts every session. Numbers come from stats stored on each membership. They are refreshed after POST /sessions, a confirmed POST /checkins, PUT /profile, PUT /goals and an accepted suggestion, and recomputed (then saved) when missing or from an earlier local day. A failed refresh never fails the save.
+Only these fields are exposed — never risk, reasons, sleep, motivation or logs. `determinationScore` = this week's points from check-ins with a camera-verified set that day. `streak` and `consistencyPct` here count only sessions with at least one camera-verified set (§6.7); Home (`GET /insights`) still counts every session. Numbers come from stats stored on each membership. They are refreshed after POST /sessions, a confirmed POST /checkins, PUT /profile, PUT /goals and an accepted suggestion, and recomputed (then saved) when missing or from an earlier local day. A failed refresh never fails the save.
 Errors: `404 not_found` (no such group **or** caller isn't a member).
 
 ### `DELETE /groups/{id}/me` — Implemented (F15)
@@ -599,6 +547,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-20 — **v2.0 (breaking):** camera-only logging and no face recognition (user decision). `POST /sessions` takes `camera` sets only, with `reps` ≥ 1; `done`/`shorter` need a camera set that day (`400 camera_set_required`). Removed: all `/face/*` routes, `faceConsent`, `faceEnrolled`, `faceCheckId`, `livenessPassed`, `413 payload_too_large`, `422 liveness_failed` and every `unverifiedReason` except `tracking_lost` and `second_person`. Camera sets are verified unless the tracker saw a problem. _Transition:_ `faceConsent` (`PUT /profile`) and `sets[].faceCheckId` from a tab opened before v2.0 are accepted and dropped.
 - 2026-12-20 — v1.19: the liveness pass mark drops from 90 to 70 for enrolment and the workout-start check (user decision, after real scores of ~78 in bright light). It makes photo and video spoofing easier. The face match stays at 95% similarity.
 - 2026-12-20 — v1.18: `POST /face/enroll` `422 liveness_failed` messages say what went wrong instead of always blaming the light. Same code and shape; the pass rule (confidence ≥ 90) is unchanged.
 - 2026-12-19 — v1.17: `PUT /goals` is strict `{ weeklyGoal, trainingDays, plan }`. `plan` is required; `dailyGoal` is rejected and always derived. The transitional dailyGoal-only body is gone.

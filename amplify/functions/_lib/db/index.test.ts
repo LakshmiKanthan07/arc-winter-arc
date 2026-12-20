@@ -38,7 +38,6 @@ const session: Session = {
   sleep: 7,
   durationSec: 1200,
   method: 'manual',
-  livenessPassed: false,
   sets: [],
 }
 
@@ -55,6 +54,13 @@ describe('profile', () => {
   it('strips storage keys', async () => {
     ddb.on(GetCommand).resolves({ Item: { pk: 'USER#u1', sk: 'PROFILE', userId: 'u1', name: 'A' } })
     expect(await getProfile('u1')).toEqual({ userId: 'u1', name: 'A' })
+  })
+
+  it('drops the face fields of a profile stored before v2.0', async () => {
+    ddb.on(GetCommand).resolves({
+      Item: { pk: 'USER#u1', sk: 'PROFILE', userId: 'u1', faceId: 'f', faceConsent: true },
+    })
+    expect(await getProfile('u1')).toEqual({ userId: 'u1' })
   })
 })
 
@@ -192,7 +198,6 @@ describe('profile and goal writes', () => {
       timezone: 'Asia/Kolkata',
       gymRadiusM: 150,
       locationConsent: false,
-      faceConsent: false,
       createdAt: '2026-12-17T00:00:00.000Z',
     })
     expect(ddb.commandCalls(PutCommand)[0].args[0].input.Item).toMatchObject({
@@ -237,7 +242,7 @@ describe('profile and goal writes', () => {
 })
 
 describe('deleteAllForUser covers every user record type', () => {
-  it('deletes profile, goals, sessions, check-ins, day locks, suggestions, face checks and weigh-ins, and leaves groups', async () => {
+  it('deletes profile, goals, sessions, check-ins, day locks, suggestions, leftover face checks and weigh-ins, and leaves groups', async () => {
     const own = [
       'PROFILE',
       'GOAL#2026-11-01',

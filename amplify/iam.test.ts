@@ -31,9 +31,6 @@ const REPO_ACTIONS: Record<string, string[]> = {
   putCheckIn: [P],
   getCheckIn: [G],
   listCheckIns: [Q],
-  putFaceCheck: [P],
-  getFaceCheck: [G],
-  listFaceChecks: [Q],
   putWeight: [P],
   listWeights: [Q],
   deleteWeight: [D],
@@ -99,10 +96,10 @@ describe('per-function DynamoDB grants', () => {
       handler: 'index.handler',
       code: Code.fromInline('x'),
     })
-    grantTable(table, fn, 'face')
+    grantTable(table, fn, 'checkins')
     const [policy] = Object.values(Template.fromStack(stack).findResources('AWS::IAM::Policy'))
     const [stmt] = policy!.Properties.PolicyDocument.Statement
-    expect(stmt.Action.sort()).toEqual([...TABLE_ACTIONS.face].sort())
+    expect(stmt.Action.sort()).toEqual([...TABLE_ACTIONS.checkins].sort())
     expect(JSON.stringify(stmt.Resource)).toMatch(/\/index\/\*/)
     expect(stmt.Resource).toHaveLength(2)
   })

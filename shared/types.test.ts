@@ -6,17 +6,8 @@ const profileBase = {
   trainingDays: [1],
   timezone: 'Asia/Kolkata',
   locationConsent: false,
-  faceConsent: false,
 }
-import {
-  GoalInput,
-  InviteCode,
-  ProfileInput,
-  SessionInput,
-  SleepHours,
-  plannedSets,
-  StillFrameInput,
-} from './types'
+import { GoalInput, InviteCode, ProfileInput, SessionInput, SleepHours, plannedSets } from './types'
 
 const session = {
   date: '2026-12-17',
@@ -46,7 +37,7 @@ describe('shared/types validation (arc-domain §4)', () => {
     expect(SessionInput.safeParse({ ...session, [key]: value }).success).toBe(false)
   })
 
-  it.each(['verified', 'userId', 'points', 'confirmed', 'riskLevel', 'faceId'])(
+  it.each(['verified', 'userId', 'points', 'confirmed', 'riskLevel'])(
     'rejects server-owned key %s',
     (key) => {
       expect(SessionInput.safeParse({ ...session, [key]: true }).success).toBe(false)
@@ -77,6 +68,24 @@ describe('shared/types validation (arc-domain §4)', () => {
     expect(SleepHours.safeParse(-0.5).success).toBe(false)
   })
 
+  it('a new set must be camera-counted with at least one rep', () => {
+    const set = {
+      exercise: 'squat',
+      reps: 1,
+      durationSec: 30,
+      restSec: 60,
+      corrected: false,
+      method: 'camera',
+    }
+    const ok = (extra: object) =>
+      SessionInput.safeParse({ ...session, sets: [{ ...set, ...extra }] }).success
+    expect(ok({})).toBe(true)
+    expect(ok({ trackingIssue: 'second_person' })).toBe(true)
+    expect(ok({ reps: 0 })).toBe(false)
+    expect(ok({ method: 'manual' })).toBe(false)
+    expect(ok({ method: 'timer' })).toBe(false)
+  })
+
   it('weeklyGoal must fit training days', () => {
     const plan = [{ exercise: 'squat', sets: 3, reps: 10 }]
     expect(GoalInput.safeParse({ weeklyGoal: 3, trainingDays: [1, 3, 5], plan }).success).toBe(true)
@@ -92,7 +101,6 @@ describe('shared/types validation (arc-domain §4)', () => {
       trainingDays: [1],
       timezone: 'Asia/Kolkata',
       locationConsent: false,
-      faceConsent: false,
     }
     expect(ProfileInput.safeParse(p).success).toBe(true)
     expect(ProfileInput.safeParse({ ...p, timezone: 'Mars/Base' }).success).toBe(false)
@@ -102,11 +110,6 @@ describe('shared/types validation (arc-domain §4)', () => {
     expect(InviteCode.safeParse('AB23CD').success).toBe(true)
     expect(InviteCode.safeParse('AB0OCD').success).toBe(false)
     expect(InviteCode.safeParse('ABCDE').success).toBe(false)
-  })
-
-  it('still frame size cap', () => {
-    expect(StillFrameInput.safeParse({ imageBase64: 'QUJD' }).success).toBe(true)
-    expect(StillFrameInput.safeParse({ imageBase64: 'A'.repeat(1_500_000) }).success).toBe(false)
   })
 })
 
