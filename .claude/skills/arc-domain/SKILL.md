@@ -81,7 +81,7 @@ Source of truth: `docs/ARC_Final_Project.md`. This file condenses it for impleme
 ### 3.6 Set verification (spec §6.6, changed 2026-12-20)
 - Only camera-counted sets are saved. Planned sets are shown as progress, never prefilled as done.
 - The user can lower the count, never raise it. A set needs ≥ 1 rep.
-- During the set: exactly one tracked person. Tracking lost > 2 s or a second person → unverified.
+- During the set: exactly one tracked person. A second person, or tracking lost > 2 s with a rep counted afterwards → unverified. Tracking lost after the last rep is ignored.
 - There is **no face recognition**: no face, liveness or biometric code, data or permissions.
 - Known limit: the server trusts the phone's count, because video never leaves the phone.
 

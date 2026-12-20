@@ -77,7 +77,7 @@ Need a change in someone else's area? Message that agent's session (or the organ
 - **The server decides** `verified`, `confirmed` and `points`. The client never sends them.
 - **Determination points** are capped at the weekly goal's count of check-ins per week. Only check-ins with a camera-verified set that day count for the leaderboard.
 - **Leaderboard** exposes only displayName, streak, consistency % and Determination Score. Never risk, reasons, sleep, motivation or logs.
-- **No face recognition** (removed 2026-12-20): no face or biometric code, data or permissions. A set with a second person or lost tracking is saved as `unverified` with the reason.
+- **No face recognition** (removed 2026-12-20): no face or biometric code, data or permissions. A set with a second person, or with tracking lost before a later rep, is saved as `unverified` with the reason.
 - **Location** is read only on tap. Store distance + result, never a location history.
 - **Consent:** location needs a separate, explicit opt-in (DPDP Act 2023). `DELETE /me` removes group memberships and all records.
 - **Safety & tone:**

@@ -153,7 +153,7 @@ Points per confirmed check-in, using the "feels like" temperature at the gym at 
 
 - **Only camera sets are saved.** The API rejects sets entered by hand or by timer. Sets saved that way before this change stay in the user's history.
 - **The count can be lowered, not raised.** A set needs at least 1 rep.
-- **During the set:** the pose model must track exactly one person continuously. If tracking is lost for more than 2 seconds or a second person appears, the set is saved as unverified with the reason. It stays in the user's log but doesn't count on the leaderboard.
+- **During the set:** the pose model must track exactly one person continuously. If a second person appears, or tracking is lost for more than 2 seconds and a rep is counted after that, the set is saved as unverified with the reason. Losing sight of the user after their last rep (walking up to the phone to tap Finish) changes nothing. It stays in the user's log but doesn't count on the leaderboard.
 - **Limit:** counting happens on the phone and the video is never sent, so the server trusts the phone's count. ARC also can't tell who is in front of the camera.
 
 ### 6.7 Leaderboard
