@@ -4,6 +4,14 @@ import { event, memoryRepo, parse, profile } from '../_lib/testing'
 import { makeSessionsHandler } from './sessions'
 
 const NOW = new Date('2026-12-17T06:00:00Z') // 2026-12-17 in Asia/Kolkata
+const set = {
+  exercise: 'squat' as const,
+  reps: 12,
+  durationSec: 40,
+  restSec: 90,
+  corrected: false,
+  method: 'camera' as const,
+}
 const body = {
   date: '2026-12-17',
   status: 'done',
@@ -11,15 +19,8 @@ const body = {
   motivation: 3,
   sleep: 7.5,
   durationSec: 1800,
-  method: 'manual',
-}
-const set = {
-  exercise: 'squat',
-  reps: 12,
-  durationSec: 40,
-  restSec: 90,
-  corrected: false,
   method: 'camera',
+  sets: [set],
 }
 
 let repo: ReturnType<typeof memoryRepo>
@@ -40,7 +41,6 @@ const stored = (userId: string, date: string, extra: Partial<Session> = {}): Ses
   sleep: 7,
   durationSec: 0,
   method: 'manual',
-  livenessPassed: false,
   sets: [],
   ...extra,
 })
@@ -58,7 +58,7 @@ describe('POST /sessions', () => {
     const res = await handler(event('POST /sessions', { sub: 'u1', body }))
     expect(res.statusCode).toBe(201)
     const out = parse(res).session
-    expect(out).toMatchObject({ ...body, livenessPassed: false, sets: [] })
+    expect(out).toMatchObject({ ...body, sets: [{ ...set, verified: true }] })
     expect(out).not.toHaveProperty('userId')
     expect(repo.sessions[0]?.userId).toBe('u1')
   })
@@ -73,6 +73,9 @@ describe('POST /sessions', () => {
     ['bad status', { status: 'maybe' }],
     ['bad date', { date: '17/12/2026' }],
     ['reason over 200 chars', { reason: 'x'.repeat(201) }],
+    ['set reps 0', { sets: [{ ...set, reps: 0 }] }],
+    ['manual set', { sets: [{ ...set, method: 'manual' }] }],
+    ['timer set beside a camera set', { sets: [set, { ...set, method: 'timer' }] }],
     ['set reps 501', { sets: [{ ...set, reps: 501 }] }],
     ['client-sent verified', { sets: [{ ...set, verified: true }] }],
     ['unknown exercise', { sets: [{ ...set, exercise: 'deadlift' }] }],
@@ -131,40 +134,64 @@ describe('POST /sessions', () => {
     expect(repo.sessions.filter((s) => s.userId === 'u1')).toHaveLength(1)
   })
 
-  it('server decides verification: camera sets are unverified with a reason, manual sets have none', async () => {
-    repo.profiles.set('u1', profile('u1', { faceConsent: false }))
+  it('camera sets are verified unless the tracker saw a problem', async () => {
     const res = await handler(
       event('POST /sessions', {
         sub: 'u1',
         body: {
           ...body,
-          sets: [set, { ...set, method: 'manual' }, { ...set, trackingIssue: 'second_person' }],
+          sets: [
+            set,
+            { ...set, trackingIssue: 'second_person' },
+            { ...set, trackingIssue: 'tracking_lost' },
+          ],
         },
       }),
     )
     const sets = parse(res).session.sets
-    expect(sets[0]).toMatchObject({ verified: false, unverifiedReason: 'no_consent' })
-    expect(sets[1]).toEqual(expect.objectContaining({ verified: false }))
-    expect(sets[1]).not.toHaveProperty('unverifiedReason')
-    expect(sets[2]).toMatchObject({ verified: false, unverifiedReason: 'second_person' })
-    expect(sets[0]).not.toHaveProperty('trackingIssue')
+    expect(sets[0]).toMatchObject({ verified: true })
+    expect(sets[0]).not.toHaveProperty('unverifiedReason')
+    expect(sets[1]).toMatchObject({ verified: false, unverifiedReason: 'second_person' })
+    expect(sets[2]).toMatchObject({ verified: false, unverifiedReason: 'tracking_lost' })
+    expect(sets[1]).not.toHaveProperty('trackingIssue')
   })
 
-  it('no enrolled face → no_face_enrolled; enrolled but no check → check_error', async () => {
-    let sets = parse(
-      await handler(event('POST /sessions', { sub: 'u1', body: { ...body, sets: [set] } })),
-    ).session.sets
-    expect(sets[0].unverifiedReason).toBe('no_face_enrolled')
-    repo.profiles.set('u1', profile('u1', { faceId: 'face-1' }))
-    sets = parse(
-      await handler(
-        event('POST /sessions', {
-          sub: 'u1',
-          body: { ...body, date: '2026-12-16', sets: [{ ...set, faceCheckId: 'fc' }] },
-        }),
-      ),
-    ).session.sets
-    expect(sets[0].unverifiedReason).toBe('check_error')
+  it.each(['done', 'shorter'])(
+    '%s with no camera set that day → camera_set_required',
+    async (status) => {
+      const res = await handler(
+        event('POST /sessions', { sub: 'u1', body: { ...body, status, sets: [] } }),
+      )
+      expect(res.statusCode).toBe(400)
+      expect(parse(res).error).toMatchObject({
+        code: 'camera_set_required',
+        message: expect.stringMatching(/with the camera/),
+      })
+      expect(repo.sessions).toHaveLength(0)
+    },
+  )
+
+  it('skipped needs no sets', async () => {
+    const res = await handler(
+      event('POST /sessions', { sub: 'u1', body: { ...body, status: 'skipped', sets: [] } }),
+    )
+    expect(res.statusCode).toBe(201)
+  })
+
+  it('a camera set already stored that day is enough; an old manual set or another day is not', async () => {
+    const post = () => handler(event('POST /sessions', { sub: 'u1', body: { ...body, sets: [] } }))
+    const old = { ...set, setId: 'x', sessionId: 's', verified: false }
+    repo.sessions.push(stored('u1', '2026-12-16', { sets: [{ ...old, method: 'camera' }] }))
+    repo.sessions.push(stored('u1', '2026-12-17', { sets: [{ ...old, method: 'manual' }] }))
+    expect(parse(await post()).error.code).toBe('camera_set_required')
+    repo.sessions[1]!.sets.push({ ...old, method: 'camera' })
+    const res = await post()
+    expect(res.statusCode).toBe(200)
+    // History is kept as it was stored.
+    expect(parse(res).session.sets.map((s: { method: string }) => s.method)).toEqual([
+      'manual',
+      'camera',
+    ])
   })
 
   it('caps a session at 100 sets in total', async () => {
@@ -205,6 +232,29 @@ describe('GET /sessions', () => {
     expect(JSON.stringify(parse(res))).not.toMatch(/u2|userId/)
   })
 
+  it('sessions stored before v2.0 still read; face-check fields and reasons are left out', async () => {
+    const old = { ...set, setId: 'x', sessionId: 's' }
+    repo.sessions.push({
+      ...stored('u1', '2026-12-10', {
+        sets: [
+          { ...old, verified: true, faceCheckId: 'fc' },
+          { ...old, verified: false, unverifiedReason: 'face_mismatch' },
+          { ...old, verified: false, unverifiedReason: 'second_person' },
+          { ...old, verified: false, method: 'manual' },
+        ] as never,
+      }),
+      livenessPassed: true,
+    } as Session)
+    const [s] = parse(await handler(event('GET /sessions', { sub: 'u1' }))).sessions
+    expect(s).not.toHaveProperty('livenessPassed')
+    expect(s.sets).toEqual([
+      { ...old, verified: true },
+      { ...old, verified: false },
+      { ...old, verified: false, unverifiedReason: 'second_person' },
+      { ...old, verified: false, method: 'manual' },
+    ])
+  })
+
   it('filters out foreign records even if the repository returned them', async () => {
     const leaky = makeSessionsHandler(
       { ...repo, listSessions: async () => [stored('u2', '2026-12-10')] },
@@ -236,78 +286,10 @@ describe('GET /sessions', () => {
   })
 })
 
-describe('POST /sessions — face checks and check-in ownership', () => {
-  const check = (extra: Record<string, unknown> = {}) => ({
-    checkId: 'fc1',
-    userId: 'u1',
-    localDate: '2026-12-17',
-    kind: 'still' as const,
-    passed: true,
-    ...extra,
-  })
-  const post = (setExtra: Record<string, unknown>, bodyExtra: Record<string, unknown> = {}) =>
-    handler(
-      event('POST /sessions', {
-        sub: 'u1',
-        body: { ...body, ...bodyExtra, sets: [{ ...set, ...setExtra }] },
-      }),
-    )
+describe('POST /sessions — check-in ownership', () => {
+  const post = (bodyExtra: Record<string, unknown>) =>
+    handler(event('POST /sessions', { sub: 'u1', body: { ...body, ...bodyExtra } }))
 
-  beforeEach(() => repo.profiles.set('u1', profile('u1', { faceId: 'face-1' })))
-
-  it('own passed check from today → verified', async () => {
-    repo.faceChecks.push(check())
-    expect(parse(await post({ faceCheckId: 'fc1' })).session.sets[0]).toMatchObject({
-      verified: true,
-    })
-  })
-  it('own failed check → its reason', async () => {
-    repo.faceChecks.push(check({ passed: false, reason: 'face_mismatch' }))
-    expect(parse(await post({ faceCheckId: 'fc1' })).session.sets[0].unverifiedReason).toBe(
-      'face_mismatch',
-    )
-  })
-  it.each([
-    ['another user’s check', check({ userId: 'u2' })],
-    ['a check from another day', check({ localDate: '2026-12-16' })],
-    ['a liveness session placeholder', check({ kind: 'liveness_session' })],
-  ])('%s → check_error, never verified', async (_l, c) => {
-    repo.faceChecks.push(c)
-    expect(parse(await post({ faceCheckId: 'fc1' })).session.sets[0]).toMatchObject({
-      verified: false,
-      unverifiedReason: 'check_error',
-    })
-  })
-  it('one passed check verifies only the first set that carries it (QA B1)', async () => {
-    repo.faceChecks.push(check())
-    const res = await handler(
-      event('POST /sessions', {
-        sub: 'u1',
-        body: { ...body, sets: Array.from({ length: 5 }, () => ({ ...set, faceCheckId: 'fc1' })) },
-      }),
-    )
-    expect(parse(res).session.sets.map((x: { verified: boolean }) => x.verified)).toEqual([
-      true,
-      false,
-      false,
-      false,
-      false,
-    ])
-    expect(parse(res).session.sets[1].unverifiedReason).toBe('check_reused')
-  })
-  it('a check used by a stored set cannot verify a set in a later post (QA B1)', async () => {
-    repo.faceChecks.push(check())
-    const first = parse(await post({ faceCheckId: 'fc1' })).session.sets[0]
-    expect(first).toMatchObject({ verified: true, faceCheckId: 'fc1' })
-    const second = parse(await post({ faceCheckId: 'fc1' })).session.sets[1]
-    expect(second).toMatchObject({ verified: false, unverifiedReason: 'check_reused' })
-    expect(second).not.toHaveProperty('faceCheckId')
-  })
-
-  it('a passed liveness check today marks livenessPassed', async () => {
-    repo.faceChecks.push(check({ kind: 'liveness' }))
-    expect(parse(await post({})).session.livenessPassed).toBe(true)
-  })
   it('checkInId must be the caller’s own check-in', async () => {
     repo.checkIns.push({
       checkInId: 'ci-2',
@@ -319,7 +301,7 @@ describe('POST /sessions — face checks and check-in ownership', () => {
       confirmed: true,
       points: 10,
     })
-    expect((await post({}, { checkInId: 'ci-2' })).statusCode).toBe(404)
+    expect((await post({ checkInId: 'ci-2' })).statusCode).toBe(404)
     repo.checkIns.push({
       checkInId: 'ci-1',
       userId: 'u1',
@@ -330,8 +312,20 @@ describe('POST /sessions — face checks and check-in ownership', () => {
       confirmed: true,
       points: 10,
     })
-    expect((await post({}, { checkInId: 'ci-1' })).statusCode).toBe(201)
+    expect((await post({ checkInId: 'ci-1' })).statusCode).toBe(201)
   })
+})
+
+it('an old tab that still sends faceCheckId keeps its set; the key is dropped', async () => {
+  const res = await handler(
+    event('POST /sessions', {
+      sub: 'u1',
+      body: { ...body, sets: [{ ...set, faceCheckId: 'fc1' }] },
+    }),
+  )
+  expect(res.statusCode).toBe(201)
+  expect(parse(res).session.sets[0]).toMatchObject({ verified: true })
+  expect(JSON.stringify(repo.sessions)).not.toContain('faceCheckId')
 })
 
 describe('member stats refresh', () => {

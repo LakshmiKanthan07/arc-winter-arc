@@ -26,7 +26,6 @@ const session = (date: string, extra: Partial<Session> = {}): Session => ({
   sleep: 8,
   durationSec: 1800,
   method: 'manual',
-  livenessPassed: false,
   sets: [],
   ...extra,
 })

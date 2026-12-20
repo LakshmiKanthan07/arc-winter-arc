@@ -11,7 +11,7 @@ import * as db from '../../../amplify/functions/_lib/db'
 import { event, profile } from '../../../amplify/functions/_lib/testing'
 import { makeProfileHandler } from '../../../amplify/functions/profile/profile'
 
-// §13 "DELETE /me removes the face from the collection and the user from every group".
+// §13 "DELETE /me removes the user from every group".
 // Runs the real profile handler on the real DynamoDB repository (SDK mocked), because the
 // in-memory test repo does not model group memberships on delete.
 const ddb = mockClient(DynamoDBDocumentClient)
@@ -22,7 +22,7 @@ beforeEach(() => {
   ddb.reset()
   ddb
     .on(GetCommand, { Key: { pk: 'USER#u1', sk: 'PROFILE' } })
-    .resolves({ Item: { pk: 'USER#u1', sk: 'PROFILE', ...profile('u1', { faceId: 'face-u1' }) } })
+    .resolves({ Item: { pk: 'USER#u1', sk: 'PROFILE', ...profile('u1') } })
     .on(GetCommand, { Key: { pk: 'GROUP#g1', sk: 'META' } })
     .resolves({ Item: { pk: 'GROUP#g1', sk: 'META', groupId: 'g1', memberCount: 3 } })
     .on(GetCommand, { Key: { pk: 'GROUP#g2', sk: 'META' } })
@@ -36,6 +36,7 @@ beforeEach(() => {
         { pk: 'USER#u1', sk: 'PROFILE' },
         { pk: 'USER#u1', sk: 'SESSION#2026-12-17' },
         { pk: 'USER#u1', sk: 'CHECKIN#2026-12-17' },
+        { pk: 'USER#u1', sk: 'FACECHECK#2026-12-17_old' }, // left over from before v2.0
       ],
     })
   ddb.on(TransactWriteCommand).resolves({})
@@ -43,16 +44,12 @@ beforeEach(() => {
 })
 
 describe('DELETE /me (real repository, mocked DynamoDB)', () => {
-  it('deletes the face, leaves every group and deletes only the caller’s partition', async () => {
-    const deletedFaces: string[] = []
-    const handler = makeProfileHandler(db, () => NOW, {
-      deleteFace: async (id) => void deletedFaces.push(id),
-    })
+  it('leaves every group and deletes only the caller’s partition', async () => {
+    const handler = makeProfileHandler(db, () => NOW)
 
     const res = await handler(event('DELETE /me', { sub: 'u1' }))
 
     expect(res.statusCode).toBe(204)
-    expect(deletedFaces).toEqual(['face-u1'])
 
     const tx = ddb.commandCalls(TransactWriteCommand).map((c) => c.args[0].input.TransactItems)
     expect(tx.map((items) => items?.[0]?.Delete?.Key)).toEqual([
@@ -67,12 +64,12 @@ describe('DELETE /me (real repository, mocked DynamoDB)', () => {
       .commandCalls(BatchWriteCommand)
       .flatMap((c) => c.args[0].input.RequestItems?.['ArcTable-test'] ?? [])
       .map((r) => r.DeleteRequest?.Key)
-    expect(deletedKeys).toHaveLength(3)
+    expect(deletedKeys).toHaveLength(4)
     expect(new Set(deletedKeys.map((k) => k?.pk))).toEqual(new Set(['USER#u1']))
   })
 
   it('no token → 401 and nothing is deleted', async () => {
-    const handler = makeProfileHandler(db, () => NOW, { deleteFace: async () => {} })
+    const handler = makeProfileHandler(db, () => NOW)
     expect((await handler(event('DELETE /me'))).statusCode).toBe(401)
     expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0)
     expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(0)

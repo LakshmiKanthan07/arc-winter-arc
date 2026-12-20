@@ -8,7 +8,6 @@ const body = {
   trainingDays: [1, 3, 5],
   timezone: 'Asia/Kolkata',
   locationConsent: true,
-  faceConsent: false,
 }
 
 let repo: ReturnType<typeof memoryRepo>
@@ -47,7 +46,6 @@ describe('PUT /profile', () => {
       ...body,
       gymSaved: false,
       gymRadiusM: 150,
-      faceEnrolled: false,
       createdAt: NOW.toISOString(),
       heightCm: null,
       weightKg: null,
@@ -64,7 +62,7 @@ describe('PUT /profile', () => {
     ['bad timezone', { ...body, timezone: 'Mars/Base' }],
     ['duplicate days', { ...body, trainingDays: [1, 1] }],
     ['day out of range', { ...body, trainingDays: [7] }],
-    ['missing consent', { name: 'P', trainingDays: [1], timezone: 'UTC', locationConsent: true }],
+    ['missing consent', { name: 'P', trainingDays: [1], timezone: 'UTC' }],
   ])('%s → 400 validation_failed', async (_label, bad) => {
     const res = await handler(event('PUT /profile', { sub: 'u1', body: bad }))
     expect(res.statusCode).toBe(400)
@@ -79,19 +77,25 @@ describe('PUT /profile', () => {
     })
   })
 
-  it('keeps createdAt, faceId and gym on update; never returns raw coordinates or faceId', async () => {
-    repo.profiles.set('u1', profile('u1', { gymLat: 13, gymLng: 80, faceId: 'face-1' }))
-    const res = await handler(
-      event('PUT /profile', { sub: 'u1', body: { ...body, faceConsent: true } }),
-    )
+  it('keeps createdAt and gym on update; never returns raw coordinates', async () => {
+    repo.profiles.set('u1', profile('u1', { gymLat: 13, gymLng: 80 }))
+    const res = await handler(event('PUT /profile', { sub: 'u1', body }))
     const out = parse(res).profile
     expect(out).toMatchObject({
       gymSaved: true,
-      faceEnrolled: true,
       createdAt: '2026-12-01T00:00:00.000Z',
     })
-    expect(JSON.stringify(out)).not.toMatch(/gymLat|gymLng|faceId|userId/)
-    expect(repo.profiles.get('u1')).toMatchObject({ faceId: 'face-1', gymLat: 13 })
+    expect(JSON.stringify(out)).not.toMatch(/gymLat|gymLng|userId/)
+    expect(repo.profiles.get('u1')).toMatchObject({ gymLat: 13 })
+  })
+
+  it('an old tab that still sends faceConsent is saved; the key is neither stored nor returned', async () => {
+    const res = await handler(
+      event('PUT /profile', { sub: 'u1', body: { ...body, faceConsent: true } }),
+    )
+    expect(res.statusCode).toBe(200)
+    expect(parse(res).profile).not.toHaveProperty('faceConsent')
+    expect(repo.profiles.get('u1')).not.toHaveProperty('faceConsent')
   })
 
   it('revoking location consent forgets the gym', async () => {
@@ -345,58 +349,21 @@ describe('PUT /gym', () => {
   })
 })
 
-describe('consent withdrawal and DELETE /me (F17)', () => {
-  const deleted: string[] = []
-  const withFaces = () =>
-    makeProfileHandler(repo, () => NOW, { deleteFace: async (id) => void deleted.push(id) })
-  beforeEach(() => void deleted.splice(0))
-
-  it('revoking face consent deletes the enrolled face', async () => {
-    repo.profiles.set('u1', profile('u1', { faceId: 'face-1' }))
-    const res = await withFaces()(event('PUT /profile', { sub: 'u1', body }))
-    expect(deleted).toEqual(['face-1'])
-    expect(parse(res).profile.faceEnrolled).toBe(false)
-    expect(repo.profiles.get('u1')).not.toHaveProperty('faceId')
-  })
-
-  it('DELETE /me removes the face and every record of the caller only', async () => {
-    repo.profiles.set('u1', profile('u1', { faceId: 'face-1' }))
-    repo.profiles.set('u2', profile('u2', { faceId: 'face-2' }))
-    repo.goals.push({
-      userId: 'u1',
-      effectiveFrom: '2026-12-01',
-      weeklyGoal: 1,
-      dailyGoal: 1,
-      trainingDays: [1],
-    })
-    repo.goals.push({
-      userId: 'u2',
-      effectiveFrom: '2026-12-01',
-      weeklyGoal: 1,
-      dailyGoal: 1,
-      trainingDays: [1],
-    })
-    const res = await withFaces()(event('DELETE /me', { sub: 'u1' }))
-    expect(res.statusCode).toBe(204)
-    expect(deleted).toEqual(['face-1'])
+describe('DELETE /me (F17)', () => {
+  it('removes every record of the caller only', async () => {
+    const goal = { effectiveFrom: '2026-12-01', weeklyGoal: 1, dailyGoal: 1, trainingDays: [1] }
+    for (const userId of ['u1', 'u2']) {
+      repo.profiles.set(userId, profile(userId))
+      repo.goals.push({ userId, ...goal })
+    }
+    expect((await handler(event('DELETE /me', { sub: 'u1' }))).statusCode).toBe(204)
     expect(repo.profiles.has('u1')).toBe(false)
     expect(repo.profiles.has('u2')).toBe(true)
     expect(repo.goals.map((g) => g.userId)).toEqual(['u2'])
   })
 
-  it('if the face delete fails, no records are deleted (retry is possible)', async () => {
-    repo.profiles.set('u1', profile('u1', { faceId: 'face-1' }))
-    const failing = makeProfileHandler(repo, () => NOW, {
-      deleteFace: async () => {
-        throw new Error('rk down')
-      },
-    })
-    expect((await failing(event('DELETE /me', { sub: 'u1' }))).statusCode).toBe(500)
-    expect(repo.profiles.has('u1')).toBe(true)
-  })
-
   it('DELETE /me with no profile is still 204', async () => {
-    expect((await withFaces()(event('DELETE /me', { sub: 'ghost' }))).statusCode).toBe(204)
+    expect((await handler(event('DELETE /me', { sub: 'ghost' }))).statusCode).toBe(204)
   })
 })
 

@@ -1,7 +1,6 @@
 // Test helpers: build HTTP API v2 events and in-memory fakes of the repositories.
 import type {
   CheckIn,
-  FaceCheck,
   Goal,
   Group,
   GroupMember,
@@ -41,7 +40,6 @@ export const profile = (userId: string, extra: Partial<Profile> = {}): Profile =
   timezone: 'Asia/Kolkata',
   gymRadiusM: 150,
   locationConsent: true,
-  faceConsent: true,
   createdAt: '2026-12-01T00:00:00.000Z',
   ...extra,
 })
@@ -53,7 +51,6 @@ export const memoryRepo = () => {
   const sessions: Session[] = []
   const checkIns: CheckIn[] = []
   const suggestions: Suggestion[] = []
-  const faceChecks: FaceCheck[] = []
   const weights: WeightEntry[] = []
   const groups = new Map<string, Group>()
   const invites = new Map<string, string>()
@@ -102,10 +99,9 @@ export const memoryRepo = () => {
       if (g.memberCount === 0) groups.delete(groupId)
       return true
     },
-    faceChecks,
     deleteAllForUser: async (userId: string) => {
       profiles.delete(userId)
-      for (const xs of [goals, sessions, checkIns, suggestions, faceChecks, weights] as {
+      for (const xs of [goals, sessions, checkIns, suggestions, weights] as {
         userId: string
       }[][])
         for (let i = xs.length - 1; i >= 0; i--) if (xs[i]!.userId === userId) xs.splice(i, 1)
@@ -125,11 +121,6 @@ export const memoryRepo = () => {
       if (i >= 0) weights.splice(i, 1)
       return i >= 0
     },
-    putFaceCheck: async (c: FaceCheck) => void faceChecks.push(c),
-    getFaceCheck: async (userId: string, id: string) =>
-      faceChecks.find((c) => c.userId === userId && c.checkId === id),
-    listFaceChecks: async (userId: string, date: string) =>
-      faceChecks.filter((c) => c.userId === userId && c.localDate === date),
     profiles,
     goals,
     sessions,

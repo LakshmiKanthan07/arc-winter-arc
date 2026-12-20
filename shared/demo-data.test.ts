@@ -100,21 +100,17 @@ describe('buildDemoData', () => {
     })
   })
 
-  it('§14 demo: one cold-morning confirmed check-in with face-verified camera squats for Arjun', () => {
+  it('§14 demo: one cold-morning confirmed check-in with camera-verified squats for Arjun', () => {
     const mine = d.checkIns.filter((c) => c.userId === DEMO_USER_ID)
     expect(mine).toHaveLength(1)
     const [c] = mine
     expect(c).toMatchObject({ confirmed: true, rain: false, feelsLikeC: 8, points: 30 })
     expect(c.timestamp.slice(11, 16) < '08:00').toBe(true)
     const session = d.sessions.find((s) => s.checkInId === c.checkInId)
-    expect(session?.livenessPassed).toBe(true)
-    expect(session?.sets.every((s) => s.verified && s.method === 'camera' && s.faceCheckId)).toBe(
-      true,
-    )
+    expect(session?.sets.every((s) => s.verified)).toBe(true)
     expect(session?.sets.some((s) => s.exercise === 'squat')).toBe(true)
-    // Older history stays manual and unverified.
-    const older = d.sessions.filter((s) => s.userId === DEMO_USER_ID && s !== session)
-    expect(older.every((s) => s.sets.every((x) => !x.verified))).toBe(true)
+    // Only camera-counted sets can be logged, so the sample history has nothing else.
+    expect(d.sessions.every((s) => s.sets.every((x) => x.method === 'camera'))).toBe(true)
   })
 
   it('§14 demo: a teammate has an unverified set with a reason', () => {
@@ -123,7 +119,7 @@ describe('buildDemoData', () => {
       .flatMap((s) => s.sets)
       .filter((x) => !x.verified)
     expect(unverified.length).toBeGreaterThan(0)
-    expect(unverified.every((x) => x.unverifiedReason === 'face_mismatch')).toBe(true)
+    expect(unverified.every((x) => x.unverifiedReason === 'second_person')).toBe(true)
   })
   it('§6.8: Arjun has body details and 6 weekly weigh-ins; friends have none', () => {
     const arjun = d.profiles.find((p) => p.userId === DEMO_USER_ID)!

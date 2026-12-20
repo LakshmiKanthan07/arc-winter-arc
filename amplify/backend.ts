@@ -1,13 +1,10 @@
 import { defineBackend } from '@aws-amplify/backend'
 import { Stack } from 'aws-cdk-lib'
-import { PolicyStatement } from 'aws-cdk-lib/aws-iam'
-import { CfnCollection } from 'aws-cdk-lib/aws-rekognition'
 import { allowedOrigins, defineArcApi, type RouteGroup } from './api'
 import { auth } from './auth/resource'
 import { defineArcTable } from './data/tables'
 import { grantTable } from './iam'
 import { checkinsFn } from './functions/checkins/resource'
-import { faceFn } from './functions/face/resource'
 import { groupsFn } from './functions/groups/resource'
 import { insightsFn } from './functions/insights/resource'
 import { profileFn } from './functions/profile/resource'
@@ -19,7 +16,6 @@ const backend = defineBackend({
   sessionsFn,
   checkinsFn,
   insightsFn,
-  faceFn,
   groupsFn,
 })
 
@@ -50,7 +46,6 @@ const { api, stage } = defineArcApi(apiStack, {
     sessions: backend.sessionsFn.resources.lambda,
     checkins: backend.checkinsFn.resources.lambda,
     insights: backend.insightsFn.resources.lambda,
-    face: backend.faceFn.resources.lambda,
     groups: backend.groupsFn.resources.lambda,
   },
 })
@@ -64,7 +59,6 @@ const tableUsers = {
   sessions: backend.sessionsFn,
   checkins: backend.checkinsFn,
   insights: backend.insightsFn,
-  face: backend.faceFn,
   groups: backend.groupsFn,
 } as const
 for (const [group, fn] of Object.entries(tableUsers) as [
@@ -75,42 +69,6 @@ for (const [group, fn] of Object.entries(tableUsers) as [
   grantTable(table, fn.resources.lambda, group)
 }
 
-// ---------- Rekognition (face vectors only; no images stored) ----------
-
-const faceStack = backend.createStack('face')
-const collection = new CfnCollection(faceStack, 'ArcFaceCollection', {
-  collectionId: `arc-faces-${faceStack.stackName}`,
-})
-const collectionArn = collection.attrArn
-
-backend.faceFn.addEnvironment('ARC_FACE_COLLECTION', collection.ref)
-backend.faceFn.resources.lambda.addToRolePolicy(
-  new PolicyStatement({
-    // Liveness session APIs have no resource-level permissions.
-    actions: ['rekognition:CreateFaceLivenessSession', 'rekognition:GetFaceLivenessSessionResults'],
-    resources: ['*'],
-  }),
-)
-backend.faceFn.resources.lambda.addToRolePolicy(
-  new PolicyStatement({
-    actions: [
-      'rekognition:IndexFaces',
-      'rekognition:SearchFacesByImage',
-      'rekognition:DeleteFaces',
-    ],
-    resources: [collectionArn],
-  }),
-)
-// profile: consent withdrawal and DELETE /me remove the face.
-backend.profileFn.addEnvironment('ARC_FACE_COLLECTION', collection.ref)
-backend.profileFn.resources.lambda.addToRolePolicy(
-  new PolicyStatement({ actions: ['rekognition:DeleteFaces'], resources: [collectionArn] }),
-)
-// The FaceLivenessDetector streams video with short-lived identity-pool credentials: this one action only.
-backend.auth.resources.authenticatedUserIamRole.addToPrincipalPolicy(
-  new PolicyStatement({ actions: ['rekognition:StartFaceLivenessSession'], resources: ['*'] }),
-)
-
 backend.addOutput({
   custom: {
     API: {
@@ -118,6 +76,5 @@ backend.addOutput({
     },
     // For the seed script and smoke test (docs/deploy.md). Names, not secrets.
     arcTable: table.tableName,
-    arcFaceCollection: collection.ref,
   },
 })

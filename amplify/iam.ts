@@ -18,7 +18,6 @@ export const TABLE_ACTIONS: Record<RouteGroup, string[]> = {
   sessions: [...READ, 'dynamodb:PutItem', 'dynamodb:UpdateItem'], // putSession, stats refresh
   checkins: [...READ, 'dynamodb:PutItem', 'dynamodb:UpdateItem'], // putCheckIn (tx Put), stats refresh
   insights: [...READ, 'dynamodb:PutItem', 'dynamodb:UpdateItem'], // suggestions, goals, respond, stats
-  face: [...READ, 'dynamodb:PutItem'], // face checks, putProfile
   // create/join (tx Put/Update), leave (tx Delete/Update), stats write-back.
   groups: [...READ, 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem'],
 }

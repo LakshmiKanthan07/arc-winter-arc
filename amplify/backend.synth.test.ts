@@ -1,6 +1,6 @@
 // Synthesises the REAL Amplify backend (amplify/backend.ts) with no AWS credentials and checks the
 // CloudFormation it would deploy. Catches CDK/Amplify errors before the first `ampx sandbox`.
-// Not covered here: anything only AWS can tell (quotas, Face Liveness region support, IAM at runtime).
+// Not covered here: anything only AWS can tell (quotas, IAM at runtime).
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,10 +12,12 @@ import { TABLE_ACTIONS } from './iam'
 
 let out: string
 let rootOutputs = ''
+/** Every synthesised template as text. */
+let everything = ''
 const templates: Record<string, Template> = {}
 const raw: Record<string, { Resources: Record<string, { Type: string; Properties: any }> }> = {} // eslint-disable-line @typescript-eslint/no-explicit-any -- CloudFormation JSON
 
-/** Nested stack templates by role: api, auth, data, face, function. */
+/** Nested stack templates by role: api, auth, data, function. */
 const stack = (role: string) => {
   const t = templates[role]
   if (!t) throw new Error(`no ${role} stack in ${Object.keys(templates).join(', ')}`)
@@ -42,8 +44,12 @@ beforeAll(() => {
   })
   const root = readdirSync(out).find((n) => /^amplify-.*\.template\.json$/.test(n))!
   rootOutputs = JSON.stringify(JSON.parse(readFileSync(join(out, root), 'utf8')).Outputs)
+  everything = readdirSync(out)
+    .filter((n) => n.endsWith('.template.json'))
+    .map((n) => readFileSync(join(out, n), 'utf8'))
+    .join('\n')
   for (const f of readdirSync(out).filter((n) => n.endsWith('.nested.template.json'))) {
-    const role = ['api', 'auth', 'data', 'face', 'function'].find((r) => f.includes(r))
+    const role = ['api', 'auth', 'data', 'function'].find((r) => f.includes(r))
     if (!role) continue
     raw[role] = JSON.parse(readFileSync(join(out, f), 'utf8'))
     templates[role] = Template.fromJSON(raw[role]!)
@@ -53,8 +59,8 @@ beforeAll(() => {
 afterAll(() => out && rmSync(out, { recursive: true, force: true }))
 
 describe('amplify/backend.ts synth (no AWS credentials)', () => {
-  it('produces the five nested stacks', () => {
-    expect(Object.keys(templates).sort()).toEqual(['api', 'auth', 'data', 'face', 'function'])
+  it('produces the four nested stacks', () => {
+    expect(Object.keys(templates).sort()).toEqual(['api', 'auth', 'data', 'function'])
   })
 
   it('HTTP API: every route behind the JWT authoriser, throttled, CORS limited', () => {
@@ -82,22 +88,20 @@ describe('amplify/backend.ts synth (no AWS credentials)', () => {
     expect(origins).not.toContain('*')
   })
 
-  it('six Lambdas on Node 22 with the right env vars', () => {
+  it('five Lambdas on Node 22 with the right env vars', () => {
     const fns = ofType('function', 'AWS::Lambda::Function').map(([id, r]) => ({
       id,
       runtime: r.Properties.Runtime,
       env: Object.keys(r.Properties.Environment?.Variables ?? {}),
     }))
-    expect(fns).toHaveLength(6)
+    expect(fns).toHaveLength(5)
     for (const f of fns) {
       expect(f.runtime).toBe('nodejs22.x')
       expect(f.env).toContain('ARC_TABLE')
-      // Only the functions that touch Rekognition know the collection.
-      expect(f.env.includes('ARC_FACE_COLLECTION')).toBe(/^(face|profile)lambda/.test(f.id))
     }
   })
 
-  it('memory: 1024 MB on the hot path, 512 MB for groups/face (cold start is CPU-bound)', () => {
+  it('memory: 1024 MB on the hot path, 512 MB for groups (cold start is CPU-bound)', () => {
     const memory = Object.fromEntries(
       ofType('function', 'AWS::Lambda::Function').map(([id, r]) => [
         id.match(/^(\w+?)lambda/i)![1]!.toLowerCase(),
@@ -110,46 +114,25 @@ describe('amplify/backend.ts synth (no AWS credentials)', () => {
       insights: 1024,
       checkins: 1024,
       groups: 512,
-      face: 512,
     })
   })
 
-  it('each function gets exactly its DynamoDB actions, and only face/profile get Rekognition', () => {
+  it('each function gets exactly its DynamoDB actions and nothing else', () => {
     const policies = ofType('function', 'AWS::IAM::Policy')
-    expect(policies).toHaveLength(6)
+    expect(policies).toHaveLength(5)
     for (const [group, actions] of Object.entries(TABLE_ACTIONS)) {
       const [, p] = policies.find(([id]) => id.startsWith(`${group}lambda`))!
       const stmts: { Action: string | string[]; Resource: unknown }[] =
         p.Properties.PolicyDocument.Statement
-      const flat = (s: { Action: string | string[] }) => [s.Action].flat()
-      const ddb = stmts.filter((s) => flat(s).some((a) => a.startsWith('dynamodb:')))
-      expect(ddb.flatMap(flat).sort()).toEqual([...actions].sort())
-      expect(stmts.flatMap(flat)).not.toContain('dynamodb:Scan')
-      const rek = stmts.flatMap(flat).filter((a) => a.startsWith('rekognition:'))
-      if (group === 'face')
-        expect(rek.sort()).toEqual([
-          'rekognition:CreateFaceLivenessSession',
-          'rekognition:DeleteFaces',
-          'rekognition:GetFaceLivenessSessionResults',
-          'rekognition:IndexFaces',
-          'rekognition:SearchFacesByImage',
-        ])
-      else if (group === 'profile') expect(rek).toEqual(['rekognition:DeleteFaces'])
-      else expect(rek).toEqual([])
+      expect(stmts.flatMap((s) => [s.Action].flat()).sort()).toEqual([...actions].sort())
+      expect(actions).not.toContain('dynamodb:Scan')
+      for (const s of stmts) expect(s.Resource).not.toBe('*')
     }
   })
 
-  it('collection actions are scoped to the collection; only the liveness session APIs use *', () => {
-    for (const [, p] of ofType('function', 'AWS::IAM::Policy'))
-      for (const s of p.Properties.PolicyDocument.Statement as {
-        Action: string | string[]
-        Resource: unknown
-      }[])
-        if (s.Resource === '*')
-          expect([s.Action].flat().sort()).toEqual([
-            'rekognition:CreateFaceLivenessSession',
-            'rekognition:GetFaceLivenessSessionResults',
-          ])
+  it('nothing from Rekognition remains, and the signed-in identity role has no permissions', () => {
+    expect(everything).not.toMatch(/rekognition|liveness|ARC_FACE_COLLECTION|arcFaceCollection/i)
+    expect(ofType('auth', 'AWS::IAM::Policy')).toEqual([])
   })
 
   it('DynamoDB table: pk/sk, byUser GSI, TTL', () => {
@@ -164,19 +147,8 @@ describe('amplify/backend.ts synth (no AWS credentials)', () => {
     data.hasResource('AWS::DynamoDB::Table', { DeletionPolicy: 'Delete' })
   })
 
-  it('Rekognition collection exists; the signed-in identity role may only start a liveness stream', () => {
-    stack('face').resourceCountIs('AWS::Rekognition::Collection', 1)
-    const actions = ofType('auth', 'AWS::IAM::Policy').flatMap(([, p]) =>
-      (p.Properties.PolicyDocument.Statement as { Action: string | string[] }[]).flatMap((s) =>
-        [s.Action].flat(),
-      ),
-    )
-    expect(actions).toEqual(['rekognition:StartFaceLivenessSession'])
-  })
-
-  it('amplify_outputs.json gets the API endpoint, table name and collection id', () => {
-    for (const k of ['arcApi', 'endpoint', 'arcTable', 'arcFaceCollection'])
-      expect(rootOutputs).toContain(`\\"${k}\\"`)
+  it('amplify_outputs.json gets the API endpoint and table name', () => {
+    for (const k of ['arcApi', 'endpoint', 'arcTable']) expect(rootOutputs).toContain(`\\"${k}\\"`)
   })
 
   it('Cognito: email sign-in user pool and an identity pool', () => {

@@ -10,7 +10,6 @@ export { keys, newDatedId } from './keys'
 export * from './checkins'
 export * from './suggestions'
 export * from './groups'
-export * from './facechecks'
 export * from './weights'
 export * from './goals'
 
@@ -18,10 +17,13 @@ export * from './goals'
 
 export async function getProfile(userId: string): Promise<Profile | undefined> {
   const out = await doc.send(new GetCommand({ TableName: tableName(), Key: keys.profile(userId) }))
-  return out.Item ? strip<Profile>(out.Item) : undefined
+  if (!out.Item) return undefined
+  // Face fields from before v2.0: never leave the repository, and the next profile write drops them.
+  const { faceId: _id, faceConsent: _consent, ...item } = out.Item
+  return strip<Profile>(item)
 }
 
-/** Full replace. Handlers merge with getProfile() first to keep faceId/gym fields. */
+/** Full replace. Handlers merge with getProfile() first to keep the gym fields. */
 export async function putProfile(profile: Profile): Promise<void> {
   await doc.send(
     new PutCommand({
@@ -104,10 +106,7 @@ export async function listSessions(
 
 // ---------- DELETE /me ----------
 
-/**
- * Deletes every item in the user's partition and every group membership.
- * The Rekognition face (DeleteFaces) is removed by the handler, not here.
- */
+/** Deletes every item in the user's partition (old FACECHECK# items too) and every group membership. */
 export async function deleteAllForUser(userId: string): Promise<void> {
   const memberships = await queryAll({
     IndexName: ARC_GSI_BY_USER,
