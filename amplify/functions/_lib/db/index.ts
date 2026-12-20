@@ -71,14 +71,34 @@ export async function listGoals(userId: string): Promise<Goal[]> {
 
 // ---------- Session (+ embedded sets), one per user per date ----------
 
-/** Last write wins: replaces the whole session for that date, sets included. */
-export async function putSession(session: Session): Promise<void> {
-  await doc.send(
-    new PutCommand({
-      TableName: tableName(),
-      Item: { ...session, ...keys.session(session.userId, session.date) },
-    }),
-  )
+/** The stored session changed since it was read: read it again and retry. */
+export class SessionConflictError extends Error {
+  override name = 'SessionConflictError'
+}
+
+/**
+ * Replaces the whole session for that date, sets included, only if it is still as the caller read it:
+ * absent without `previous`, else with as many sets (sets are only ever appended).
+ */
+export async function putSession(session: Session, previous?: Session): Promise<void> {
+  try {
+    await doc.send(
+      new PutCommand({
+        TableName: tableName(),
+        Item: { ...session, ...keys.session(session.userId, session.date) },
+        ...(previous
+          ? {
+              ConditionExpression: 'size(#sets) = :count',
+              ExpressionAttributeNames: { '#sets': 'sets' },
+              ExpressionAttributeValues: { ':count': previous.sets.length },
+            }
+          : { ConditionExpression: 'attribute_not_exists(pk)' }),
+      }),
+    )
+  } catch (err) {
+    if ((err as { name?: string })?.name !== 'ConditionalCheckFailedException') throw err
+    throw new SessionConflictError()
+  }
 }
 
 export async function getSession(userId: string, date: string): Promise<Session | undefined> {
