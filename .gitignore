@@ -39,3 +39,6 @@ coverage
 *.tsbuildinfo
 demo-assets/
 graphify-out/
+
+# Context exports (scripts/export-context.mjs)
+exports/
