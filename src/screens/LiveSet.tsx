@@ -6,6 +6,7 @@ import { demoControls, isDemo } from '../demo'
 import type { CheckIn, Exercise, FaceCheck, Profile, SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { FireCanvas } from '../fx/FireCanvas'
+import type { PoseFrame } from '../fx/flames'
 import { emptyRun, onRep, type Run } from '../fx/run'
 import { Liveness } from '../face/Liveness'
 import { pointRows, rememberCheckIn } from '../lib/checkin'
@@ -93,6 +94,7 @@ export function LiveSet() {
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef(0)
   const trackRef = useRef<TrackState>(initialTrack)
+  const poseRef = useRef<PoseFrame | null>(null)
 
   useEffect(() => {
     api.getProfile().then(setProfile, () => setProfile(null))
@@ -115,6 +117,7 @@ export function LiveSet() {
 
   function reset(m: 'camera' | 'timer') {
     trackRef.current = initialTrack
+    poseRef.current = null
     setMethod(m)
     setReps(0)
     setCounted(0)
@@ -235,6 +238,14 @@ export function LiveSet() {
         const res = landmarker.detectForVideo(video, performance.now())
         const t = track(trackRef.current, exercise, res.landmarks, Date.now())
         trackRef.current = t
+        // Flames follow one person only; with none or two in view the last pose goes stale.
+        if (res.landmarks.length === 1)
+          poseRef.current = {
+            landmarks: res.landmarks[0]!,
+            videoWidth: video.videoWidth,
+            videoHeight: video.videoHeight,
+            at: Date.now(),
+          }
         if (t.repNow) showRep(t.reps)
         if (t.issue) setIssue(t.issue)
         setOutOfView(t.outOfView) // same value: React skips the re-render
@@ -441,7 +452,7 @@ export function LiveSet() {
           className="aspect-[3/4] w-full -scale-x-100 object-cover"
         />
         {phase === 'live' && (
-          <FireCanvas run={run} flare={reps >= target} now={now} target={target} />
+          <FireCanvas run={run} flare={reps >= target} now={now} target={target} pose={poseRef} />
         )}
         <div className="absolute inset-x-0 top-0 flex justify-between p-3">
           <span data-testid="live-timer-camera">{mmss(elapsed)}</span>
@@ -458,7 +469,7 @@ export function LiveSet() {
         <p
           data-testid="rep-count"
           aria-live="polite"
-          className="absolute inset-x-0 bottom-4 text-center font-heading text-7xl font-bold text-primary"
+          className="absolute inset-x-0 bottom-4 text-center font-heading text-7xl font-bold text-primary [paint-order:stroke_fill] [-webkit-text-stroke:10px_var(--color-canvas)]"
         >
           {phase === 'starting' ? '…' : reps}
         </p>

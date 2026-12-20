@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { drawFlames, toBody, type PoseFrame } from './flames'
 import { intensity, type Run } from './run'
 
-interface Particle {
-  x: number
-  y: number
-  vy: number
-  life: number
-  size: number
-}
+/** Enough for crisp edges; more only costs fill time on a phone. */
+const MAX_PIXEL_RATIO = 1.5
+/** Average seconds per frame above which the fire drops to 1× resolution (about 36 fps). */
+const SLOW_FRAME = 0.028
+/** A pose older than this means the person is out of view: move the flames to the bottom edge. */
+const POSE_FRESH_MS = 250
 
 const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -22,8 +22,9 @@ const canDraw = () => {
 }
 
 /**
- * Rep fire (F12). Particles rise from the bottom edge; their number and height grow with the
- * unbroken run and fade after a 4 s pause. `flare` gives a gentle extra burst on the target rep.
+ * Rep fire (F12). Flames climb the person's outline as the unbroken run grows, turn from blue to
+ * gold, and fade after a 4 s pause. `flare` gives one gentle burst on the target rep. The person is
+ * cut out, so their video is never covered. No pose → flames along the bottom edge.
  * No sound, no flashing, no shake. Reduced motion or no canvas → static edge glow that follows the run.
  */
 export function FireCanvas({
@@ -31,11 +32,14 @@ export function FireCanvas({
   flare,
   now,
   target = 8,
+  pose,
 }: {
   run: Run
   flare: boolean
   now: number
   target?: number
+  /** Latest pose, written by the camera loop. A ref, so a new pose doesn't re-render. */
+  pose?: RefObject<PoseFrame | null>
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const runRef = useRef(run)
@@ -54,58 +58,50 @@ export function FireCanvas({
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
-    const parts: Particle[] = []
     let raf = 0
-    let flared = false
-    const frame = () => {
-      const { width, height } = canvas.getBoundingClientRect()
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width
-        canvas.height = height
+    let last = performance.now()
+    let level = 0
+    let onBody = 0
+    let burstAt: number | null = null
+    let average = 1 / 60
+    let maxRatio = MAX_PIXEL_RATIO
+    const frame = (ms: number) => {
+      const dt = Math.min(0.1, (ms - last) / 1000)
+      last = ms
+      average += (dt - average) * 0.03
+      if (average > SLOW_FRAME) maxRatio = 1 // stays there: switching back and forth would show
+      const ratio = Math.min(maxRatio, window.devicePixelRatio || 1)
+      const { clientWidth: width, clientHeight: height } = canvas
+      const pixelW = Math.round(width * ratio)
+      const pixelH = Math.round(height * ratio)
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW
+        canvas.height = pixelH
       }
-      const level = Math.min(1, intensity(runRef.current, Date.now(), targetRef.current))
-      // Target rep: one gentle burst of taller flames (once), not a flash.
-      if (flareRef.current && !flared)
-        for (let i = 0; i < 40; i++)
-          parts.push({
-            x: Math.random() * width,
-            y: height,
-            vy: 2.5 + Math.random() * 3,
-            life: 1,
-            size: 12 + Math.random() * 18,
-          })
-      flared = flareRef.current
-      for (let i = 0; i < Math.round(level * 6); i++)
-        parts.push({
-          x: Math.random() * width,
-          y: height,
-          vy: 1 + Math.random() * 2 * (0.5 + level),
-          life: 1,
-          size: 6 + Math.random() * 14 * level,
-        })
-      ctx.clearRect(0, 0, width, height)
-      ctx.globalCompositeOperation = 'lighter'
-      for (let i = parts.length - 1; i >= 0; i--) {
-        const p = parts[i]!
-        p.y -= p.vy
-        p.life -= 0.012
-        if (p.life <= 0) {
-          parts.splice(i, 1)
-          continue
-        }
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size)
-        g.addColorStop(0, `rgba(255,200,80,${0.5 * p.life})`)
-        g.addColorStop(1, 'rgba(255,107,53,0)')
-        ctx.fillStyle = g
-        ctx.beginPath()
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
-        ctx.fill()
-      }
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      // Ease towards each new level, so size and colour glide instead of jumping on a rep.
+      const goal = Math.min(1, intensity(runRef.current, Date.now(), targetRef.current))
+      level += (goal - level) * Math.min(1, dt * 4)
+      if (!flareRef.current) burstAt = null
+      else burstAt ??= ms
+      const found = pose?.current ?? null
+      const body = found && toBody(found, width, height)
+      const fresh = body !== null && Date.now() - found!.at < POSE_FRESH_MS
+      onBody = Math.max(0, Math.min(1, onBody + (fresh ? dt : -dt) * 4))
+      drawFlames(ctx, {
+        width,
+        height,
+        time: ms / 1000,
+        level,
+        burstMs: burstAt === null ? null : ms - burstAt,
+        body: onBody > 0 ? body : null,
+        onBody,
+      })
       raf = requestAnimationFrame(frame)
     }
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
-  }, [still])
+  }, [still, pose])
 
   if (still) {
     const level = Math.min(1, intensity(run, now, target) + (flare ? 0.2 : 0))
