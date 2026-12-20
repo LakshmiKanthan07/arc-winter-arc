@@ -9,10 +9,10 @@ import { exitDemo, isDemo } from '../demo'
 import { errorText } from '../lib/geo'
 import { clearLocal } from '../lib/todaySets'
 
-/** Settings (spec §8, F17): setup, remove face, delete all data, sign out. */
+/** Settings (spec §8, F17): account, setup, remove face, delete all data, sign out. */
 export function Settings() {
   const api = useApi()
-  const { service, setUser } = useAuth()
+  const { service, user, setUser } = useAuth()
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState<'face' | 'all' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -60,6 +60,21 @@ export function Settings() {
   return (
     <section className="flex flex-col gap-4 p-4">
       <h1 className="stat text-5xl">Settings</h1>
+
+      <article className="rounded-xl bg-surface p-4" data-testid="account-card">
+        <h2 className="font-semibold">Account</h2>
+        <AsyncView load={api.getProfile}>
+          {(profile) => (
+            <p className="stat mt-2 text-3xl wrap-anywhere" data-testid="account-name">
+              {profile.name}
+            </p>
+          )}
+        </AsyncView>
+        {/* The email comes from sign-in, so it shows even if the profile can't load. */}
+        <p className="mt-1 text-sm break-all text-muted" data-testid="account-email">
+          {user?.email}
+        </p>
+      </article>
 
       <Link
         to="/setup"

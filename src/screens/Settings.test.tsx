@@ -7,6 +7,13 @@ import { renderAt } from '../test-utils'
 
 afterEach(cleanup)
 
+test('shows the signed-in email at once and the profile name when it loads', async () => {
+  const api = mockClient({ delayMs: 0, demoName: 'Asha' })
+  renderAt('/settings', api, { email: 'asha@example.com', onboarded: true })
+  expect(screen.getByTestId('account-email').textContent).toBe('asha@example.com')
+  expect((await screen.findByTestId('account-name')).textContent).toBe('Asha')
+})
+
 test('delete all asks for confirmation, calls DELETE /me, then signs out', async () => {
   const api = mockClient({ delayMs: 0 })
   const del = vi.spyOn(api, 'deleteMe')
@@ -56,10 +63,11 @@ test('the profile load shows loading, then an error with retry', async () => {
   const api = mockClient({ delayMs: 0 })
   api.getProfile = () => Promise.reject(new Error('Network down'))
   renderAt('/settings', api)
-  // Three profile-backed cards (plan, About you, face): each shows its own loading and error.
-  expect(screen.getAllByTestId('loading')).toHaveLength(3)
+  // Four profile-backed cards (account, plan, About you, face), each with its own loading and error.
+  expect(screen.getAllByTestId('loading')).toHaveLength(4)
   const alerts = await screen.findAllByRole('alert')
-  expect(alerts).toHaveLength(3)
+  expect(alerts).toHaveLength(4)
+  expect(screen.getByTestId('account-email').textContent).toBe('a@b.co') // not from the API
   for (const a of alerts) expect(a.textContent).toMatch(/Network down/)
 })
 
