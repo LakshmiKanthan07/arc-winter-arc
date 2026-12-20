@@ -200,7 +200,7 @@ export const makeProfileHandler = (
 
     // §6.9: the first plan starts today; any later change starts next Monday and replaces a pending one.
     'PUT /goals': async ({ userId, event }) => {
-      const { plan, dailyGoal, ...input } = parseBody(event, GoalInput)
+      const input = parseBody(event, GoalInput)
       const profile = await repo.getProfile(userId)
       if (!profile) throw profileRequired()
       const today = localDate(profile.timezone, now())
@@ -210,9 +210,7 @@ export const makeProfileHandler = (
         userId,
         effectiveFrom: started ? nextMonday(today) : today,
         ...input,
-        // The schema guarantees plan or dailyGoal; with a plan, the server derives dailyGoal.
-        dailyGoal: plan ? plannedSets(plan) : dailyGoal!,
-        ...(plan && { plan }),
+        dailyGoal: plannedSets(input.plan),
       }
       if (started) await repo.putPendingGoal(goal, today)
       else {
