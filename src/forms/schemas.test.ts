@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { parsePlan } from '../lib/plan'
 import { combineReason, groupJoinSchema, logSchema, onboardingSchema } from './schemas'
 
 const okLog = { status: 'done', sleep: 7 }
@@ -35,8 +36,41 @@ test('combineReason keeps the preset and caps at 200 chars', () => {
 // Drift guard: the friendly form schemas must never accept what the server's inputs reject.
 test('valid form values are valid shared inputs', async () => {
   const shared = await import('../../shared/types')
-  // shortcut: the SessionInput/GoalInput drift checks come back once data-dynamo's §6.9 shared
-  // types land (no energy/motivation, Goal.plan); src/lib/plan.test.ts covers the plan limits.
+  const log = logSchema.parse({
+    status: 'shorter',
+    sleep: 14,
+    reasonPreset: 'pain_injury',
+    reason: 'x'.repeat(200),
+  })
+  const { reasonPreset, reason, ...rest } = log
+  const set = {
+    exercise: 'squat',
+    reps: 12,
+    durationSec: 0,
+    restSec: 0,
+    corrected: false,
+    method: 'manual',
+  }
+  const session = {
+    ...rest,
+    reason: combineReason(reasonPreset, reason),
+    date: '2026-12-18',
+    durationSec: 0,
+    method: 'manual',
+    sets: [set],
+  }
+  expect(shared.SessionInput.safeParse(session).success).toBe(true)
+  // §6.9 plan at the editor's limits, sent without dailyGoal.
+  const plan = parsePlan({
+    weeklyGoal: '2',
+    trainingDays: [0, 6],
+    items: [
+      { exercise: 'squat', on: true, sets: '10', reps: '100' },
+      { exercise: 'pushup', on: true, sets: '1', reps: '1' },
+      { exercise: 'curl', on: true, sets: '3', reps: '12' },
+    ],
+  })
+  expect(plan.ok && shared.GoalInput.safeParse(plan.value).success).toBe(true)
   expect(
     shared.ProfileInput.safeParse({
       name: onboardingSchema.parse({ name: 'Asha' }).name,

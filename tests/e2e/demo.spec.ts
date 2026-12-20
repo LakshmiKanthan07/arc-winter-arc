@@ -113,17 +113,19 @@ test.describe('spec §14 demo', () => {
         await page.locator('label', { has: page.getByTestId('log-status-done') }).click()
         await expect(page.getByTestId('log-status-done')).toBeChecked()
         await page.getByTestId('log-submit').click()
-        const row = page.getByTestId('log-saved').locator('[data-testid="set-row"]')
-        await expect(row).toHaveCount(1)
-        await expect(row).toHaveAttribute('data-verified', 'true')
-        await expect(row).toContainText(/verified/i)
+        // §6.9: the camera set fills one of the 8 planned rows; the other 7 are saved as manual sets.
+        const saved = page.getByTestId('log-saved')
+        await expect(saved.getByTestId('set-row')).toHaveCount(8)
+        const verified = saved.locator('[data-testid="set-row"][data-verified="true"]')
+        await expect(verified).toHaveCount(1)
+        await expect(verified).toContainText(/✓ verified/i)
       })
       await test.step('6. teammate takes the phone → face check fails, set saved unverified', async () => {
         await cameraSet(page, 2, true)
         // Today's session exists now, so this set posts straight away and the log loads it.
         await page.getByTestId('nav-log').click()
         const rows = page.getByTestId('set-row')
-        await expect(rows).toHaveCount(2)
+        await expect(rows).toHaveCount(9) // the 8 from step 5 + this one
         await expect(rows.filter({ hasText: /didn’t match/i })).toHaveAttribute(
           'data-verified',
           'false',
