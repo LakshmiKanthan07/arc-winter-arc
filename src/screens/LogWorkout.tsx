@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { useApi } from '../api/context'
 import type { Exercise, Method, Profile, Session, SetInput, WorkoutSet } from '../api/types'
 import { SetList } from '../components/SetList'
@@ -62,8 +62,9 @@ export function LogWorkout() {
   const plan = profile && profile !== 'error' ? (profile.currentGoal?.plan ?? []) : []
   const [rows, setRows] = useState<LogRow[]>([])
   // Build rows once both the plan and the saved sets are in, so a late load never wipes edits.
+  // Layout effect: rows must be in place before a tap on Save, or queued sets would be dropped.
   const ready = profile !== null && sessions !== null
-  useEffect(
+  useLayoutEffect(
     () => {
       if (ready) setRows(logRows(plan, existing?.sets ?? [], daySets))
     },

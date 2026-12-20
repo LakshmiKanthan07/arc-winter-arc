@@ -61,6 +61,28 @@ test('saving before the plan and sessions load still sends queued sets; the late
   expect(screen.getAllByTestId('log-row-curl')).toHaveLength(1)
 })
 
+test('saving the instant loading ends still sends queued sets', async () => {
+  const api = mockClient({ delayMs: 0 })
+  const post = vi.spyOn(api, 'postSession')
+  await addSet(api, localDate(), squat)
+  let release!: () => void
+  const gate = new Promise<never[]>((r) => (release = () => r([])))
+  api.getSessions = () => gate
+  renderAt('/log', api)
+  expect(await screen.findByTestId('plan-loading')).toBeTruthy()
+  fireEvent.click(screen.getByTestId('log-status-done'))
+  // Runs right after the commit that shows the plan, before passive effects.
+  const seen = new MutationObserver(() => {
+    if (screen.queryByTestId('plan-loading')) return
+    seen.disconnect()
+    screen.getByTestId('log-submit').click()
+  })
+  seen.observe(document.body, { childList: true, subtree: true })
+  release()
+  await screen.findByTestId('log-saved')
+  expect(post.mock.calls[0]![0].sets).toEqual([squat])
+})
+
 test('after the log exists, a new set is posted with the saved check-in, not defaults', async () => {
   const api = mockClient({ delayMs: 0 })
   const today = localDate()
