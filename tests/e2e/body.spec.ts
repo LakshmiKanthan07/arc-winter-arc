@@ -23,7 +23,6 @@ test.describe('body details (§6.8)', () => {
     await page.getByText('Advanced', { exact: true }).click()
     await page.getByTestId('body-save').click()
     await expect(page.getByTestId('setup-screen')).toBeVisible()
-    await page.getByTestId('consent-face-skip').click()
     await page.getByTestId('setup-done').click()
     await page.getByRole('link', { name: 'Start workout' }).click()
     // §6.9: squats are in the plan (beginner start, 8); curls aren't, so the advanced level's 15.

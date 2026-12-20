@@ -85,13 +85,12 @@ type BaseProfile = Omit<ProfileInput, keyof BodyFields>
 /** PUT /profile body: the base fields, plus any body fields to change (omitted = kept, null = cleared). */
 export type ProfileUpdate = BaseProfile & Partial<BodyFields>
 
-/** GET/PUT /profile response. Raw gym coordinates and faceId are never returned. */
+/** GET/PUT /profile response. Raw gym coordinates are never returned. */
 export interface Profile extends BaseProfile, Partial<BodyFields> {
   /** Server-computed; null without height and weight, or under 18. */
   bmi?: number | null
   gymSaved: boolean
   gymRadiusM: number
-  faceEnrolled: boolean
   createdAt: string
   /** §6.9: the plan in effect today, and a saved change that starts next Monday. */
   currentGoal?: Plan | null
@@ -110,15 +109,6 @@ export interface CheckIn {
   weather: { status: 'ok' | 'unknown' | 'skipped'; feelsLikeC: number | null; rain: boolean | null }
   points: number
   breakdown: { base: number; cold: number; early: number; rain: number; cappedOut: boolean }
-}
-
-/** POST /face/verify response (contract v1.5). Always 200, even when the check fails. */
-export interface FaceCheck {
-  faceCheckId: string
-  passed: boolean
-  reason: 'liveness_failed' | 'face_mismatch' | 'no_face_enrolled' | 'check_error' | null
-  /** Local date the check counts for: only on sets of that day's session. */
-  validOn: string
 }
 
 /** GET /insights response. All values are rule outputs, not AI. */

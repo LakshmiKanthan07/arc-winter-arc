@@ -5,8 +5,7 @@ import { demoClient } from './demo'
 const DAY = '2026-12-17'
 
 test('§14 demo flow on the sample dataset: risk, accept, cold check-in, verified set, leaderboard', async () => {
-  let teammate = false
-  const api = demoClient({ delayMs: 0, today: () => DAY, faceMismatch: () => teammate })
+  const api = demoClient({ delayMs: 0, today: () => DAY })
 
   // Step 2: high risk with transparent reasons and one suggestion.
   const ins = await api.getInsights()
@@ -35,33 +34,36 @@ test('§14 demo flow on the sample dataset: risk, accept, cold check-in, verifie
   expect(before.entries.map((e) => e.displayName)).toHaveLength(4)
   expect(before.entries.find((e) => e.isMe)!.determinationScore).toBe(0)
 
-  // Step 5: owner's face check passes, the camera set is verified.
-  const own = await api.verifyFace({ kind: 'still', imageBase64: 'x' })
-  const set = { exercise: 'squat' as const, reps: 3, durationSec: 20, restSec: 0, corrected: false }
+  // Step 5: a camera-counted set with one person in view is verified.
+  const set = {
+    exercise: 'squat' as const,
+    reps: 3,
+    durationSec: 20,
+    restSec: 0,
+    corrected: false,
+    method: 'camera' as const,
+  }
   const s1 = await api.postSession({
     date: DAY,
     status: 'done',
     sleep: 7,
     durationSec: 20,
     method: 'camera',
-    sets: [{ ...set, method: 'camera', faceCheckId: own.faceCheckId }],
+    sets: [set],
   })
   expect(s1.sets[0]).toMatchObject({ verified: true })
 
-  // Step 6: teammate's face check fails, their set is saved unverified.
-  teammate = true
-  const other = await api.verifyFace({ kind: 'still', imageBase64: 'x' })
-  expect(other).toMatchObject({ passed: false, reason: 'face_mismatch' })
+  // Step 6: a teammate steps into view, so that set is saved unverified.
   const s2 = await api.postSession({
     date: DAY,
     status: 'done',
     sleep: 7,
     durationSec: 40,
     method: 'camera',
-    sets: [{ ...set, method: 'camera', faceCheckId: other.faceCheckId }],
+    sets: [{ ...set, trackingIssue: 'second_person' }],
   })
   expect(s2.sets.map((x) => x.verified)).toEqual([true, false])
-  expect(s2.sets[1]).toMatchObject({ unverifiedReason: 'face_mismatch' })
+  expect(s2.sets[1]).toMatchObject({ unverifiedReason: 'second_person' })
 
   // Step 7: the leaderboard updates: today's check-in now counts (a verified set that day).
   const now = await api.getLeaderboard(DEMO_GROUP_ID, 'determination')
@@ -137,4 +139,19 @@ test('demo Arjun has §6.8 body details, a BMI and weekly weigh-ins (private, ow
     await api.getLeaderboard((await api.listGroups())[0]!.groupId, 'streak'),
   )
   expect(board).not.toMatch(/weight|height|birthYear|fitness|bmi/i)
+})
+
+test('done and shorter need a camera set that day; a saved one counts, and skipped needs none', async () => {
+  const api = demoClient({ delayMs: 0, today: () => DAY })
+  const log = { date: DAY, sleep: 7, durationSec: 0, method: 'camera' as const, sets: [] }
+  for (const status of ['done', 'shorter'] as const)
+    await expect(api.postSession({ ...log, status })).rejects.toMatchObject({
+      status: 400,
+      code: 'camera_set_required',
+    })
+  await api.postSession({ ...log, status: 'skipped' })
+  // A day in the sample dataset that already has camera sets can be updated without new ones.
+  const done = (await api.getSessions()).find((x) => x.sets.length > 0)!
+  const again = await api.postSession({ ...log, date: done.date, status: 'shorter' })
+  expect(again.sets).toHaveLength(done.sets.length)
 })

@@ -56,13 +56,12 @@ test.describe('onboarding (F2)', () => {
     })
   }
 
-  test('location and face consent can both be skipped', async ({ page }) => {
+  test('location consent can be skipped', async ({ page }) => {
     await page.getByTestId('weekly-goal').fill('1')
     await page.getByTestId('onboarding-submit').click()
     await page.getByTestId('about-you-skip').click() // optional §6.8 step
     await expect(page.getByTestId('setup-screen')).toBeVisible()
     await page.getByTestId('consent-location-skip').click()
-    await page.getByTestId('consent-face-skip').click()
     await page.getByTestId('setup-done').click()
     await expect(page.getByTestId('home-screen')).toBeVisible()
   })

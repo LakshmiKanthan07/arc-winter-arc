@@ -49,14 +49,14 @@ test('valid form values are valid shared inputs', async () => {
     durationSec: 0,
     restSec: 0,
     corrected: false,
-    method: 'manual',
+    method: 'camera',
   }
   const session = {
     ...rest,
     reason: combineReason(reasonPreset, reason),
     date: '2026-12-18',
     durationSec: 0,
-    method: 'manual',
+    method: 'camera',
     sets: [set],
   }
   expect(shared.SessionInput.safeParse(session).success).toBe(true)
@@ -77,7 +77,6 @@ test('valid form values are valid shared inputs', async () => {
       trainingDays: [0, 6],
       timezone: 'Asia/Kolkata',
       locationConsent: false,
-      faceConsent: false,
     }).success,
   ).toBe(true)
   const join = groupJoinSchema.parse({ inviteCode: ' wntr26 ', displayName: 'Asha' })

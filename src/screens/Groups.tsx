@@ -191,7 +191,7 @@ const TABS: {
     num: (e) => e.determinationScore,
     value: (e) => `${e.determinationScore}`,
     unit: 'pts',
-    rule: 'Gym check-ins this week, with cold and early bonuses. Only check-ins with a face-verified set that day count here.',
+    rule: 'Gym check-ins this week, with cold and early bonuses. Only check-ins with a camera-verified set that day count here.',
   },
 ]
 

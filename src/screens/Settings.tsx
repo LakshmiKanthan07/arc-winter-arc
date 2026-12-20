@@ -9,16 +9,14 @@ import { exitDemo, isDemo } from '../demo'
 import { errorText } from '../lib/geo'
 import { clearLocal } from '../lib/todaySets'
 
-/** Settings (spec §8, F17): account, setup, remove face, delete all data, sign out. */
+/** Settings (spec §8, F17): account, setup, delete all data, sign out. */
 export function Settings() {
   const api = useApi()
   const { service, user, setUser } = useAuth()
   const navigate = useNavigate()
-  const [confirm, setConfirm] = useState<'face' | 'all' | null>(null)
+  const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  // Set after a removal so the block updates without reloading the profile.
-  const [faceRemoved, setFaceRemoved] = useState(false)
 
   async function act(fn: () => Promise<void>, done: string) {
     setBusy(true)
@@ -30,15 +28,9 @@ export function Settings() {
       setMsg(errorText(e))
     } finally {
       setBusy(false)
-      setConfirm(null)
+      setConfirm(false)
     }
   }
-
-  const removeFace = () =>
-    act(async () => {
-      await api.deleteFace()
-      setFaceRemoved(true)
-    }, 'Your face was removed. Sets will now show as unverified.')
 
   const deleteAll = () =>
     act(async () => {
@@ -81,9 +73,9 @@ export function Settings() {
         data-testid="settings-setup"
         className="rounded-xl bg-surface p-4 font-semibold"
       >
-        Location and face setup
+        Gym location
         <span className="block text-sm font-normal text-muted">
-          Reset your gym location, or turn either opt-in on or off
+          Reset your gym, or turn location on or off
         </span>
       </Link>
 
@@ -91,45 +83,14 @@ export function Settings() {
 
       <AboutYouCard />
 
-      <AsyncView load={api.getProfile}>
-        {(profile) =>
-          profile.faceEnrolled && !faceRemoved ? (
-            <Danger
-              title="Remove my face"
-              body="Deletes your face data from Amazon Rekognition. You can enrol again later."
-              confirmText="Yes, remove my face"
-              open={confirm === 'face'}
-              busy={busy}
-              onAsk={() => setConfirm('face')}
-              onCancel={() => setConfirm(null)}
-              onConfirm={removeFace}
-              testId="remove-face"
-            />
-          ) : (
-            <article className="rounded-xl bg-surface p-4" data-testid="face-not-enrolled">
-              <h2 className="font-semibold">No face enrolled</h2>
-              <p className="mt-1 text-sm text-muted">
-                ARC holds no face data for you. Your sets show as unverified.
-              </p>
-              <Link
-                to="/setup"
-                className="mt-2 inline-block min-h-11 py-2 font-semibold text-primary"
-              >
-                Enrol your face in Setup
-              </Link>
-            </article>
-          )
-        }
-      </AsyncView>
-
       <Danger
         title="Delete all my data"
-        body="Deletes your profile, body details and weight log, goals, workouts, check-ins, suggestions, group memberships, enrolled face and account. This can’t be undone."
+        body="Deletes your profile, body details and weight log, goals, workouts, check-ins, suggestions, group memberships and account. This can’t be undone."
         confirmText="Yes, delete everything"
-        open={confirm === 'all'}
+        open={confirm}
         busy={busy}
-        onAsk={() => setConfirm('all')}
-        onCancel={() => setConfirm(null)}
+        onAsk={() => setConfirm(true)}
+        onCancel={() => setConfirm(false)}
         onConfirm={deleteAll}
         testId="delete-all"
       />

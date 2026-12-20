@@ -21,6 +21,3 @@ export function exitDemo() {
 }
 
 export const DEMO_NAME = 'Sample: Arjun'
-
-/** Presenter controls. `teammate`: someone else holds the phone, so mock face checks fail (§14 step 6). */
-export const demoControls = { teammate: false }

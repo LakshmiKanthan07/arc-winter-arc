@@ -5,12 +5,6 @@ const EXERCISE_LABEL = { squat: 'Squats', pushup: 'Push-ups', curl: 'Curls' } as
 const REASON: Record<UnverifiedReason, string> = {
   tracking_lost: 'tracking was lost',
   second_person: 'someone else was in view',
-  face_mismatch: 'the face didn’t match',
-  liveness_failed: 'the face check failed',
-  no_face_enrolled: 'no face enrolled',
-  check_error: 'the face check couldn’t run',
-  no_consent: 'face checks are off',
-  check_reused: 'the face check was used for another set',
 }
 
 /**
@@ -37,7 +31,8 @@ export function SetList({ saved, pending = [] }: { saved: WorkoutSet[]; pending?
             </span>
           ) : x.method === 'camera' ? (
             <span className="text-right text-muted">
-              Unverified: {REASON[x.unverifiedReason ?? 'check_error']}
+              {/* Older sets may carry no reason, or one no longer used. */}
+              Unverified{x.unverifiedReason && `: ${REASON[x.unverifiedReason] ?? 'older check'}`}
             </span>
           ) : (
             <span className="text-muted">{x.method === 'timer' ? 'Timer' : 'Manual'}</span>
@@ -52,8 +47,8 @@ export function SetList({ saved, pending = [] }: { saved: WorkoutSet[]; pending?
           className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-muted/60 p-2"
         >
           <span>
-            {EXERCISE_LABEL[x.exercise]}: {x.reps} reps ({x.method}
-            {x.corrected ? ', corrected' : ''})
+            {EXERCISE_LABEL[x.exercise]}: {x.reps} reps
+            {x.corrected ? ' (corrected)' : ''}
           </span>
           <span className="text-muted">Checked when you save</span>
         </li>

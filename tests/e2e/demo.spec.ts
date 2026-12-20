@@ -1,14 +1,14 @@
 import { expect, test, type Page } from '../fixtures/test'
 import { logInToHome, openSetup, requireScreens } from '../fixtures/app'
 import { POSITIONS } from '../fixtures/geolocation'
-import { grantCamera, grantGeolocation } from '../fixtures/permissions'
+import { grantCamera, grantGeolocation, stubCamera } from '../fixtures/permissions'
 import { cachePoseAssets } from '../fixtures/pose-cache'
 
 // Spec §14 demo, end to end. The `demo-video` project (playwright.config.ts) runs this file with
 // video on and slowMo to record the backup demo video (§14 step 8; docs/test-plan.md says where it lands).
 //
 // The full walk uses frontend-ui's `?demo=1` mode: it signs in as "Sample: Arjun" on the mock adapter,
-// with location and face opted in, gym saved and the sample group joined. In demo mode only, the R key
+// with location opted in, gym saved and the sample group joined. In demo mode only, the R key
 // counts a rep, because the fake camera shows no person. It self-unlocks once demo mode is on the build.
 // The first camera set needs the pose model from the CDN, so run with network access.
 const PRIVATE = /risk|reason|sleep|motivation|energy|missed/i
@@ -53,21 +53,18 @@ async function checkLeaderboard(page: Page) {
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(4)
   await expect(board).toContainText('(you)')
   await expect(board).not.toContainText(PRIVATE)
-  await expect(page.getByText(/face-verified/i).first()).toBeVisible()
+  await expect(page.getByText(/camera-verified/i).first()).toBeVisible()
 }
 
 /** Live set in demo mode: R counts reps (fake camera), then save. */
-async function cameraSet(page: Page, reps: number, teammate: boolean) {
+async function cameraSet(page: Page, reps: number, issue: 'none' | 'second_person' = 'none') {
   await page.getByTestId('nav-home').click()
   await page.getByRole('link', { name: 'Start workout' }).click()
   await page.getByTestId('exercise-squat').click()
   await page.getByTestId('target-reps').fill(String(reps))
-  if (teammate) await page.getByTestId('demo-teammate').check()
   await page.getByTestId('start-camera').click()
-  // Liveness runs first on the day's first camera set and completes on its own in demo mode.
-  await expect(page.getByTestId('face-badge')).toHaveAttribute('data-passed', String(!teammate), {
-    timeout: 90_000,
-  })
+  // The first camera set downloads the pose model.
+  await expect(page.getByTestId('finish-set')).toBeVisible({ timeout: 90_000 })
   const count = page.getByTestId('rep-count')
   await expect(count).toHaveText('0')
   // The R listener attaches just after the live phase renders: retry the first rep until it counts.
@@ -81,12 +78,17 @@ async function cameraSet(page: Page, reps: number, teammate: boolean) {
   }
   await expect(page.getByTestId('target-reached')).toBeVisible()
   await page.getByTestId('finish-set').click()
+  await expect(page.getByTestId('set-verdict')).toHaveAttribute('data-issue', issue)
   await page.getByTestId('save-set').click()
   await expect(page.getByText(/set (added to today’s log|saved on this phone)/i)).toBeVisible()
 }
 
 test.describe('spec §14 demo', () => {
-  test('demo mode walk, steps 1–7 (the backup video)', async ({ page, context, browserName }) => {
+  test('demo mode walk, steps 1–5 and 7 (the backup video)', async ({
+    page,
+    context,
+    browserName,
+  }) => {
     test.fixme(!(await enterDemo(page)), 'frontend-ui ?demo=1 mode not on this build yet')
     test.setTimeout(180_000) // the pose model downloads from the CDN on the first camera set
     await grantGeolocation(context, POSITIONS.inside149m)
@@ -103,39 +105,30 @@ test.describe('spec §14 demo', () => {
     if (browserName === 'chromium') {
       await grantCamera(context)
       await cachePoseAssets(page)
-      await test.step('5. face check passes, live squats hit a low target, logged as verified', async () => {
-        await cameraSet(page, 3, false)
+      await test.step('5. live squats hit a low target, logged as verified', async () => {
+        await cameraSet(page, 3)
         // No session yet today, so the set waits on the phone until the day's log is saved.
         await page.getByTestId('nav-log').click()
+        await expect(page.getByTestId('log-progress-squat')).toHaveText(
+          'Squats: 1 of 3 sets recorded',
+        )
         await expect(page.locator('[data-testid="set-row"][data-verified="pending"]')).toHaveCount(
           1,
         )
         await page.locator('label', { has: page.getByTestId('log-status-done') }).click()
         await expect(page.getByTestId('log-status-done')).toBeChecked()
         await page.getByTestId('log-submit').click()
-        // §6.9: the camera set fills one of the 8 planned rows; the other 7 are saved as manual sets.
+        // Only the set the camera counted is saved, never the rest of the plan.
         const saved = page.getByTestId('log-saved')
-        await expect(saved.getByTestId('set-row')).toHaveCount(8)
+        await expect(saved.getByTestId('set-row')).toHaveCount(1)
         const verified = saved.locator('[data-testid="set-row"][data-verified="true"]')
         await expect(verified).toHaveCount(1)
         await expect(verified).toContainText(/✓ verified/i)
       })
-      await test.step('6. teammate takes the phone → face check fails, set saved unverified', async () => {
-        await cameraSet(page, 2, true)
-        // Today's session exists now, so this set posts straight away and the log loads it.
-        await page.getByTestId('nav-log').click()
-        const rows = page.getByTestId('set-row')
-        await expect(rows).toHaveCount(9) // the 8 from step 5 + this one
-        await expect(rows.filter({ hasText: /didn’t match/i })).toHaveAttribute(
-          'data-verified',
-          'false',
-        )
-        await expect(page.locator('[data-testid="set-row"][data-verified="true"]')).toHaveCount(1)
-      })
     } else {
       test.info().annotations.push({
         type: 'skipped steps',
-        description: '5–6 need the fake camera device (Chromium only)',
+        description: '5 needs the fake camera device (Chromium only)',
       })
     }
 
@@ -144,6 +137,19 @@ test.describe('spec §14 demo', () => {
       await page.getByRole('link', { name: /Winter Arc Crew/ }).click()
       await checkLeaderboard(page)
     })
+  })
+
+  test('step 6: a teammate steps into view → the set is saved unverified', async ({ page }) => {
+    await stubCamera(page, 2)
+    test.fixme(!(await enterDemo(page)), 'frontend-ui ?demo=1 mode not on this build yet')
+    await cameraSet(page, 2, 'second_person')
+    await page.getByTestId('nav-log').click()
+    await page.locator('label', { has: page.getByTestId('log-status-done') }).click()
+    await page.getByTestId('log-submit').click()
+    const row = page.getByTestId('log-saved').getByTestId('set-row')
+    await expect(row).toHaveCount(1)
+    await expect(row).toHaveAttribute('data-verified', 'false')
+    await expect(row).toContainText(/unverified: someone else was in view/i)
   })
 
   test('mock adapter (no demo mode), steps 1–4 and 7', async ({ page, context }) => {

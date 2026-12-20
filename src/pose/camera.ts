@@ -38,14 +38,3 @@ export async function startCamera(video: HTMLVideoElement): Promise<MediaStream>
 export function stopCamera(stream: MediaStream | null) {
   stream?.getTracks().forEach((t) => t.stop())
 }
-
-/** One downscaled JPEG still for POST /face/verify (≤ 1 MB). The only frame that leaves the device. */
-export function captureStill(video: HTMLVideoElement, width = 480): string | null {
-  if (!video.videoWidth) return null
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = Math.round((video.videoHeight / video.videoWidth) * width)
-  canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
-  const b64 = canvas.toDataURL('image/jpeg', 0.8).split(',')[1] ?? ''
-  return b64.length > 0 && b64.length <= Math.ceil((1024 * 1024 * 4) / 3) ? b64 : null
-}

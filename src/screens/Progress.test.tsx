@@ -18,7 +18,6 @@ const session = (date: string, reps: number, status: Session['status'] = 'done')
   sleep: 7,
   durationSec: 0,
   method: 'manual',
-  livenessPassed: false,
   sets: [
     {
       setId: date,

@@ -3,7 +3,10 @@ import { shortDate } from './progress'
 
 export const BADGE_TEXT: Record<BadgeId, { name: string; how: string }> = {
   first_session: { name: 'First session', how: 'Log your first workout.' },
-  first_verified_set: { name: 'Verified set', how: 'Finish a camera set checked by your face.' },
+  first_verified_set: {
+    name: 'Verified set',
+    how: 'Save a set counted by the camera, with only you in view.',
+  },
   first_cold_checkin: { name: 'Cold start', how: 'Check in at the gym when it feels below 10 °C.' },
   four_week_streak: {
     name: 'Four-week streak',
@@ -28,7 +31,7 @@ export function recapRows(r: SeasonRecap): [string, string][] {
     ['Best streak', plural(r.bestStreak, 'day')],
     ['Current streak', plural(r.currentStreak, 'day')],
     ['Reps', String(r.reps)],
-    ['Face-verified sets', String(r.verifiedSets)],
+    ['Verified sets', String(r.verifiedSets)],
     ['Best set', r.bestSet ? `${r.bestSet.reps} ${EXERCISE[r.bestSet.exercise]}` : 'None yet'],
     ['Gym check-ins', String(r.checkIns)],
     ['Determination points', String(r.determinationPoints)],
