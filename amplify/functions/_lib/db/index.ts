@@ -103,7 +103,12 @@ export async function putSession(session: Session, previous?: Session): Promise<
 
 export async function getSession(userId: string, date: string): Promise<Session | undefined> {
   const out = await doc.send(
-    new GetCommand({ TableName: tableName(), Key: keys.session(userId, date) }),
+    // Consistent: after a SessionConflictError the caller re-reads at once and must see the winner.
+    new GetCommand({
+      TableName: tableName(),
+      Key: keys.session(userId, date),
+      ConsistentRead: true,
+    }),
   )
   return out.Item ? strip<Session>(out.Item) : undefined
 }

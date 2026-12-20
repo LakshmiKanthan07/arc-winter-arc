@@ -133,6 +133,7 @@ describe('sessions', () => {
   it('getSession returns undefined when missing', async () => {
     ddb.on(GetCommand).resolves({})
     expect(await getSession('u1', '2026-12-17')).toBeUndefined()
+    expect(ddb.commandCalls(GetCommand)[0].args[0].input.ConsistentRead).toBe(true)
   })
 
   it('listSessions follows pagination and uses an inclusive date range', async () => {
