@@ -22,18 +22,18 @@ describe('rekognitionFaceService (SDK mocked)', () => {
     rk.on(CreateFaceLivenessSessionCommand).resolves({ SessionId: 'sess-1' })
     expect(await svc().createLivenessSession()).toBe('sess-1')
   })
-  it('liveness passes only on SUCCEEDED with confidence ≥ 90', async () => {
+  it('liveness passes only on SUCCEEDED with confidence ≥ 70', async () => {
     rk.on(GetFaceLivenessSessionResultsCommand).resolves({
       SessionId: 's',
       Status: 'SUCCEEDED',
-      Confidence: 90,
+      Confidence: 70,
       ReferenceImage: { Bytes: img },
     })
     expect(await svc().livenessResult('s')).toEqual({ live: true, referenceImage: img })
     rk.on(GetFaceLivenessSessionResultsCommand).resolves({
       SessionId: 's',
       Status: 'SUCCEEDED',
-      Confidence: 89.9,
+      Confidence: 69.9,
     })
     expect((await svc().livenessResult('s')).live).toBe(false)
     rk.on(GetFaceLivenessSessionResultsCommand).resolves({
