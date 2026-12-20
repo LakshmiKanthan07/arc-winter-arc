@@ -4,8 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 import basicSsl from '@vitejs/plugin-basic-ssl'
 import { defineConfig } from 'vite'
 
-// Phone testing: HTTPS=1 serves a self-signed HTTPS dev server on the LAN, because camera,
-// location and liveness need a secure context. Off by default (plain localhost is secure already).
+// Phone testing: HTTPS=1 serves a self-signed HTTPS dev server on the LAN, because camera and
+// location need a secure context. Off by default (plain localhost is secure already).
 const https = process.env.HTTPS === '1'
 
 export default defineConfig({

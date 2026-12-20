@@ -1,6 +1,6 @@
 # Amplify Hosting response headers (QA R11-7). Applied to the app with
 # `aws amplify update-app --custom-headers` for manual deploys; Git-connected builds read this file.
-# CSP is limited to directives that can't break MediaPipe, Liveness or Cognito; a full
+# CSP is limited to directives that can't break MediaPipe or Cognito; a full
 # default-src policy needs a Report-Only trial first.
 customHeaders:
   - pattern: '**'
