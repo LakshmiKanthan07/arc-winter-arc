@@ -2,7 +2,7 @@
 
 AWS deployment is the **last** step, after testing and the security review. Deploy to **your own sandbox** first, and never point any tool at production data.
 
-Everything is defined in `amplify/`: Cognito, the HTTP API, 6 Lambdas, the DynamoDB table, the Rekognition collection and IAM. Nothing is created by hand in the console. `amplify/backend.synth.test.ts` already synthesises the whole backend without credentials in `npm test`, so CDK errors show up before you deploy.
+Everything is defined in `amplify/`: Cognito, the HTTP API, 5 Lambdas, the DynamoDB table and IAM. Nothing is created by hand in the console. `amplify/backend.synth.test.ts` already synthesises the whole backend without credentials in `npm test`, so CDK errors show up before you deploy.
 
 Commands are PowerShell, run from the repo root. Tick each box as you go.
 
@@ -18,7 +18,7 @@ Commands are PowerShell, run from the repo root. Tick each box as you go.
   ```
   When asked for the default region, enter the one you pick in the next step. Output format: `json`.
   (If your account uses IAM Identity Center, run `aws configure sso --profile arc-dev` instead.)
-- [ ] **Pick the region.** It must support **Rekognition Face Liveness**. Check the AWS regional services list before choosing. `us-east-1` supports it. For India (latency or DPDP data residency), use `ap-south-1` only after confirming Face Liveness is listed there. All of ARC goes in this one region.
+- [ ] **Pick the region.** The live deployment uses `us-east-1`. All of ARC goes in one region.
 - [ ] **Check the profile works** (prints your account number):
   ```powershell
   aws sts get-caller-identity --profile arc-dev --query Account --output text
@@ -45,7 +45,7 @@ Commands are PowerShell, run from the repo root. Tick each box as you go.
   ```powershell
   $o = Get-Content amplify_outputs.json | ConvertFrom-Json; $env:AWS_PROFILE = "arc-dev"; $env:AWS_REGION = $o.auth.aws_region; $o.custom
   ```
-  You should see `API.arcApi.endpoint`, `arcTable` and `arcFaceCollection`.
+  You should see `API.arcApi.endpoint` and `arcTable`.
 - [ ] **Auth check.** With no token, the API must answer **401**:
   ```powershell
   curl.exe -s -o NUL -w "%{http_code}`n" "$($o.custom.API.arcApi.endpoint)profile"
@@ -69,18 +69,14 @@ Commands are PowerShell, run from the repo root. Tick each box as you go.
   `--reset` first clears that user's own records. Leave it off to add to existing data. Add a date (`2026-12-20`) to seed relative to the demo day; the default is today in Asia/Kolkata. (`--user` landed on `agent/data` as e006365; if `main` doesn't have it yet, merge that first.)
 - [ ] Reload the app: Home shows the streak, risk and a suggestion; the Group tab shows the demo leaderboard.
 
-## D. Smoke test (≈10 min, on a phone over HTTPS for camera/location/liveness)
+## D. Smoke test (≈10 min, on a phone over HTTPS for camera/location)
 
 For a phone on the same Wi-Fi: `$env:HTTPS = "1"; npm run dev`, then open the LAN URL it prints and accept the self-signed certificate. Add that origin to `ARC_ALLOWED_ORIGINS` (section B).
 
-- [ ] Log a manual session → it appears on Home and in history.
+- [ ] Record a camera set, then save the log → it appears on Home and in history as verified. Saving "done" without a recorded set is refused.
 - [ ] Opt in to location, set the gym at the gym, and check in → confirmed, with points shown.
-- [ ] Opt in to face, enrol (liveness), and do a camera set with verification → the set is marked verified.
 - [ ] Join the demo group from a second account → the leaderboard shows only name, streak, consistency % and Determination Score.
-- [ ] Delete the second account (Settings → delete) → its face is gone:
-  ```powershell
-  aws rekognition list-faces --collection-id $o.custom.arcFaceCollection --query "Faces[].ExternalImageId"
-  ```
+- [ ] Delete the second account (Settings → delete) → signing in again starts from onboarding, and the group no longer lists it.
 - [ ] Logs are clean: in CloudWatch, the `/aws/lambda/*arc*` logs contain no names, emails, coordinates or images, and no `AccessDeniedException`. An access error means a repository call outgrew its IAM list: update `TABLE_ACTIONS` in `amplify/iam.ts` and `REPO_ACTIONS` in `amplify/iam.test.ts`.
 
 **Tear down** when you're done. In sandbox mode Amplify **deletes the table too** (the `RETAIN` in `tables.ts` applies to branch deploys only); re-run section C to rebuild it.
@@ -100,20 +96,17 @@ npx ampx sandbox delete --profile arc-dev
 
 ## What the deploy creates
 
-| Resource                                                                                         | Defined in                                       | Checked by                                     |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
-| Cognito user pool (email) + identity pool; signed-in role may only start a liveness stream       | `amplify/auth/resource.ts`, `amplify/backend.ts` | `backend.synth.test.ts`                        |
-| HTTP API `arcApi`, JWT authoriser on all 24 routes, CORS allow-list                              | `amplify/api.ts`                                 | `api.test.ts`, `backend.synth.test.ts`, step B |
-| Stage throttling 20 req/s, burst 40 (per stage, not per user) → `429`                            | `amplify/api.ts` `THROTTLE`                      | both synth tests                               |
-| 6 Lambdas, Node 22, 10 s; 1024 MB (profile, sessions, insights, checkins), 512 MB (groups, face) | `amplify/functions/*/resource.ts`                | `backend.synth.test.ts`                        |
-| Per-function DynamoDB actions on the table + indexes only (no Scan)                              | `amplify/iam.ts`                                 | `iam.test.ts`, `backend.synth.test.ts`, step D |
-| DynamoDB table, `byUser` GSI, TTL on `ttl`                                                       | `amplify/data/tables.ts`                         | `backend.synth.test.ts`                        |
-| Rekognition collection (face vectors only; no images)                                            | `amplify/backend.ts`                             | `backend.synth.test.ts`, step D                |
+| Resource                                                                                   | Defined in                                       | Checked by                                     |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
+| Cognito user pool (email)                                                                  | `amplify/auth/resource.ts`, `amplify/backend.ts` | `backend.synth.test.ts`                        |
+| HTTP API `arcApi`, JWT authoriser on all 20 routes, CORS allow-list                        | `amplify/api.ts`                                 | `api.test.ts`, `backend.synth.test.ts`, step B |
+| Stage throttling 20 req/s, burst 40 (per stage, not per user) → `429`                      | `amplify/api.ts` `THROTTLE`                      | both synth tests                               |
+| 5 Lambdas, Node 22, 10 s; 1024 MB (profile, sessions, insights, checkins), 512 MB (groups) | `amplify/functions/*/resource.ts`                | `backend.synth.test.ts`                        |
+| Per-function DynamoDB actions on the table + indexes only (no Scan)                        | `amplify/iam.ts`                                 | `iam.test.ts`, `backend.synth.test.ts`, step D |
+| DynamoDB table, `byUser` GSI, TTL on `ttl`                                                 | `amplify/data/tables.ts`                         | `backend.synth.test.ts`                        |
 
 ## Cost notes (approximate; check current AWS pricing)
 
-- **Rekognition Face Liveness** is the main cost: billed per check (each enrol and each liveness-verified set). It's a cent or two per check in us-east-1 at the time of writing, with a limited free tier for new accounts.
-- **Face search / IndexFaces / stored faces:** well under a cent per call, plus a small monthly charge per stored face (one per opted-in user).
 - **Lambda, HTTP API, DynamoDB on-demand, Cognito:** a hackathon demo stays in or near the free tier. **Open-Meteo** is free with no key.
 - Delete the sandbox and the hosted branch after judging if you don't need them.
 
@@ -121,4 +114,4 @@ npx ampx sandbox delete --profile arc-dev
 
 - The open human questions (early bonus when the weather API is down; the "3 in a row" rule; how far back sessions can be logged, currently today + yesterday) ship with the current defaults. See `docs/api-contract.md`.
 - Leaderboard numbers are stored on each membership and refreshed on every write. If a refresh fails, the old numbers show until that member's next write or the next day.
-- Not covered without AWS: Face Liveness region support, IAM at runtime, service quotas. Sections B–D cover these.
+- Not covered without AWS: IAM at runtime, service quotas. Sections B–D cover these.
