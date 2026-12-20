@@ -10,6 +10,7 @@ import type {
   Suggestion,
   WeightEntry,
 } from '../../../shared/types'
+import { SessionConflictError } from './db'
 import type { HttpEvent, HttpResult } from './http'
 
 export const event = (
@@ -183,8 +184,10 @@ export const memoryRepo = () => {
     },
     getSession: async (userId: string, date: string) =>
       sessions.find((s) => s.userId === userId && s.date === date),
-    putSession: async (s: Session) => {
+    putSession: async (s: Session, previous?: Session) => {
       const i = sessions.findIndex((x) => x.userId === s.userId && x.date === s.date)
+      // Same condition as the real putSession: still absent, or still as many sets as were read.
+      if (sessions[i]?.sets.length !== previous?.sets.length) throw new SessionConflictError()
       if (i >= 0) sessions[i] = s
       else sessions.push(s)
     },

@@ -40,6 +40,7 @@ Each route says **Day 1** / **Implemented** when built on `agent/backend`; a day
 | 409    | `profile_required`    | Route needs a profile (`PUT /profile` first)                                             |
 | 409    | `gym_not_set`         | Check-in before `PUT /gym`                                                               |
 | 409    | `already_answered`    | Suggestion already accepted/rejected                                                     |
+| 409    | `conflict`            | `POST /sessions`: the day kept changing during the save. Keep the set and send it again  |
 | 409    | `group_full`          | Group already has 20 members                                                             |
 | 422    | `low_accuracy`        | `PUT /gym` with accuracy ≥ 100 m                                                         |
 | 500    | `internal_error`      | Anything unexpected (logged without PII)                                                 |
@@ -250,7 +251,7 @@ Deletes every group membership (deleting groups left empty), and all Profile/Goa
 
 ### `POST /sessions` — Day 1 (F3, F13, F16)
 
-Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `sleep`, `reason`, `durationSec`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own). `date` may be today or yesterday in the user's timezone (`MAX_BACKFILL_DAYS = 1`); a future date is `400 validation_failed`, an older one `400 date_out_of_range`.
+Save the session for a date and add sets to it. **One session per user per date:** if one exists, its check-in fields (`status`, `sleep`, `reason`, `method`, `checkInId`) are replaced and the new `sets` are **appended** (so each finished camera set can be posted on its own). `date` may be today or yesterday in the user's timezone (`MAX_BACKFILL_DAYS = 1`); a future date is `400 validation_failed`, an older one `400 date_out_of_range`.
 
 Request:
 
@@ -265,6 +266,7 @@ Request:
   "checkInId": "c1f0…",
   "sets": [
     {
+      "setId": "a71d2c1e-5b0f-4c39-9a53-0f6c1b7d2e44",
       "exercise": "squat",
       "reps": 12,
       "durationSec": 45,
@@ -284,10 +286,11 @@ Request:
 | `energy`, `motivation`                 | **deprecated (§6.9)**: optional integer 1–5, stored if sent but read by no rule. New clients omit them.                                                     |
 | `sleep`                                | 0–14, steps of 0.5                                                                                                                                          |
 | `reason`                               | optional string, 1–200 chars: a `ReasonCode` preset (`pain_injury` drives the see-a-professional advice) or free text                                       |
-| `durationSec`                          | integer 0–86 400                                                                                                                                            |
+| `durationSec`                          | integer 0–86 400. Stored only when the day has no sets; otherwise the server totals the sets (below)                                                        |
 | `method`                               | `camera \| timer \| manual`; the app sends `camera`. Not used by any rule                                                                                   |
 | `checkInId`                            | optional; must be the caller's own check-in (`404 not_found` otherwise)                                                                                     |
 | `sets`                                 | 0–100 items (default `[]`), one per camera-counted set with the reps actually done. Required for `done`/`shorter` unless that date already has a camera set |
+| `sets[].setId`                         | optional UUID made by the phone, the same on every retry. Without it the server makes one                                                                   |
 | `sets[].exercise`                      | `squat \| pushup \| curl`                                                                                                                                   |
 | `sets[].reps`                          | integer 1–500                                                                                                                                               |
 | `sets[].durationSec`, `sets[].restSec` | integer 0–86 400 (use 0 when unknown)                                                                                                                       |
@@ -305,7 +308,7 @@ Response `201` (new session) or `200` (existing session updated):
     "status": "done",
     "sleep": 7.5,
     "reason": "no_time",
-    "durationSec": 2400,
+    "durationSec": 135,
     "method": "camera",
     "checkInId": "c1f0…",
     "sets": [
@@ -326,7 +329,13 @@ Response `201` (new session) or `200` (existing session updated):
 }
 ```
 
-Server-computed: `sessionId`, `setId`, `verified`, `unverifiedReason`. Request/stored shapes are `SessionInput` / `Session` in `shared/types.ts`.
+Server-computed: `sessionId`, `durationSec` (when the day has sets), `verified`, `unverifiedReason`, and `setId` when it isn't sent. Request/stored shapes are `SessionInput` / `Session` in `shared/types.ts`.
+
+**Safe to retry (v2.1):** a set whose `setId` is already stored that day, or repeated in the request, is skipped. Re-sending a saved set returns `200` and changes no sets. Sets without a `setId` always append. The limit of 100 sets and the camera rule are checked after this.
+
+**Simultaneous saves (v2.1):** if the day changes while it is being saved, the server reads it again and retries, up to 3 attempts. After that it returns `409 conflict`, whose message can be shown to the user, and stores nothing from that request. Keep the set and send it again.
+
+**Workout time (v2.1):** `durationSec` is the sum of `durationSec + restSec` over all the day's sets, capped at 86 400. With no sets, the sent value is kept.
 
 **Camera only (v2.0):** every new set must have `method: "camera"`; `timer` or `manual` is `400 validation_failed`. `done` and `shorter` need at least one camera set on that date, either already stored or in this request, otherwise `400 camera_set_required`. Its message can be shown to the user. A set with a `trackingIssue` still counts for this. `skipped` needs no sets.
 
@@ -547,6 +556,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-20 — **v2.1 (not breaking):** `POST /sessions` never duplicates or loses a set. Optional `sets[].setId` (UUID) makes a retry safe, simultaneous saves are retried and can end in `409 conflict`, and the server totals `durationSec` from the day's sets.
 - 2026-12-20 — **v2.0 (breaking):** camera-only logging and no face recognition (user decision). `POST /sessions` takes `camera` sets only, with `reps` ≥ 1; `done`/`shorter` need a camera set that day (`400 camera_set_required`). Removed: all `/face/*` routes, `faceConsent`, `faceEnrolled`, `faceCheckId`, `livenessPassed`, `413 payload_too_large`, `422 liveness_failed` and every `unverifiedReason` except `tracking_lost` and `second_person`. Camera sets are verified unless the tracker saw a problem. _Transition:_ `faceConsent` (`PUT /profile`) and `sets[].faceCheckId` from a tab opened before v2.0 are accepted and dropped.
 - 2026-12-20 — v1.19: the liveness pass mark drops from 90 to 70 for enrolment and the workout-start check (user decision, after real scores of ~78 in bright light). It makes photo and video spoofing easier. The face match stays at 95% similarity.
 - 2026-12-20 — v1.18: `POST /face/enroll` `422 liveness_failed` messages say what went wrong instead of always blaming the light. Same code and shape; the pass rule (confidence ≥ 90) is unchanged.

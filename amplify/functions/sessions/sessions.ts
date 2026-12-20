@@ -11,6 +11,7 @@ import {
 } from '../../../shared/types'
 import { addDays, daysBetween, localDate } from '../../../shared/rules/dates'
 import { decideSetVerification } from '../../../shared/rules/verification'
+import { SessionConflictError } from '../_lib/db'
 import {
   HttpError,
   json,
@@ -26,6 +27,8 @@ import type { SessionRepo } from '../_lib/repos'
 const RangeQuery = z.strictObject({ from: LocalDate.optional(), to: LocalDate.optional() })
 
 const MAX_SETS = 100
+const MAX_DURATION_SEC = 86_400 // the schema's limit for one day
+const MAX_SAVE_ATTEMPTS = 3
 /** How many days back a session may be logged: 1 = today and yesterday (late-night logging). */
 export const MAX_BACKFILL_DAYS = 1
 const MAX_RANGE_DAYS = 92
@@ -78,40 +81,62 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
         throw new HttpError(400, 'date_out_of_range', 'date: only today or yesterday can be logged')
 
       if (fields.checkInId && !(await repo.getCheckIn(userId, fields.checkInId))) throw notFound()
-      const existing = await repo.getSession(userId, fields.date)
-      if ((existing?.sets.length ?? 0) + sets.length > MAX_SETS)
-        throw new HttpError(400, 'validation_failed', `sets: at most ${MAX_SETS} per session`)
+      // IDs are fixed before the first attempt, so a retry cannot add the same set twice.
+      const newSessionId = randomUUID()
+      const sent = sets.map(({ faceCheckId: _old, trackingIssue, setId = randomUUID(), ...s }) => ({
+        ...s,
+        setId,
+        ...decideSetVerification({ trackingIssue }),
+      }))
 
-      // A workout counts only if the camera counted at least one set that day.
-      if (
-        fields.status !== 'skipped' &&
-        sets.length === 0 &&
-        !existing?.sets.some((s) => s.method === 'camera')
-      )
-        throw new HttpError(
-          400,
-          'camera_set_required',
-          'Count at least one set with the camera to log this workout. You can still mark the day as skipped.',
-        )
+      for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
+        const existing = await repo.getSession(userId, fields.date)
+        const sessionId = existing?.sessionId ?? newSessionId
+        const daySets: WorkoutSet[] = [...(existing?.sets ?? [])]
+        const seen = new Set(daySets.map((s) => s.setId))
+        for (const s of sent) {
+          if (seen.has(s.setId)) continue
+          seen.add(s.setId)
+          daySets.push({ ...s, sessionId })
+        }
+        if (daySets.length > MAX_SETS)
+          throw new HttpError(400, 'validation_failed', `sets: at most ${MAX_SETS} per session`)
 
-      const sessionId = existing?.sessionId ?? randomUUID()
-      const session: Session = {
-        ...fields,
-        sessionId,
-        userId,
-        sets: [
-          ...(existing?.sets ?? []),
-          ...sets.map(({ faceCheckId: _old, trackingIssue, ...s }): WorkoutSet => ({
-            ...s,
-            setId: randomUUID(),
-            sessionId,
-            ...decideSetVerification({ trackingIssue }),
-          })),
-        ],
+        // A workout counts only if the camera counted at least one set that day.
+        if (fields.status !== 'skipped' && !daySets.some((s) => s.method === 'camera'))
+          throw new HttpError(
+            400,
+            'camera_set_required',
+            'Count at least one set with the camera to log this workout. You can still mark the day as skipped.',
+          )
+
+        const session: Session = {
+          ...fields,
+          // The app resends its first total, so the day's sets decide the time.
+          durationSec: daySets.length
+            ? Math.min(
+                daySets.reduce((n, s) => n + s.durationSec + s.restSec, 0),
+                MAX_DURATION_SEC,
+              )
+            : fields.durationSec,
+          sessionId,
+          userId,
+          sets: daySets,
+        }
+        try {
+          await repo.putSession(session, existing)
+        } catch (err) {
+          if (err instanceof SessionConflictError) continue
+          throw err
+        }
+        await refreshMemberStats(repo, userId, now())
+        return json(existing ? 200 : 201, { session: sessionView(session) })
       }
-      await repo.putSession(session)
-      await refreshMemberStats(repo, userId, now())
-      return json(existing ? 200 : 201, { session: sessionView(session) })
+      throw new HttpError(
+        409,
+        'conflict',
+        'Another save for this day was happening at the same time. Please try again.',
+      )
     },
 
     'GET /sessions': async ({ userId, event }) => {

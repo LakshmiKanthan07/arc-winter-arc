@@ -21,6 +21,7 @@ import {
   listSessions,
   putSession,
   removeGroupMember,
+  SessionConflictError,
 } from './index'
 
 const ddb = mockClient(DynamoDBDocumentClient)
@@ -95,12 +96,38 @@ describe('getActiveGoal', () => {
 })
 
 describe('sessions', () => {
-  it('keys a session by user and date (one per day, last write wins)', async () => {
+  it('keys a session by user and date (one per day)', async () => {
     ddb.on(PutCommand).resolves({})
     await putSession(session)
     const item = ddb.commandCalls(PutCommand)[0].args[0].input.Item
     expect(item).toMatchObject({ pk: 'USER#u1', sk: 'SESSION#2026-12-17', sessionId: 's1' })
-    expect(ddb.commandCalls(PutCommand)[0].args[0].input.ConditionExpression).toBeUndefined()
+    expect(ddb.commandCalls(PutCommand)[0].args[0].input.ConditionExpression).toBe(
+      'attribute_not_exists(pk)',
+    )
+  })
+
+  it('replaces only while the stored set count is the one that was read', async () => {
+    ddb.on(PutCommand).resolves({})
+    const set = {} as Session['sets'][number] // only the count matters here
+    await putSession({ ...session, sets: [set, set] }, { ...session, sets: [set] })
+    expect(ddb.commandCalls(PutCommand)[0].args[0].input).toMatchObject({
+      ConditionExpression: 'size(#sets) = :count',
+      ExpressionAttributeNames: { '#sets': 'sets' },
+      ExpressionAttributeValues: { ':count': 1 },
+    })
+  })
+
+  it.each([undefined, session])('reports a failed condition as a conflict', async (previous) => {
+    ddb
+      .on(PutCommand)
+      .rejects(Object.assign(new Error('c'), { name: 'ConditionalCheckFailedException' }))
+    await expect(putSession(session, previous)).rejects.toBeInstanceOf(SessionConflictError)
+  })
+
+  it('lets other write errors through', async () => {
+    const boom = new Error('boom')
+    ddb.on(PutCommand).rejects(boom)
+    await expect(putSession(session)).rejects.toBe(boom)
   })
 
   it('getSession returns undefined when missing', async () => {

@@ -276,6 +276,8 @@ export const CheckInInput = GymInput
 
 /** Only camera-counted sets can be logged, so every new set has at least one counted rep. */
 export const SetInput = z.strictObject({
+  /** Created by the phone so a retried set is recognised; open tabs and queued sets have none. */
+  setId: z.uuid().optional(),
   exercise: Exercise,
   reps: Reps.min(1),
   durationSec: DurationSec,
