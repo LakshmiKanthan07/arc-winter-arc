@@ -30,8 +30,13 @@ export async function startCamera(video: HTMLVideoElement): Promise<MediaStream>
     video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
     audio: false,
   })
-  video.srcObject = stream
-  await video.play()
+  try {
+    video.srcObject = stream
+    await video.play()
+  } catch (e) {
+    stopCamera(stream) // the caller never gets this stream, so nothing else could turn it off
+    throw e
+  }
   return stream
 }
 

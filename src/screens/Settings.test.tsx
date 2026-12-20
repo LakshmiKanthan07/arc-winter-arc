@@ -3,9 +3,15 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { mockClient } from '../api/client'
 import { mockAuth } from '../auth/service'
+import { localDate } from '../forms/schemas'
+import { addSet, pendingSets } from '../lib/todaySets'
 import { renderAt } from '../test-utils'
+import { addDays } from '../../shared/rules/dates'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 test('shows the signed-in email at once and the profile name when it loads', async () => {
   const api = mockClient({ delayMs: 0, demoName: 'Asha' })
@@ -50,4 +56,41 @@ test('sign out in demo mode exits demo (clears the flag, full load of /auth?demo
   expect(sessionStorage.getItem('arc:demo')).toBeNull()
   expect(signOut).not.toHaveBeenCalled()
   Object.defineProperty(window, 'location', { value: original, configurable: true })
+})
+
+const set = {
+  exercise: 'squat' as const,
+  reps: 10,
+  durationSec: 40,
+  restSec: 0,
+  corrected: false,
+  method: 'camera' as const,
+}
+
+test('sign out with nothing queued happens straight away', async () => {
+  renderAt('/settings')
+  fireEvent.click(screen.getByTestId('sign-out'))
+  expect(await screen.findByTestId('auth-submit')).toBeTruthy()
+})
+
+test('sign out asks first when today or yesterday has unsaved sets, and can be cancelled', async () => {
+  const api = mockClient({ delayMs: 0 })
+  const today = localDate()
+  await addSet(api, addDays(today, -1), set)
+  const signOut = vi.fn(async () => {})
+  renderAt('/settings', api, undefined, { ...mockAuth(), signOut })
+  fireEvent.click(screen.getByTestId('sign-out'))
+  expect(screen.getByText('You have 1 unsaved set. Sign out and lose it?')).toBeTruthy()
+  fireEvent.click(screen.getByText('Cancel'))
+  expect(signOut).not.toHaveBeenCalled()
+  expect(pendingSets(addDays(today, -1))).toEqual([set])
+
+  await addSet(api, today, set)
+  await addSet(api, today, set)
+  fireEvent.click(screen.getByTestId('sign-out'))
+  expect(screen.getByText('You have 3 unsaved sets. Sign out and lose them?')).toBeTruthy()
+  fireEvent.click(screen.getByTestId('sign-out-confirm'))
+  expect(await screen.findByTestId('auth-submit')).toBeTruthy()
+  expect(signOut).toHaveBeenCalledOnce()
+  expect(pendingSets(today)).toEqual([])
 })

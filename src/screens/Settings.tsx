@@ -7,14 +7,17 @@ import { PlanCard } from '../components/PlanCard'
 import { AsyncView } from '../components/AsyncView'
 import { exitDemo, isDemo } from '../demo'
 import { errorText } from '../lib/geo'
-import { clearLocal } from '../lib/todaySets'
+import { clearLocal, pendingSets } from '../lib/todaySets'
+import { localDate } from '../forms/schemas'
+import { plural } from '../lib/recap'
+import { addDays } from '../../shared/rules/dates'
 
 /** Settings (spec §8, F17): account, setup, delete all data, sign out. */
 export function Settings() {
   const api = useApi()
   const { service, user, setUser } = useAuth()
   const navigate = useNavigate()
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<'all' | 'sign-out' | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
@@ -28,7 +31,7 @@ export function Settings() {
       setMsg(errorText(e))
     } finally {
       setBusy(false)
-      setConfirm(false)
+      setConfirm(null)
     }
   }
 
@@ -41,8 +44,17 @@ export function Settings() {
       navigate('/auth', { replace: true })
     }, 'All your data was deleted.')
 
-  const signOut = async () => {
+  // Sets still queued on this phone for a day that can be logged; signing out wipes them.
+  const today = localDate()
+  const unsaved = pendingSets(today).length + pendingSets(addDays(today, -1)).length
+
+  const askSignOut = () => {
     if (isDemo()) return exitDemo() // signing out of the sample user just leaves demo mode
+    if (unsaved > 0) return setConfirm('sign-out')
+    return signOut()
+  }
+
+  const signOut = async () => {
     await service.signOut()
     clearLocal()
     setUser(null)
@@ -87,10 +99,10 @@ export function Settings() {
         title="Delete all my data"
         body="Deletes your profile, body details and weight log, goals, workouts, check-ins, suggestions, group memberships and account. This can’t be undone."
         confirmText="Yes, delete everything"
-        open={confirm}
+        open={confirm === 'all'}
         busy={busy}
-        onAsk={() => setConfirm(true)}
-        onCancel={() => setConfirm(false)}
+        onAsk={() => setConfirm('all')}
+        onCancel={() => setConfirm(null)}
         onConfirm={deleteAll}
         testId="delete-all"
       />
@@ -101,14 +113,28 @@ export function Settings() {
         </p>
       )}
 
-      <button
-        type="button"
-        onClick={signOut}
-        data-testid="sign-out"
-        className="font-semibold text-primary"
-      >
-        Sign out
-      </button>
+      {confirm === 'sign-out' ? (
+        <Danger
+          title="Sign out"
+          body={`You have ${plural(unsaved, 'unsaved set')}. Sign out and lose ${unsaved === 1 ? 'it' : 'them'}?`}
+          confirmText="Yes, sign out"
+          open
+          busy={busy}
+          onAsk={askSignOut}
+          onCancel={() => setConfirm(null)}
+          onConfirm={signOut}
+          testId="sign-out"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={askSignOut}
+          data-testid="sign-out"
+          className="font-semibold text-primary"
+        >
+          Sign out
+        </button>
+      )}
     </section>
   )
 }

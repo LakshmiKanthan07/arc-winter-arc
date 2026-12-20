@@ -60,7 +60,9 @@ export async function openSetup(page: Page) {
 export async function queueCameraSet(page: Page, exercise = 'squat', reps = 12) {
   await page.evaluate(
     ([exercise, reps]) => {
-      const key = `arc:sets:${new Date().toLocaleDateString('en-CA')}`
+      // Demo mode keeps its own queue.
+      const prefix = sessionStorage.getItem('arc:demo') === '1' ? 'arc:demo:' : 'arc:'
+      const key = `${prefix}sets:${new Date().toLocaleDateString('en-CA')}`
       const sets = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown[]
       const set = {
         exercise,

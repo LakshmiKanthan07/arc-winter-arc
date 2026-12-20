@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ApiClient } from '../api/client'
 import type { NewSession, SetInput } from '../api/types'
+import { isDemo } from '../demo'
 import { SetInput as SetSchema } from '../../shared/types'
 
 // Per-device queue of finished sets, keyed by local date, so F13 survives a reload.
@@ -10,7 +11,9 @@ import { SetInput as SetSchema } from '../../shared/types'
 
 type CheckInFields = Omit<NewSession, 'sets' | 'date'>
 
-const key = (kind: 'sets' | 'log' | 'checkin', date: string) => `arc:${kind}:${date}`
+// Demo mode has its own names, so sample sets never reach a real account or the other way round.
+const prefix = () => (isDemo() ? 'arc:demo:' : 'arc:')
+const key = (kind: 'sets' | 'log' | 'checkin', date: string) => `${prefix()}${kind}:${date}`
 
 function read<T>(k: string): T | null {
   try {
@@ -86,10 +89,14 @@ export async function addSet(
 export const checkedInToday = (date: string) => localStorage.getItem(key('checkin', date)) !== null
 export const markCheckedIn = (date: string) => localStorage.setItem(key('checkin', date), '1')
 
-/** Wipe every ARC key on this device (used by "Delete all my data" and sign-out). */
+/**
+ * Wipe every ARC key on this device (used by "Delete all my data" and sign-out). In demo mode only
+ * the demo's own keys go, never a real account's unsent sets.
+ */
 export function clearLocal() {
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('arc:')) localStorage.removeItem(k)
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith(prefix())) localStorage.removeItem(k)
   } catch {
     // Storage blocked: nothing stored.
   }
