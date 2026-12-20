@@ -522,7 +522,7 @@ Request: `{}`. Response `200`: `{ "sessionId": "…", "region": "us-east-1" }` �
 
 Request: `{ "sessionId": "…" }`. The server reads the liveness result, indexes the reference image (ExternalImageId = userId), stores only the `faceId`, keeps no image. Re-enrolling replaces the old face.
 Response `200`: `{ "faceEnrolled": true }`. Errors: `422 liveness_failed`, `404 not_found` (unknown session).
-The `422` `message` is meant for the user: it says what to change (too dark, eyes closed, face covered…), taken from Rekognition's feedback codes. The score is never returned.
+The `422` `message` is meant for the user: it says what to change (too dark, eyes closed, face covered…), taken from Rekognition's feedback codes. Liveness passes at a Rekognition confidence of 70 or more, here and in `POST /face/verify`. The score is never returned.
 
 ### `POST /face/verify` — Implemented (F14)
 
@@ -599,6 +599,7 @@ Leave the group. Response `204`. A group left empty is deleted. Errors: `404 not
 
 ## Changelog
 
+- 2026-12-20 — v1.19: the liveness pass mark drops from 90 to 70 for enrolment and the workout-start check (user decision, after real scores of ~78 in bright light). It makes photo and video spoofing easier. The face match stays at 95% similarity.
 - 2026-12-20 — v1.18: `POST /face/enroll` `422 liveness_failed` messages say what went wrong instead of always blaming the light. Same code and shape; the pass rule (confidence ≥ 90) is unchanged.
 - 2026-12-19 — v1.17: `PUT /goals` is strict `{ weeklyGoal, trainingDays, plan }`. `plan` is required; `dailyGoal` is rejected and always derived. The transitional dailyGoal-only body is gone.
 - 2026-12-19 — v1.16: weekly plan (spec §6.9). `PUT /goals` takes `plan` (1–3 exercises × sets × reps); `dailyGoal` is derived by the server. A change starts next Monday, except the first plan, which starts today. New `DELETE /goals/pending`. `GET /profile` and `PUT /goals` return `currentGoal` and `pendingGoal` (`goal` renamed). `POST /sessions`: `energy` and `motivation` are optional and deprecated. Rules no longer read them: no motivation-trend risk, and lighter_or_rest comes from sleep only. The `GET /insights` shape is unchanged.

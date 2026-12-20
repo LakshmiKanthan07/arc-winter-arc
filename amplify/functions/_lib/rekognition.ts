@@ -11,8 +11,11 @@ import {
 
 /** Spec §6.6: a match needs ≥ 95% similarity to the user's own faceId. */
 export const MATCH_THRESHOLD = 95
-/** Liveness confidence needed to count as a live person (AWS suggests tuning per use case). */
-export const LIVENESS_THRESHOLD = 90
+/**
+ * Liveness confidence needed to count as a live person, at enrolment and at workout start.
+ * User decision 2026-12-20: 70, after real scores of ~78 in bright light (was 90). Lower = easier to spoof.
+ */
+export const LIVENESS_THRESHOLD = 70
 
 export interface FaceService {
   createLivenessSession(): Promise<string>
