@@ -76,6 +76,26 @@ describe('enrolment', () => {
     expect(res.statusCode).toBe(422)
     expect(faces.indexFace).not.toHaveBeenCalled()
   })
+  it.each([
+    ['low light', { live: false, feedback: ['LOW_LIGHTING_DETECTED'] }, /too dark/],
+    ['eyes closed', { live: false, feedback: ['EYES_CLOSED_DETECTED'] }, /eyes were closed/],
+    ['no reason given', { live: false }, /screen brightness/],
+    ['a code newer than this build', { live: false, feedback: ['NEW_CODE'] }, /screen brightness/],
+    ['live, but no picture', { live: true }, /clear enough picture/],
+  ])('failed enrolment says what to change: %s', async (_l, result, text) => {
+    faces.livenessResult.mockResolvedValue(result)
+    const res = await call('POST /face/enroll', 'u1', { sessionId: await startSession() })
+    expect(res.statusCode).toBe(422)
+    expect(parse(res).error.code).toBe('liveness_failed')
+    expect(parse(res).error.message).toMatch(text)
+    expect(repo.profiles.get('u1')).not.toHaveProperty('faceId')
+  })
+  it('live, but the face can’t be indexed → says the picture was unclear, not the light', async () => {
+    faces.indexFace.mockResolvedValue(undefined)
+    const res = await call('POST /face/enroll', 'u1', { sessionId: await startSession() })
+    expect(parse(res).error.message).toMatch(/clear enough picture/)
+    expect(repo.profiles.get('u1')).not.toHaveProperty('faceId')
+  })
   it('another user’s liveness session → 404', async () => {
     repo.profiles.set('u2', profile('u2', { faceConsent: true }))
     const theirs = await startSession('u2')

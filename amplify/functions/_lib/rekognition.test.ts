@@ -7,7 +7,7 @@ import {
   SearchFacesByImageCommand,
 } from '@aws-sdk/client-rekognition'
 import { mockClient } from 'aws-sdk-client-mock'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { rekognitionFaceService } from './rekognition'
 
 const rk = mockClient(RekognitionClient)
@@ -42,6 +42,43 @@ describe('rekognitionFaceService (SDK mocked)', () => {
       Confidence: 99,
     })
     expect((await svc().livenessResult('s')).live).toBe(false)
+  })
+  it('returns the feedback codes and logs why a check failed, with no session or image data', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rk.on(GetFaceLivenessSessionResultsCommand).resolves({
+      SessionId: 'secret-session',
+      Status: 'SUCCEEDED',
+      Confidence: 45.2,
+      ReferenceImage: { Bytes: img },
+      Feedback: [{ Code: 'LOW_LIGHTING_DETECTED', Message: 'AWS text' }],
+    })
+    expect(await svc().livenessResult('secret-session')).toEqual({
+      live: false,
+      referenceImage: img,
+      feedback: ['LOW_LIGHTING_DETECTED'],
+    })
+    expect(warn.mock.calls).toEqual([
+      [
+        'liveness_not_passed',
+        {
+          status: 'SUCCEEDED',
+          confidence: 45.2,
+          feedback: ['LOW_LIGHTING_DETECTED'],
+          referenceImage: true,
+        },
+      ],
+    ])
+    warn.mockRestore()
+  })
+  it('a face Rekognition won’t index → undefined, with the reasons logged', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    rk.on(IndexFacesCommand).resolves({
+      FaceRecords: [],
+      UnindexedFaces: [{ Reasons: ['LOW_SHARPNESS'] }],
+    })
+    expect(await svc().indexFace(img, 'u1')).toBeUndefined()
+    expect(warn).toHaveBeenCalledWith('face_not_indexed', { reasons: ['LOW_SHARPNESS'] })
+    warn.mockRestore()
   })
   it('indexes one face under the userId and returns only its faceId', async () => {
     rk.on(IndexFacesCommand).resolves({ FaceRecords: [{ Face: { FaceId: 'face-1' } }] })
