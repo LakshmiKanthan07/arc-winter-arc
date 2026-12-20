@@ -29,7 +29,8 @@ export interface ProfileRepo extends StatsRepo {
 export interface SessionRepo extends StatsRepo {
   getProfile(userId: string): Promise<Profile | undefined>
   getSession(userId: string, date: string): Promise<Session | undefined>
-  putSession(session: Session): Promise<void>
+  /** Throws SessionConflictError when the day changed since `previous` was read. */
+  putSession(session: Session, previous?: Session): Promise<void>
   listSessions(userId: string, range: { from: string; to: string }): Promise<Session[]>
   getCheckIn(userId: string, checkInId: string): Promise<CheckIn | undefined>
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Session } from '../../../shared/types'
+import { SessionConflictError } from '../_lib/db'
 import { event, memoryRepo, parse, profile } from '../_lib/testing'
 import { makeSessionsHandler } from './sessions'
 
@@ -58,7 +59,11 @@ describe('POST /sessions', () => {
     const res = await handler(event('POST /sessions', { sub: 'u1', body }))
     expect(res.statusCode).toBe(201)
     const out = parse(res).session
-    expect(out).toMatchObject({ ...body, sets: [{ ...set, verified: true }] })
+    expect(out).toMatchObject({
+      ...body,
+      durationSec: 130, // from the set, not the 1800 sent
+      sets: [{ ...set, verified: true }],
+    })
     expect(out).not.toHaveProperty('userId')
     expect(repo.sessions[0]?.userId).toBe('u1')
   })
@@ -176,6 +181,7 @@ describe('POST /sessions', () => {
       event('POST /sessions', { sub: 'u1', body: { ...body, status: 'skipped', sets: [] } }),
     )
     expect(res.statusCode).toBe(201)
+    expect(parse(res).session.durationSec).toBe(1800) // no sets to total: the sent value stays
   })
 
   it('a camera set already stored that day is enough; an old manual set or another day is not', async () => {
@@ -214,6 +220,124 @@ describe('POST /sessions', () => {
       event('POST /sessions', { sub: 'u1', body: { ...body, sets: [set] } }),
     )
     expect(res.statusCode).toBe(400)
+  })
+})
+
+describe('POST /sessions — retries and simultaneous saves', () => {
+  const ID_A = '11111111-1111-4111-8111-111111111111'
+  const ID_B = '22222222-2222-4222-8222-222222222222'
+  const post = (sets: unknown[], extra = {}) =>
+    handler(event('POST /sessions', { sub: 'u1', body: { ...body, sets, ...extra } }))
+  const ids = () => repo.sessions[0]!.sets.map((s) => s.setId)
+
+  /** Another save lands right after each of the first `times` reads. */
+  const interfere = (times: number) => {
+    const { getSession } = repo
+    let reads = 0
+    repo.getSession = async (userId, date) => {
+      const read = structuredClone(await getSession(userId, date))
+      if (++reads <= times) {
+        const other = { ...set, setId: `other-${reads}`, sessionId: 's', verified: true }
+        if (read) repo.sessions[0]!.sets.push(other)
+        else repo.sessions.push(stored(userId, date, { sets: [other] }))
+      }
+      return read
+    }
+    return () => reads
+  }
+
+  it('keeps the phone’s setId, and a retry of the same set adds nothing', async () => {
+    expect((await post([{ ...set, setId: ID_A }])).statusCode).toBe(201)
+    const before = structuredClone(repo.sessions)
+    const res = await post([{ ...set, setId: ID_A }])
+    expect(res.statusCode).toBe(200)
+    expect(ids()).toEqual([ID_A])
+    expect(repo.sessions).toEqual(before)
+  })
+
+  it('a retry succeeds on a day that is already full', async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({
+      ...set,
+      setId: i ? `s${i}` : ID_A,
+      sessionId: 's',
+      verified: true,
+    }))
+    repo.sessions.push(stored('u1', '2026-12-17', { sets: full }))
+    expect((await post([{ ...set, setId: ID_A }])).statusCode).toBe(200)
+    expect((await post([{ ...set, setId: ID_B }])).statusCode).toBe(400)
+    expect(repo.sessions[0]!.sets).toHaveLength(100)
+  })
+
+  it('a setId repeated in one request is stored once', async () => {
+    await post([
+      { ...set, setId: ID_A },
+      { ...set, setId: ID_A },
+      { ...set, setId: ID_B },
+    ])
+    expect(ids()).toEqual([ID_A, ID_B])
+  })
+
+  it('identical sets without IDs still append', async () => {
+    await post([set, set])
+    await post([set])
+    expect(new Set(ids()).size).toBe(3)
+  })
+
+  it('a setId that is not a UUID → 400', async () => {
+    expect((await post([{ ...set, setId: 'nope' }])).statusCode).toBe(400)
+  })
+
+  it.each(['first save of the day', 'day already has a set'])(
+    'a conflict then success keeps both sets: %s',
+    async (kind) => {
+      if (kind !== 'first save of the day') await post([{ ...set, setId: ID_A }])
+      const had = repo.sessions[0]?.sets.length ?? 0
+      const reads = interfere(1)
+      const res = await post([{ ...set, setId: ID_B }])
+      expect(res.statusCode).toBe(200)
+      expect(reads()).toBe(2)
+      expect(ids().slice(had)).toEqual(['other-1', ID_B])
+      const day = repo.sessions[0]!
+      expect(day.durationSec).toBe(130 * (had + 2))
+      expect(day.sets.at(-1)!.sessionId).toBe(day.sessionId)
+    },
+  )
+
+  it('a save that landed but reported a conflict is not added again, even without a setId', async () => {
+    const { putSession } = repo
+    let first = true
+    repo.putSession = async (s, previous) => {
+      await putSession(s, previous)
+      if (first) {
+        first = false
+        throw new SessionConflictError()
+      }
+    }
+    expect((await post([set])).statusCode).toBe(200)
+    expect(ids()).toHaveLength(1)
+  })
+
+  it('3 conflicts → 409 conflict, and the set is not stored', async () => {
+    const reads = interfere(99)
+    const res = await post([{ ...set, setId: ID_A }])
+    expect(res.statusCode).toBe(409)
+    expect(parse(res).error).toEqual({
+      code: 'conflict',
+      message: expect.stringMatching(/try again/),
+    })
+    expect(reads()).toBe(3)
+    expect(ids()).not.toContain(ID_A)
+  })
+
+  it('totals work and rest over every set of the day, not the time sent', async () => {
+    await post([set], { durationSec: 130 })
+    const res = await post([{ ...set, durationSec: 60, restSec: 30 }], { durationSec: 130 })
+    expect(parse(res).session.durationSec).toBe(220)
+  })
+
+  it('caps the total at 24 hours', async () => {
+    const res = await post([{ ...set, durationSec: 86_400, restSec: 1 }])
+    expect(parse(res).session.durationSec).toBe(86_400)
   })
 })
 
