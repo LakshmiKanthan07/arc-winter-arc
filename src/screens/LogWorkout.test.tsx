@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiError, mockClient } from '../api/client'
 import type { SetInput, WorkoutSet } from '../api/types'
 import { localDate } from '../forms/schemas'
-import { pendingSets } from '../lib/todaySets'
+import { addSet, pendingSets } from '../lib/todaySets'
 import { renderAt } from '../test-utils'
 import { addDays } from '../../shared/rules/dates'
 
@@ -139,4 +139,37 @@ test('older manual, timer and retired-reason sets stay readable', async () => {
     'Unverified',
     'Unverified: someone else was in view',
   ])
+})
+
+test('a set saved whose reply was lost shows once, and saving the log again leaves one', async () => {
+  const api = emptyApi()
+  const first = { ...set, setId: crypto.randomUUID() }
+  const lost = { ...set, reps: 8, setId: crypto.randomUUID() }
+  const log = { status: 'done', sleep: 7, durationSec: 40, method: 'camera' } as const
+  await api.postSession({ ...log, date: today, sets: [first] })
+  localStorage.setItem(`arc:log:${today}`, JSON.stringify(log))
+  // The server stores the set, then the connection drops.
+  const real = api.postSession
+  api.postSession = async (b) => {
+    await real(b)
+    throw new Error('connection lost')
+  }
+  expect(await addSet(api, today, lost)).toBe('queued')
+  expect(pendingSets(today)).toEqual([lost])
+  api.postSession = real
+  const post = vi.spyOn(api, 'postSession')
+
+  renderAt('/log', api)
+  await screen.findByTestId('log-already')
+  expect(screen.getAllByTestId('set-row')).toHaveLength(2)
+  expect(screen.getByTestId('log-progress-squat').dataset.recorded).toBe('2')
+  fireEvent.click(screen.getByTestId('log-status-done'))
+  fireEvent.click(submit())
+  await screen.findByTestId('log-saved')
+  expect(post.mock.calls[0]![0]).toMatchObject({ durationSec: 80, sets: [lost] })
+  expect(screen.getAllByTestId('set-row')).toHaveLength(2)
+  expect(pendingSets(today)).toEqual([])
+  const [session] = await api.getSessions()
+  expect(session!.sets.map((x) => x.setId)).toEqual([first.setId, lost.setId])
+  expect(session!.durationSec).toBe(80)
 })

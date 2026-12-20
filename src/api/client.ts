@@ -256,7 +256,8 @@ export function mockClient(
     },
     async postSession(b) {
       await wait()
-      // Like the server: one session per date; a re-post replaces the fields and appends sets.
+      // Like the server: one session per date; a re-post replaces the fields, appends the sets
+      // it hasn't stored yet and totals the day's time.
       const existing = sessions.find((x) => x.date === b.date)
       const sets = b.sets ?? []
       if (
@@ -270,18 +271,18 @@ export function mockClient(
           'Count at least one set with the camera to log this workout. You can still mark the day as skipped.',
         )
       const sessionId = existing?.sessionId ?? `mock-${++n}`
+      const daySets = [...(existing?.sets ?? [])]
+      for (const { trackingIssue, setId = `${sessionId}-${daySets.length}`, ...set } of sets) {
+        if (daySets.some((x) => x.setId === setId)) continue // a retry of a set already stored
+        daySets.push({ ...set, setId, sessionId, ...decideSetVerification({ trackingIssue }) })
+      }
       const s: Session = {
         ...b,
         sessionId,
-        sets: [
-          ...(existing?.sets ?? []),
-          ...sets.map(({ trackingIssue, ...set }, i) => ({
-            ...set,
-            setId: `${sessionId}-${(existing?.sets.length ?? 0) + i}`,
-            sessionId,
-            ...decideSetVerification({ trackingIssue }),
-          })),
-        ],
+        sets: daySets,
+        durationSec: daySets.length
+          ? daySets.reduce((n, x) => n + x.durationSec + x.restSec, 0)
+          : b.durationSec,
       }
       sessions = [s, ...sessions.filter((x) => x.date !== b.date)]
       return s

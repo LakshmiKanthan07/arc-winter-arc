@@ -135,6 +135,7 @@ test('the count can be lowered but never raised above the camera’s; 0 reps can
   expect((await screen.findByTestId('set-note')).textContent).toMatch(/sent when you save/)
   const [set] = pendingSets(localDate())
   expect(set).toMatchObject({ reps: 1, method: 'camera', corrected: true, restSec: 0 })
+  expect(set!.setId).toMatch(/^[0-9a-f-]{36}$/) // kept in the queue
   // The client never sends verified/points; the server decides them.
   for (const k of ['verified', 'points', 'trackingIssue']) expect(set).not.toHaveProperty(k)
   expect(screen.getByTestId('rest-timer')).toBeTruthy()

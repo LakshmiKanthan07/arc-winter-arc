@@ -195,3 +195,13 @@ test('demo mode and a real account never see each other’s sets, log or check-i
   clearLocal()
   expect(Object.keys(localStorage)).toEqual([])
 })
+
+test('a set added after the log is saved adds to the day’s time', async () => {
+  const day = localDate()
+  const api = mockClient({ delayMs: 0, sessions: [] })
+  const log = { status: 'done' as const, sleep: 7, durationSec: 40, method: 'camera' as const }
+  await api.postSession({ ...log, date: day, sets: [squat] })
+  markLogged(day, log, 0)
+  expect(await addSet(api, day, { ...squat, durationSec: 30, restSec: 60 })).toBe('posted')
+  expect((await api.getSessions())[0]).toMatchObject({ durationSec: 130 })
+})

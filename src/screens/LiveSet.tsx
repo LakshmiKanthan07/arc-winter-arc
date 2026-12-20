@@ -246,6 +246,7 @@ export function LiveSet() {
     setSaving(true)
     const end = Date.now()
     const set: SetInput = {
+      setId: crypto.randomUUID(), // stays with the set through the queue, so a retry can't save it twice
       exercise,
       reps,
       durationSec: duration,
