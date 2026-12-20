@@ -78,18 +78,12 @@ describe('shared/types validation (arc-domain §4)', () => {
   })
 
   it('weeklyGoal must fit training days', () => {
-    expect(
-      GoalInput.safeParse({ weeklyGoal: 3, dailyGoal: 4, trainingDays: [1, 3, 5] }).success,
-    ).toBe(true)
-    expect(
-      GoalInput.safeParse({ weeklyGoal: 4, dailyGoal: 4, trainingDays: [1, 3, 5] }).success,
-    ).toBe(false)
-    expect(GoalInput.safeParse({ weeklyGoal: 1, dailyGoal: 31, trainingDays: [1] }).success).toBe(
+    const plan = [{ exercise: 'squat', sets: 3, reps: 10 }]
+    expect(GoalInput.safeParse({ weeklyGoal: 3, trainingDays: [1, 3, 5], plan }).success).toBe(true)
+    expect(GoalInput.safeParse({ weeklyGoal: 4, trainingDays: [1, 3, 5], plan }).success).toBe(
       false,
     )
-    expect(GoalInput.safeParse({ weeklyGoal: 1, dailyGoal: 1, trainingDays: [1, 1] }).success).toBe(
-      false,
-    )
+    expect(GoalInput.safeParse({ weeklyGoal: 1, trainingDays: [1, 1], plan }).success).toBe(false)
   })
 
   it('timezone must be IANA', () => {
@@ -159,33 +153,32 @@ describe('weekly plan (§6.9)', () => {
     { exercise: 'curl', sets: 2, reps: 12 },
   ] as const
   const base = { weeklyGoal: 3, trainingDays: [1, 3, 5] }
-  it('accepts a plan without dailyGoal (the server derives it); a sent dailyGoal is tolerated', () => {
+  it('accepts { weeklyGoal, trainingDays, plan }; the server derives dailyGoal', () => {
     expect(plannedSets([...plan])).toBe(8)
     expect(GoalInput.parse({ ...base, plan }).plan).toHaveLength(3)
-    expect(GoalInput.safeParse({ ...base, dailyGoal: 7, plan }).success).toBe(true)
   })
-  it('still accepts a pre-§6.9 goal without a plan', () => {
-    expect(GoalInput.safeParse({ ...base, dailyGoal: 3 }).success).toBe(true)
+  it('rejects dailyGoal (with or without a plan) and a missing plan', () => {
+    expect(GoalInput.safeParse({ ...base, dailyGoal: 8, plan }).success).toBe(false)
+    expect(GoalInput.safeParse({ ...base, dailyGoal: 3 }).success).toBe(false)
   })
   it.each([
-    ['neither plan nor dailyGoal', {}],
-    ['empty plan', { dailyGoal: 1, plan: [] }],
-    ['4 exercises', { dailyGoal: 4, plan: [...plan, { exercise: 'squat', sets: 1, reps: 1 }] }],
+    ['no plan', {}],
+    ['empty plan', { plan: [] }],
+    ['4 exercises', { plan: [...plan, { exercise: 'squat', sets: 1, reps: 1 }] }],
     [
       'duplicate exercise',
       {
-        dailyGoal: 2,
         plan: [
           { exercise: 'squat', sets: 1, reps: 5 },
           { exercise: 'squat', sets: 1, reps: 5 },
         ],
       },
     ],
-    ['sets 0', { dailyGoal: 0, plan: [{ exercise: 'squat', sets: 0, reps: 5 }] }],
-    ['sets 11', { dailyGoal: 11, plan: [{ exercise: 'squat', sets: 11, reps: 5 }] }],
-    ['reps 0', { dailyGoal: 1, plan: [{ exercise: 'squat', sets: 1, reps: 0 }] }],
-    ['reps 101', { dailyGoal: 1, plan: [{ exercise: 'squat', sets: 1, reps: 101 }] }],
-    ['unknown exercise', { dailyGoal: 1, plan: [{ exercise: 'lunge', sets: 1, reps: 5 }] }],
+    ['sets 0', { plan: [{ exercise: 'squat', sets: 0, reps: 5 }] }],
+    ['sets 11', { plan: [{ exercise: 'squat', sets: 11, reps: 5 }] }],
+    ['reps 0', { plan: [{ exercise: 'squat', sets: 1, reps: 0 }] }],
+    ['reps 101', { plan: [{ exercise: 'squat', sets: 1, reps: 101 }] }],
+    ['unknown exercise', { plan: [{ exercise: 'lunge', sets: 1, reps: 5 }] }],
   ])('rejects %s', (_name, bad) => {
     expect(GoalInput.safeParse({ ...base, ...bad }).success).toBe(false)
   })

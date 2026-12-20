@@ -209,18 +209,12 @@ describe('PUT /goals (§6.9 weekly plan)', () => {
     expect(parse(await put(goal, 'u1', monday)).pendingGoal.effectiveFrom).toBe('2026-12-28')
   })
 
-  it('a sent dailyGoal is ignored when a plan is sent; a legacy dailyGoal-only body still works', async () => {
-    repo.profiles.set('u1', profile('u1'))
-    expect(parse(await put({ ...goal, dailyGoal: 30 })).currentGoal.dailyGoal).toBe(5)
-    repo.profiles.set('u2', profile('u2'))
-    const legacy = parse(await put({ weeklyGoal: 2, dailyGoal: 4, trainingDays: [1, 3, 5] }, 'u2'))
-    expect(legacy.currentGoal).toMatchObject({ dailyGoal: 4, plan: null })
-  })
-
   it.each([
     ['weeklyGoal above training days', { ...goal, weeklyGoal: 4 }],
     ['weeklyGoal 0', { ...goal, weeklyGoal: 0 }],
-    ['no plan and no dailyGoal', { weeklyGoal: 2, trainingDays: [1, 3, 5] }],
+    ['no plan', { weeklyGoal: 2, trainingDays: [1, 3, 5] }],
+    ['dailyGoal sent (server derives it)', { ...goal, dailyGoal: 5 }],
+    ['legacy body: dailyGoal, no plan', { weeklyGoal: 2, dailyGoal: 4, trainingDays: [1, 3, 5] }],
     ['empty plan', { ...goal, plan: [] }],
     [
       '4 exercises',
