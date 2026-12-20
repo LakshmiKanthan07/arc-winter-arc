@@ -20,7 +20,7 @@ test('gym save is disabled until location opt-in; then saves the tapped position
   expect(putGym).toHaveBeenCalledWith({ lat: 13.08, lng: 80.27, accuracyM: 20 })
 })
 
-test('denied location shows a fallback message; face can be skipped', async () => {
+test('denied location shows a fallback message and Setup can be finished', async () => {
   stubGeolocation('denied')
   renderAt('/setup')
   fireEvent.click(await screen.findByTestId('consent-location-optin'))
@@ -29,22 +29,13 @@ test('denied location shows a fallback message; face can be skipped', async () =
   )
   fireEvent.click(screen.getByTestId('gym-save'))
   expect((await screen.findByTestId('location-message')).textContent).toMatch(/denied/)
-  fireEvent.click(screen.getByTestId('consent-face-skip'))
-  expect(screen.getByTestId('consent-face').textContent).toMatch(/Skipped/)
   fireEvent.click(screen.getByTestId('setup-done'))
   expect(await screen.findByTestId('home-screen')).toBeTruthy()
 })
 
-test('face enrol needs its own opt-in', async () => {
-  const api = mockClient({ delayMs: 0 })
-  const enrol = vi.spyOn(api, 'enrollFace')
-  renderAt('/setup', api)
-  expect(((await screen.findByTestId('face-enrol')) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.click(screen.getByTestId('consent-face-optin'))
-  await waitFor(() =>
-    expect((screen.getByTestId('face-enrol') as HTMLButtonElement).disabled).toBe(false),
-  )
-  fireEvent.click(screen.getByTestId('face-enrol'))
-  expect((await screen.findByTestId('face-message')).textContent).toMatch(/enrolled/)
-  expect(enrol).toHaveBeenCalledOnce()
+test('location can be skipped; no other consent is asked for', async () => {
+  renderAt('/setup')
+  fireEvent.click(await screen.findByTestId('consent-location-skip'))
+  expect(screen.getByTestId('consent-location').textContent).toMatch(/Skipped/)
+  expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
 })

@@ -46,9 +46,32 @@ export async function onMockAdapter(page: Page) {
   return (await page.getByTestId('sample-data-banner').count()) > 0
 }
 
-/** Home → Settings → Setup (location and face opt-ins). */
+/** Home → Settings → Setup (location opt-in). */
 export async function openSetup(page: Page) {
   await page.getByTestId('nav-settings').click()
   await page.getByTestId('settings-setup').click()
   await expect(page.getByTestId('setup-screen')).toBeVisible()
+}
+
+/**
+ * Leave a camera set on this phone's queue, as Live set does after Save set (src/lib/todaySets.ts).
+ * For Log tests that need a recorded set; the camera path itself is covered in live-set and demo.
+ */
+export async function queueCameraSet(page: Page, exercise = 'squat', reps = 12) {
+  await page.evaluate(
+    ([exercise, reps]) => {
+      const key = `arc:sets:${new Date().toLocaleDateString('en-CA')}`
+      const sets = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown[]
+      const set = {
+        exercise,
+        reps,
+        durationSec: 30,
+        restSec: 0,
+        corrected: false,
+        method: 'camera',
+      }
+      localStorage.setItem(key, JSON.stringify([...sets, set]))
+    },
+    [exercise, reps] as const,
+  )
 }

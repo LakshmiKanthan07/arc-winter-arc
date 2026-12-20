@@ -1,5 +1,7 @@
+import { z } from 'zod'
 import type { ApiClient } from '../api/client'
 import type { NewSession, SetInput } from '../api/types'
+import { SetInput as SetSchema } from '../../shared/types'
 
 // Per-device queue of finished sets, keyed by local date, so F13 survives a reload.
 // Agreed with backend-api: POST /sessions needs the check-in fields, so sets wait here until
@@ -8,7 +10,7 @@ import type { NewSession, SetInput } from '../api/types'
 
 type CheckInFields = Omit<NewSession, 'sets' | 'date'>
 
-const key = (kind: 'sets' | 'log' | 'liveness' | 'checkin', date: string) => `arc:${kind}:${date}`
+const key = (kind: 'sets' | 'log' | 'checkin', date: string) => `arc:${kind}:${date}`
 
 function read<T>(k: string): T | null {
   try {
@@ -28,18 +30,30 @@ function write(k: string, v: unknown | null) {
   }
 }
 
-export const pendingSets = (date: string) => read<SetInput[]>(key('sets', date)) ?? []
+// Builds before camera-only logging also queued timer/manual and 0-rep sets, and extra fields.
+// The API rejects those, so they are left out and unknown fields are stripped.
+const QueuedSet = z.object(SetSchema.shape)
+
+export function pendingSets(date: string): SetInput[] {
+  const raw = read<unknown>(key('sets', date))
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((x) => {
+    const r = QueuedSet.safeParse(x)
+    return r.success ? [r.data] : []
+  })
+}
 export const savedLog = (date: string) => read<CheckInFields>(key('log', date))
 
-/** After a successful POST /sessions with the check-in: remember it and clear the queue. */
-export function markLogged(date: string, log: CheckInFields) {
+/** After a successful POST /sessions: remember the check-in and drop only the sets it sent. */
+export function markLogged(date: string, log: CheckInFields, sent: number) {
   write(key('log', date), log)
-  write(key('sets', date), null)
+  write(key('sets', date), pendingSets(date).slice(sent))
 }
 
 /**
  * Add a finished set. If today's log already exists, post it straight away with the saved
- * check-in (server appends sets); otherwise queue it for the Log form. Returns where it went.
+ * check-in (server appends sets); otherwise queue it for the Log form. A day logged as skipped
+ * queues too, so the user picks Done or Shorter. Returns where it went.
  */
 export async function addSet(
   api: ApiClient,
@@ -47,7 +61,7 @@ export async function addSet(
   set: SetInput,
 ): Promise<'posted' | 'queued'> {
   const stored = savedLog(date)
-  if (stored) {
+  if (stored && stored.status !== 'skipped') {
     // A log saved before §6.9 may still carry energy/motivation; the API no longer takes them.
     const {
       energy: _e,
@@ -67,10 +81,6 @@ export async function addSet(
   write(key('sets', date), [...pendingSets(date), set])
   return 'queued'
 }
-
-/** Workout-start liveness runs once per day (spec §6.6); pass or fail, it isn't repeated. */
-export const livenessDone = (date: string) => localStorage.getItem(key('liveness', date)) !== null
-export const markLiveness = (date: string) => localStorage.setItem(key('liveness', date), '1')
 
 /** A confirmed gym check-in today, so starting a workout doesn't read location again. */
 export const checkedInToday = (date: string) => localStorage.getItem(key('checkin', date)) !== null

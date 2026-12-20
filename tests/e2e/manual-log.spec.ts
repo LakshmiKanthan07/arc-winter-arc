@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '../fixtures/test'
-import { logInToHome, onMockAdapter, requireScreens, signUpToOnboarding } from '../fixtures/app'
+import { logInToHome, onMockAdapter, queueCameraSet, requireScreens } from '../fixtures/app'
 import { denyAllPermissions } from '../fixtures/permissions'
 
-// F3 + §13 "deny camera, location, face consent in turn; manual logging still works".
-const FORBIDDEN_CLIENT_FIELDS = ['verified', 'confirmed', 'points', 'riskLevel', 'faceId', 'userId']
+// F3 + §13: only camera-counted sets can be logged; skipped always works, whatever is denied.
+const FORBIDDEN_CLIENT_FIELDS = ['verified', 'confirmed', 'points', 'riskLevel', 'userId']
 
 async function openLog(page: Page) {
   await logInToHome(page)
@@ -25,7 +25,7 @@ async function fillAndSave(page: Page, status: 'done' | 'shorter' | 'skipped') {
   await expect(page.getByTestId('log-saved')).toBeVisible()
 }
 
-test.describe('manual log (F3)', () => {
+test.describe('log workout (F3)', () => {
   test.beforeEach(async ({ page }) => {
     await requireScreens(page)
     await openLog(page)
@@ -33,9 +33,23 @@ test.describe('manual log (F3)', () => {
 
   for (const status of ['done', 'shorter', 'skipped'] as const) {
     test(`saves a ${status} session`, async ({ page }) => {
+      if (status !== 'skipped') await queueCameraSet(page)
       await fillAndSave(page, status)
     })
   }
+
+  test('done and shorter without a recorded set: Save is off, with a link to record', async ({
+    page,
+  }) => {
+    for (const status of ['done', 'shorter'] as const) {
+      await pickStatus(page, status)
+      await expect(page.getByTestId('log-submit')).toBeDisabled()
+      await expect(page.getByTestId('log-needs-set')).toContainText(/counted by the camera/i)
+    }
+    await expect(page.getByTestId('log-sets').locator('input')).toHaveCount(0)
+    await page.getByTestId('log-needs-set').getByRole('link', { name: 'Record a set' }).click()
+    await expect(page).toHaveURL(/\/live$/)
+  })
 
   test('no status picked → error, nothing saved', async ({ page }) => {
     await page.getByTestId('log-submit').click()
@@ -45,7 +59,7 @@ test.describe('manual log (F3)', () => {
 
   for (const sleep of ['14.5', '-1', '7.3']) {
     test(`sleep ${sleep} is rejected (0–14 in half-hour steps)`, async ({ page }) => {
-      await pickStatus(page, 'done')
+      await pickStatus(page, 'skipped')
       await page.getByTestId('log-sleep').fill(sleep)
       await page.getByTestId('log-submit').click()
       await expect(page.getByTestId('log-error-sleep')).toBeVisible()
@@ -55,7 +69,7 @@ test.describe('manual log (F3)', () => {
 
   for (const sleep of ['0', '14']) {
     test(`sleep ${sleep} is accepted`, async ({ page }) => {
-      await pickStatus(page, 'done')
+      await pickStatus(page, 'skipped')
       await page.getByTestId('log-sleep').fill(sleep)
       await page.getByTestId('log-submit').click()
       await expect(page.getByTestId('log-saved')).toBeVisible()
@@ -77,6 +91,7 @@ test.describe('manual log (F3)', () => {
       const body = r.postData()
       if (r.method() !== 'GET' && body) bodies.push(body)
     })
+    await queueCameraSet(page)
     await fillAndSave(page, 'done')
     expect(bodies.length).toBeGreaterThan(0)
     for (const body of bodies) {
@@ -86,27 +101,13 @@ test.describe('manual log (F3)', () => {
   })
 })
 
-test.describe('manual log still works with permissions denied (§13)', () => {
+test.describe('a skipped day can be logged with permissions denied (§13)', () => {
   for (const denied of ['camera', 'location'] as const) {
     test(`with ${denied} denied`, async ({ page, context }) => {
       await denyAllPermissions(context)
       await requireScreens(page)
       await openLog(page)
-      await fillAndSave(page, 'done')
+      await fillAndSave(page, 'skipped')
     })
   }
-
-  test('with face consent denied (skipped at setup)', async ({ page }) => {
-    await requireScreens(page)
-    await signUpToOnboarding(page)
-    await page.getByTestId('onboarding-name').fill('Sample User')
-    await page.getByTestId('onboarding-submit').click()
-    await page.getByTestId('about-you-skip').click() // optional §6.8 step
-    await expect(page.getByTestId('setup-screen')).toBeVisible()
-    await page.getByTestId('consent-face-skip').click()
-    await page.getByTestId('setup-done').click()
-    await expect(page.getByTestId('home-screen')).toBeVisible()
-    await page.getByTestId('log-button').click()
-    await fillAndSave(page, 'done')
-  })
 })

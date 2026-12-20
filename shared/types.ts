@@ -58,8 +58,6 @@ export const InviteCode = z
 export const GYM_RADIUS_M = 150
 export const MAX_GROUP_MEMBERS = 20
 export const REASON_MAX_LEN = 200
-/** Still frame for face match: JPEG, at most 1 MB decoded (~1.37 MB base64). */
-export const STILL_FRAME_MAX_BASE64 = Math.ceil((1024 * 1024 * 4) / 3)
 
 // ---------- enums ----------
 
@@ -76,17 +74,8 @@ export const SuggestionType = z.enum([
   'see_professional',
 ])
 export const SuggestionResponse = z.enum(['pending', 'accepted', 'rejected'])
-export const UnverifiedReason = z.enum([
-  'no_face_enrolled',
-  'liveness_failed',
-  'face_mismatch',
-  'tracking_lost',
-  'second_person',
-  'check_error',
-  'no_consent',
-  /** The face check was already used to verify another set. */
-  'check_reused',
-])
+/** What the on-device tracker saw; either makes a camera set unverified. */
+export const UnverifiedReason = z.enum(['tracking_lost', 'second_person'])
 export const CheckInRejectReason = z.enum([
   'outside_radius',
   'low_accuracy',
@@ -109,9 +98,7 @@ export const Profile = z.strictObject({
   gymLat: Latitude.optional(),
   gymLng: Longitude.optional(),
   gymRadiusM: z.number().positive().default(GYM_RADIUS_M),
-  faceId: z.string().min(1).optional(),
   locationConsent: z.boolean(),
-  faceConsent: z.boolean(),
   createdAt: Timestamp,
   heightCm: HeightCm.optional(),
   weightKg: WeightKg.optional(),
@@ -173,12 +160,11 @@ export const WorkoutSet = z.strictObject({
   durationSec: DurationSec,
   restSec: DurationSec,
   corrected: z.boolean(),
+  /** New sets are always `camera`; timer and manual exist only in older history. */
   method: Method,
   /** Server-decided. */
   verified: z.boolean(),
   unverifiedReason: UnverifiedReason.optional(),
-  /** Server-written: the FaceCheck that verified this set (one check verifies one set). */
-  faceCheckId: z.string().min(1).optional(),
 })
 
 /** One session per user per local date (DynamoDB key enforces it). Sets are embedded. */
@@ -195,7 +181,6 @@ export const Session = z.strictObject({
   durationSec: DurationSec,
   method: Method,
   checkInId: z.string().min(1).optional(),
-  livenessPassed: z.boolean(),
   sets: z.array(WorkoutSet).max(100),
 })
 
@@ -258,17 +243,6 @@ export const GroupMember = z.strictObject({
   stats: MemberStats.optional(),
 })
 
-/** Server-side record of one face check: pass/fail only, never images or vectors. */
-export const FaceCheck = z.strictObject({
-  /** newDatedId(localDate); liveness sessions use `${localDate}_ls_${rekognitionSessionId}`. */
-  checkId: z.string().min(1),
-  userId: z.string().min(1),
-  localDate: LocalDate,
-  kind: z.enum(['liveness_session', 'liveness', 'still']),
-  passed: z.boolean(),
-  reason: UnverifiedReason.optional(),
-})
-
 /** The ONLY fields a leaderboard may expose (spec §4, §6.7). */
 export const LeaderboardEntry = z.strictObject({
   displayName: DisplayName,
@@ -284,7 +258,6 @@ export const ProfileInput = z.strictObject({
   trainingDays: TrainingDays,
   timezone: Timezone,
   locationConsent: z.boolean(),
-  faceConsent: z.boolean(),
   heightCm: HeightCm.optional(),
   weightKg: WeightKg.optional(),
   birthYear: BirthYear.optional(),
@@ -301,17 +274,16 @@ export const GoalInput = z
 export const GymInput = z.strictObject({ lat: Latitude, lng: Longitude, accuracyM: AccuracyM })
 export const CheckInInput = GymInput
 
+/** Only camera-counted sets can be logged, so every new set has at least one counted rep. */
 export const SetInput = z.strictObject({
   exercise: Exercise,
-  reps: Reps,
+  reps: Reps.min(1),
   durationSec: DurationSec,
   restSec: DurationSec,
   corrected: z.boolean(),
-  method: Method,
-  /** Id of a server-side face check for this set; the server decides `verified`. */
-  faceCheckId: z.string().min(1).optional(),
+  method: z.literal('camera', 'Only sets counted by the camera can be logged'),
   /** On-device tracker result (spec §6.6): either makes the set unverified. */
-  trackingIssue: z.enum(['tracking_lost', 'second_person']).optional(),
+  trackingIssue: UnverifiedReason.optional(),
 })
 
 export const SessionInput = z.strictObject({
@@ -333,14 +305,6 @@ export const SuggestionResponseInput = z.strictObject({
 })
 export const GroupCreateInput = z.strictObject({ name: GroupName, displayName: DisplayName })
 export const GroupJoinInput = z.strictObject({ inviteCode: InviteCode, displayName: DisplayName })
-export const StillFrameInput = z.strictObject({
-  imageBase64: z
-    .string()
-    .min(1)
-    .max(STILL_FRAME_MAX_BASE64)
-    .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Must be base64'),
-})
-
 // ---------- inferred types ----------
 
 export type LocalDate = z.infer<typeof LocalDate>
@@ -365,7 +329,6 @@ export type Group = z.infer<typeof Group>
 export type GroupMember = z.infer<typeof GroupMember>
 export type MemberStats = z.infer<typeof MemberStats>
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntry>
-export type FaceCheck = z.infer<typeof FaceCheck>
 export type WeightEntry = z.infer<typeof WeightEntry>
 export type WeightInput = z.infer<typeof WeightInput>
 export type FitnessLevel = z.infer<typeof FitnessLevel>
@@ -380,7 +343,6 @@ export type SessionInput = z.infer<typeof SessionInput>
 export type SuggestionResponseInput = z.infer<typeof SuggestionResponseInput>
 export type GroupCreateInput = z.infer<typeof GroupCreateInput>
 export type GroupJoinInput = z.infer<typeof GroupJoinInput>
-export type StillFrameInput = z.infer<typeof StillFrameInput>
 
 /** done and shorter both count as completed (verified or not). */
 export const isCompleted = (s: Pick<Session, 'status'>): boolean => s.status !== 'skipped'

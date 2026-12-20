@@ -113,7 +113,6 @@ export function sampleSessions(today = new Date()): Session[] {
       sleep: recent ? 5.5 : 7.5,
       durationSec: 2400,
       method: 'camera',
-      livenessPassed: true,
       sets: (['squat', 'pushup', 'curl'] as const).map((exercise, i) => ({
         setId: `${sessionId}-${i}`,
         sessionId,

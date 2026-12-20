@@ -11,7 +11,6 @@ import { localDate } from '../forms/schemas'
 import { nextMonday } from '../lib/plan'
 import type {
   CheckIn,
-  FaceCheck,
   Goals,
   NewSession,
   Plan,
@@ -27,7 +26,6 @@ import type {
   WeightEntry,
   Session,
   SuggestionResponse,
-  UnverifiedReason,
 } from './types'
 import { decideSetVerification } from '../../shared/rules/verification'
 
@@ -54,12 +52,6 @@ export interface ApiClient {
   /** The season recap and the five badges (GET /recap). Nothing private: safe to share. */
   getRecap(): Promise<SeasonRecap>
   respondSuggestion(id: string, response: Exclude<SuggestionResponse, 'pending'>): Promise<void>
-  createLivenessSession(): Promise<{ sessionId: string; region: string }>
-  enrollFace(sessionId: string): Promise<void>
-  verifyFace(
-    body: { kind: 'liveness'; sessionId: string } | { kind: 'still'; imageBase64: string },
-  ): Promise<FaceCheck>
-  deleteFace(): Promise<void>
   listGroups(): Promise<GroupSummary[]>
   createGroup(body: { name: string; displayName: string }): Promise<GroupSummary>
   joinGroup(body: { inviteCode: string; displayName: string }): Promise<GroupSummary>
@@ -142,10 +134,6 @@ export function httpClient(baseUrl: string, getToken: () => Promise<string | nul
     getRecap: () => call('GET', '/recap'),
     respondSuggestion: (sid, response) =>
       call('POST', `/suggestions/${id(sid)}/response`, { response }),
-    createLivenessSession: () => call('POST', '/face/liveness-session', {}),
-    enrollFace: (sessionId) => call('POST', '/face/enroll', { sessionId }),
-    verifyFace: (b) => call('POST', '/face/verify', b),
-    deleteFace: () => call('DELETE', '/face'),
     listGroups: async () => (await call<{ groups: GroupSummary[] }>('GET', '/groups')).groups,
     createGroup: async (b) => (await call<{ group: GroupSummary }>('POST', '/groups', b)).group,
     joinGroup: async (b) => (await call<{ group: GroupSummary }>('POST', '/groups/join', b)).group,
@@ -162,13 +150,13 @@ export function mockClient(
     insights?: () => Insights
     recap?: () => SeasonRecap
     weights?: WeightEntry[]
+    /** Saved sessions, instead of the sample six weeks. */
+    sessions?: Session[]
     /** Starting §6.8 body details (demo Arjun). */
     body?: Partial<BodyFields>
     /** The plan in effect (none = a new user before onboarding). */
     plan?: Plan | null
-    /** Demo: the teammate is holding the phone, so face checks fail. */
-    faceMismatch?: () => boolean
-    /** Demo mode: opted in to location and face, gym saved, face enrolled, sample group joined. */
+    /** Demo mode: opted in to location, gym saved, sample group joined. */
     demoName?: string
   } = {},
 ): ApiClient {
@@ -181,10 +169,8 @@ export function mockClient(
     trainingDays: [1, 3, 5],
     timezone: 'Asia/Kolkata',
     locationConsent: demo,
-    faceConsent: demo,
     gymSaved: demo,
     gymRadiusM: 150,
-    faceEnrolled: demo,
     createdAt: '2026-11-01T06:00:00.000Z',
     ...opts.body,
     currentGoal: opts.plan ?? null,
@@ -195,14 +181,10 @@ export function mockClient(
     return { ...p, bmi: h && w && bmiApplies(y ?? undefined, localDate()) ? bmi(h, w) : null }
   }
   profile = withBmi(profile)
-  let sessions = sampleSessions()
+  let sessions = opts.sessions ?? sampleSessions()
   let weights: WeightEntry[] = opts.weights ?? []
   let groups: GroupSummary[] = []
   let answered: Exclude<SuggestionResponse, 'pending'> | null = null
-  const faceChecks = new Map<
-    string,
-    { passed: boolean; reason?: UnverifiedReason; used: boolean }
-  >()
   let n = 0
   const needConsent = (ok: boolean) => {
     if (!ok) throw new ApiError(403, 'consent_required', 'Consent required')
@@ -226,7 +208,6 @@ export function mockClient(
         ...profile,
         ...b,
         gymSaved: b.locationConsent && profile.gymSaved,
-        faceEnrolled: b.faceConsent && profile.faceEnrolled,
       }
       profile = withBmi(profile)
       return profile
@@ -277,29 +258,29 @@ export function mockClient(
       await wait()
       // Like the server: one session per date; a re-post replaces the fields and appends sets.
       const existing = sessions.find((x) => x.date === b.date)
+      const sets = b.sets ?? []
+      if (
+        b.status !== 'skipped' &&
+        sets.length === 0 &&
+        !existing?.sets.some((x) => x.method === 'camera')
+      )
+        throw new ApiError(
+          400,
+          'camera_set_required',
+          'Count at least one set with the camera to log this workout. You can still mark the day as skipped.',
+        )
       const sessionId = existing?.sessionId ?? `mock-${++n}`
       const s: Session = {
         ...b,
         sessionId,
-        livenessPassed: existing?.livenessPassed ?? false,
         sets: [
           ...(existing?.sets ?? []),
-          ...(b.sets ?? []).map((set, i) => {
-            const check = set.faceCheckId ? faceChecks.get(set.faceCheckId) : undefined
-            const v = decideSetVerification({
-              ...set,
-              faceConsent: profile.faceConsent,
-              faceEnrolled: profile.faceEnrolled,
-              ...(check && { faceCheck: check, faceCheckUsed: check.used }),
-            })
-            if (check) check.used = true
-            return {
-              ...set,
-              setId: `${sessionId}-${(existing?.sets.length ?? 0) + i}`,
-              sessionId,
-              ...v,
-            }
-          }),
+          ...sets.map(({ trackingIssue, ...set }, i) => ({
+            ...set,
+            setId: `${sessionId}-${(existing?.sets.length ?? 0) + i}`,
+            sessionId,
+            ...decideSetVerification({ trackingIssue }),
+          })),
         ],
       }
       sessions = [s, ...sessions.filter((x) => x.date !== b.date)]
@@ -331,37 +312,6 @@ export function mockClient(
     async respondSuggestion(_id, response) {
       await wait()
       answered = response
-    },
-    async createLivenessSession() {
-      await wait()
-      needConsent(profile.faceConsent)
-      return { sessionId: 'mock-liveness', region: 'us-east-1' }
-    },
-    async enrollFace() {
-      await wait()
-      needConsent(profile.faceConsent)
-      profile = { ...profile, faceEnrolled: true }
-    },
-    async verifyFace() {
-      await wait()
-      needConsent(profile.faceConsent)
-      const reason = !profile.faceEnrolled
-        ? ('no_face_enrolled' as const)
-        : opts.faceMismatch?.()
-          ? ('face_mismatch' as const)
-          : null
-      const faceCheckId = `mock-face-${++n}`
-      faceChecks.set(faceCheckId, { passed: !reason, ...(reason && { reason }), used: false })
-      return {
-        faceCheckId,
-        passed: !reason,
-        reason,
-        validOn: new Date().toLocaleDateString('en-CA'),
-      }
-    },
-    async deleteFace() {
-      await wait()
-      profile = { ...profile, faceEnrolled: false }
     },
     async listGroups() {
       await wait()

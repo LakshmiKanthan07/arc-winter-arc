@@ -123,7 +123,6 @@ describe('leaderboard', () => {
     reason: 'secret reason',
     durationSec: 0,
     method: 'camera',
-    livenessPassed: true,
     sets: [
       {
         setId: 's',

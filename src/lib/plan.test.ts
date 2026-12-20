@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest'
-import type { SetInput, WorkoutSet } from '../api/types'
-import { logRows, nextMonday, parsePlan, planDraft } from './plan'
+import { nextMonday, parsePlan, planDraft, planProgress } from './plan'
 
 test('a plan change starts next Monday (a Monday → the one after)', () => {
   expect(nextMonday('2026-12-19')).toBe('2026-12-21') // Sat
@@ -35,30 +34,19 @@ test('§6.9 limits: weekly ≤ days, 1–3 exercises, sets 1–10, reps 1–100'
   expect(parsePlan(at('3', '2.5')).ok).toBe(false)
 })
 
-test('log rows: recorded sets fill planned rows first, then planned reps; extras after', () => {
-  const set = (exercise: SetInput['exercise'], reps: number): SetInput => ({
-    exercise,
-    reps,
-    durationSec: 30,
-    restSec: 0,
-    corrected: false,
-    method: 'camera',
-  })
-  const saved = { ...set('squat', 11), setId: 's1', sessionId: 'x', verified: true } as WorkoutSet
-  const rows = logRows(
-    [
-      { exercise: 'squat', sets: 3, reps: 12 },
-      { exercise: 'pushup', sets: 1, reps: 10 },
-    ],
-    [saved],
-    [set('squat', 12), set('curl', 9)],
-  )
-  expect(rows.map((r) => `${r.exercise}:${r.kind}`)).toEqual([
-    'squat:saved',
-    'squat:pending',
-    'squat:manual',
-    'pushup:manual',
-    'curl:pending',
+test('plan progress counts camera sets only, planned exercises first', () => {
+  const plan = [
+    { exercise: 'squat' as const, sets: 3, reps: 12 },
+    { exercise: 'pushup' as const, sets: 1, reps: 10 },
+  ]
+  const sets = [
+    { exercise: 'curl' as const, method: 'camera' as const },
+    { exercise: 'squat' as const, method: 'camera' as const },
+    { exercise: 'squat' as const, method: 'manual' as const }, // from an older build
+  ]
+  expect(planProgress(plan, sets)).toEqual([
+    { exercise: 'squat', recorded: 1, planned: 3 },
+    { exercise: 'pushup', recorded: 0, planned: 1 },
+    { exercise: 'curl', recorded: 1, planned: 0 },
   ])
-  expect(rows[2]).toMatchObject({ reps: '12' })
 })

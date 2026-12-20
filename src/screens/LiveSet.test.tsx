@@ -6,220 +6,194 @@ import { pendingSets } from '../lib/todaySets'
 import { mockClient } from '../api/client'
 import { demoClient } from '../api/demo'
 import { sampleCheckIn } from '../api/sample'
-import type { FaceCheck } from '../api/types'
 import { renderAt } from '../test-utils'
 
 // Warm the lazy route chunk outside the 5 s test timeout (it is slow under a full parallel run).
 beforeAll(() => import('./LiveSet'))
 
-// No network or camera in unit tests. `cam.on` switches on a fake camera + pose model.
-const cam = vi.hoisted(() => ({ on: false }))
+// No network or camera in unit tests: a fake camera (`on`) and pose model (`model`) that sees
+// `people` people, can break mid-set (`broken`), and whose video `track` can end.
+const cam = vi.hoisted(() => ({
+  on: true,
+  model: true,
+  broken: false,
+  people: 0,
+  track: new EventTarget(),
+}))
 vi.mock('../pose/camera', async (orig) => ({
   ...(await orig<typeof import('../pose/camera')>()),
   loadLandmarker: () =>
-    cam.on
-      ? Promise.resolve({ detectForVideo: () => ({ landmarks: [] }) })
+    cam.model
+      ? Promise.resolve({
+          detectForVideo: () => {
+            if (cam.broken) throw new Error('context lost')
+            return { landmarks: Array.from({ length: cam.people }, () => []) }
+          },
+        })
       : Promise.reject(new Error('offline in tests')),
-  startCamera: () =>
-    cam.on ? Promise.resolve({} as MediaStream) : Promise.reject(new Error('no camera')),
+  startCamera: (video: HTMLVideoElement) => {
+    if (!cam.on) return Promise.reject(new Error('no camera'))
+    Object.defineProperty(video, 'readyState', { value: 4, configurable: true })
+    return Promise.resolve({ getVideoTracks: () => [cam.track] })
+  },
   stopCamera: () => {},
-  captureStill: () => 'c3RpbGw=',
 }))
 
 beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   localStorage.clear()
-  cam.on = false
+  Object.assign(cam, { on: true, model: true, broken: false, people: 0, track: new EventTarget() })
 })
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  sessionStorage.clear()
 })
 
-/** Mock API whose user has opted in to face checks and enrolled. */
-function faceApi(verify: () => Promise<FaceCheck>) {
-  const api = mockClient({ delayMs: 0 })
-  const getProfile = api.getProfile.bind(api)
-  api.getProfile = async () => ({ ...(await getProfile()), faceConsent: true, faceEnrolled: true })
-  api.createLivenessSession = async () => ({ sessionId: 'ls-1', region: 'us-east-1' })
-  api.verifyFace = vi.fn(verify)
-  return api
-}
-
-let faceResult: string | null = null
-
-async function cameraSet(api: ReturnType<typeof mockClient>) {
-  cam.on = true
-  renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-camera'))
-  await screen.findByTestId('face-badge')
-  fireEvent.click(await screen.findByTestId('finish-set'))
-  faceResult = screen.queryByTestId('face-result')?.textContent ?? null
-  fireEvent.click(await screen.findByTestId('save-set'))
-  await screen.findByText(/sent when you save/)
-  return pendingSets(localDate())[0]
-}
-
-test('no camera falls back to timer + manual count, and the set is queued for the log', async () => {
-  renderAt('/live')
-  fireEvent.click(await screen.findByTestId('exercise-pushup'))
-  fireEvent.click(screen.getByTestId('start-camera'))
-  expect((await screen.findByTestId('set-note')).textContent).toMatch(/Camera isn’t available/)
-  fireEvent.click(screen.getByTestId('reps-plus'))
-  fireEvent.click(screen.getByTestId('reps-plus'))
-  fireEvent.click(screen.getByTestId('finish-set'))
-  fireEvent.click(await screen.findByTestId('save-set'))
-  expect((await screen.findByTestId('set-note')).textContent).toMatch(/sent when you save/)
-  expect(pendingSets(localDate())).toMatchObject([
-    { exercise: 'pushup', reps: 2, method: 'timer', corrected: false, restSec: 0 },
-  ])
-  expect(pendingSets(localDate())[0]).not.toHaveProperty('trackingIssue')
-  expect(screen.getByTestId('rest-timer')).toBeTruthy()
-})
-
-test('timer mode never goes below zero reps', async () => {
-  renderAt('/live')
-  fireEvent.click(await screen.findByTestId('start-timer'))
-  fireEvent.click(screen.getByTestId('reps-minus'))
-  expect(screen.getByTestId('reps-value').textContent).toBe('0')
-})
-
-test('each camera set runs a face still check and carries its faceCheckId', async () => {
-  const api = faceApi(async () => ({
-    faceCheckId: 'fc-1',
-    passed: true,
-    reason: null,
-    validOn: localDate(),
-  }))
-  const set = await cameraSet(api)
-  expect(api.verifyFace).toHaveBeenCalledWith({ kind: 'still', imageBase64: 'c3RpbGw=' })
-  expect(set).toMatchObject({ method: 'camera', faceCheckId: 'fc-1' })
-  expect(faceResult).toMatch(/Face verified/)
-  // The client never sends verified/points; the server decides them.
-  expect(set).not.toHaveProperty('verified')
-})
-
-test('a failed face check never blocks the set; it is saved without a faceCheckId', async () => {
-  const api = faceApi(() => Promise.reject(new Error('network')))
-  const set = await cameraSet(api)
-  expect(set).toMatchObject({ method: 'camera', reps: 0 })
-  expect(faceResult).toMatch(/unverified\. It still counts in this log/)
-  expect(set).not.toHaveProperty('faceCheckId')
-})
-
-test('no face check when the user has not opted in', async () => {
-  const api = mockClient({ delayMs: 0 })
-  api.verifyFace = vi.fn()
-  cam.on = true
+/** Start a set in demo mode and count `reps` with the scripted R key. */
+async function demoSet(reps: number, api = mockClient({ delayMs: 0, sessions: [] })) {
+  sessionStorage.setItem('arc:demo', '1')
   renderAt('/live', api)
   fireEvent.click(await screen.findByTestId('start-camera'))
   await screen.findByTestId('finish-set')
-  expect(api.verifyFace).not.toHaveBeenCalled()
-  expect(screen.queryByTestId('face-badge')).toBeNull()
+  for (let i = 0; i < reps; i++) fireEvent.keyDown(window, { key: 'r' })
+  expect(screen.getByTestId('rep-count').textContent).toBe(String(reps))
+  return api
+}
+const button = (id: string) => screen.getByTestId(id) as HTMLButtonElement
+
+test('no camera: says so plainly and Try again starts the set; there is no way to count by hand', async () => {
+  cam.on = false
+  renderAt('/live')
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  const alert = await screen.findByTestId('camera-error')
+  expect(alert.getAttribute('role')).toBe('alert')
+  expect(alert.textContent).toMatch(/Camera isn’t available/)
+  for (const id of ['finish-set', 'reps-plus', 'start-timer'])
+    expect(screen.queryByTestId(id)).toBeNull()
+  expect(button('start-camera').textContent).toBe('Try again')
+  cam.on = true
+  fireEvent.click(button('start-camera'))
+  await screen.findByTestId('finish-set')
+  expect(screen.queryByTestId('camera-error')).toBeNull()
+})
+
+test('pose model fails to load: says so and offers another try', async () => {
+  cam.model = false
+  renderAt('/live')
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  expect((await screen.findByTestId('camera-error')).textContent).toMatch(
+    /pose model couldn’t load/,
+  )
+  expect(button('start-camera').textContent).toBe('Try again')
+})
+
+test('the camera stopping mid-set keeps the counted reps and says so', async () => {
+  await demoSet(2)
+  act(() => void cam.track.dispatchEvent(new Event('ended')))
+  expect(screen.getByTestId('camera-error').textContent).toMatch(/counting ended early/)
+  expect(screen.getByTestId('reps-value').textContent).toBe('2')
+  expect(button('save-set').disabled).toBe(false)
+})
+
+test('the pose model failing mid-set with no reps goes back to Try again', async () => {
+  await demoSet(0)
+  cam.broken = true
+  expect((await screen.findByTestId('camera-error')).textContent).toMatch(/No reps were counted/)
+  expect(button('start-camera').textContent).toBe('Try again')
+})
+
+test('the count can be lowered but never raised above the camera’s; 0 reps can’t be saved', async () => {
+  await demoSet(2)
+  fireEvent.click(button('finish-set'))
+  expect(button('reps-plus').disabled).toBe(true)
+  fireEvent.click(button('reps-plus'))
+  expect(screen.getByTestId('reps-value').textContent).toBe('2')
+  fireEvent.click(button('reps-minus'))
+  fireEvent.click(button('reps-minus'))
+  expect(screen.getByTestId('reps-value').textContent).toBe('0')
+  expect(button('reps-minus').disabled).toBe(true)
+  expect(button('save-set').disabled).toBe(true)
+  fireEvent.click(button('reps-plus'))
+  fireEvent.click(button('save-set'))
+  expect((await screen.findByTestId('set-note')).textContent).toMatch(/sent when you save/)
+  const [set] = pendingSets(localDate())
+  expect(set).toMatchObject({ reps: 1, method: 'camera', corrected: true, restSec: 0 })
+  // The client never sends verified/points; the server decides them.
+  for (const k of ['verified', 'points', 'trackingIssue']) expect(set).not.toHaveProperty(k)
+  expect(screen.getByTestId('rest-timer')).toBeTruthy()
+})
+
+test('a set with no reps counted can only be discarded', async () => {
+  renderAt('/live')
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  fireEvent.click(await screen.findByTestId('finish-set'))
+  expect(button('save-set').disabled).toBe(true)
+  expect(screen.queryByTestId('reps-plus')).toBeNull()
+  expect(screen.getByText(/nothing to save/)).toBeTruthy()
+  fireEvent.click(button('discard-set'))
+  expect(screen.getByTestId('start-camera')).toBeTruthy()
+  expect(pendingSets(localDate())).toEqual([])
 })
 
 test('the set timer counts up while the set runs', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'Date'] })
   renderAt('/live')
-  fireEvent.click(await screen.findByTestId('start-timer'))
-  const timer = () => screen.getByTestId('live-timer').textContent
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
+  const timer = () => screen.getByTestId('live-timer-camera').textContent
   expect(timer()).toBe('0:00')
   act(() => vi.advanceTimersByTime(65_000))
   expect(timer()).toBe('1:05')
 })
 
-test('workout start runs liveness once a day, then the per-set still check', async () => {
-  const api = faceApi(async () => ({
-    faceCheckId: 'fc-1',
-    passed: true,
-    reason: null,
-    validOn: localDate(),
-  }))
-  await cameraSet(api)
-  expect(api.verifyFace).toHaveBeenCalledWith({ kind: 'liveness', sessionId: 'ls-1' })
-  expect(vi.mocked(api.verifyFace).mock.calls.map(([b]) => b.kind)).toEqual(['liveness', 'still'])
-  // Second set the same day: still check only.
-  fireEvent.click(screen.getByTestId('start-camera'))
-  fireEvent.click(await screen.findByTestId('finish-set'))
-  expect(vi.mocked(api.verifyFace).mock.calls.map(([b]) => b.kind)).toEqual([
-    'liveness',
-    'still',
-    'still',
-  ])
-})
-
-test('a liveness error never blocks the workout: skip goes straight to the set', async () => {
-  const api = faceApi(async () => ({
-    faceCheckId: 'fc-1',
-    passed: true,
-    reason: null,
-    validOn: localDate(),
-  }))
-  api.createLivenessSession = () => Promise.reject(new Error('Rekognition is unavailable'))
-  cam.on = true
-  renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-camera'))
-  expect((await screen.findByTestId('liveness-error')).textContent).toMatch(/unavailable/)
-  fireEvent.click(screen.getByTestId('liveness-cancel'))
-  await screen.findByTestId('finish-set')
-  expect(vi.mocked(api.verifyFace).mock.calls.map(([b]) => b.kind)).toEqual(['still'])
-})
-
-test('§14 steps 5–6: owner set shows Verified in the log, teammate set Unverified with the reason', async () => {
-  let teammate = false
-  const api = mockClient({ delayMs: 0, faceMismatch: () => teammate })
-  const p = await api.getProfile()
-  await api.putProfile({ ...p, faceConsent: true })
-  await api.enrollFace('ls-enrol')
-  // Step 5: owner's set, queued, then the log is saved.
-  await cameraSet(api)
-  expect(faceResult).toMatch(/Face verified/)
+test('§14 steps 5–6: a camera set is Verified in the log; with a second person in view, Unverified and why', async () => {
+  const api = await demoSet(3)
+  fireEvent.click(button('finish-set'))
+  expect(screen.getByTestId('set-verdict').dataset.issue).toBe('none')
+  fireEvent.click(button('save-set'))
+  await screen.findByText(/sent when you save/)
   cleanup()
   renderAt('/log', api)
   fireEvent.click(await screen.findByTestId('log-status-done'))
   fireEvent.click(screen.getByTestId('log-submit'))
   await screen.findByTestId('log-saved')
   expect(screen.getAllByTestId('set-row').map((r) => r.dataset.verified)).toEqual(['true'])
-  // Step 6: teammate's set is posted straight to the saved session, unverified.
+  // Step 6: someone steps into view. The set posts straight to the saved session, unverified.
   cleanup()
-  teammate = true
-  renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-camera'))
-  fireEvent.click(await screen.findByTestId('finish-set'))
-  expect(screen.getByTestId('face-result').textContent).toMatch(/didn’t match/)
-  fireEvent.click(screen.getByTestId('save-set'))
+  cam.people = 2
+  await demoSet(2, api)
+  await screen.findByText(/Someone else is in view/)
+  fireEvent.click(button('finish-set'))
+  expect(screen.getByTestId('set-verdict').dataset.issue).toBe('second_person')
+  fireEvent.click(button('save-set'))
   await screen.findByText(/added to today’s log/)
   cleanup()
   renderAt('/log', api)
   await waitFor(() => expect(screen.getAllByTestId('set-row')).toHaveLength(2))
   const rows = screen.getAllByTestId('set-row')
   expect(rows[1]!.dataset.verified).toBe('false')
-  expect(rows[1]!.textContent).toMatch(/Unverified: the face didn’t match/)
+  expect(rows[1]!.textContent).toMatch(/Unverified: someone else was in view/)
 })
 
-test('demo mode: R counts reps to a low target, and the teammate toggle shows', async () => {
+test('demo mode: R counts reps to a low target', async () => {
   sessionStorage.setItem('arc:demo', '1')
-  cam.on = true
   renderAt('/live')
-  expect(await screen.findByTestId('demo-teammate')).toBeTruthy()
-  fireEvent.change(screen.getByTestId('target-reps'), { target: { value: '3' } })
+  fireEvent.change(await screen.findByTestId('target-reps'), { target: { value: '3' } })
   fireEvent.click(screen.getByTestId('start-camera'))
   await screen.findByTestId('finish-set')
   for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: 'r' })
   expect(screen.getByTestId('rep-count').textContent).toBe('3')
   expect(screen.getByTestId('target-reached')).toBeTruthy()
-  sessionStorage.clear()
 })
 
-test('outside demo mode R does nothing and there is no teammate toggle', async () => {
-  cam.on = true
+test('outside demo mode R does nothing', async () => {
   renderAt('/live')
   fireEvent.click(await screen.findByTestId('start-camera'))
   await screen.findByTestId('finish-set')
   fireEvent.keyDown(window, { key: 'r' })
   expect(screen.getByTestId('rep-count').textContent).toBe('0')
-  expect(screen.queryByTestId('demo-teammate')).toBeNull()
 })
 
 // --- Auto gym check-in when a workout starts (location read only on the start tap, spec §8) ---
@@ -253,9 +227,9 @@ test('gym check-in: consented + confirmed shows points and breakdown; the workou
   const api = gymApi()
   vi.spyOn(api, 'postCheckIn').mockResolvedValue(sampleCheckIn())
   renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-timer'))
-  // The set starts at once; the check runs in parallel.
-  expect(screen.getByTestId('live-timer')).toBeTruthy()
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  // The set doesn't wait for the check, which runs in parallel.
+  await screen.findByTestId('finish-set')
   await waitFor(async () => expect((await gymStatus()).dataset.state).toBe('ok'))
   const status = (await gymStatus()).textContent
   expect(status).toMatch(/At your gym ✓ \+30 pts/)
@@ -264,8 +238,9 @@ test('gym check-in: consented + confirmed shows points and breakdown; the workou
   expect(api.postCheckIn).toHaveBeenCalledWith({ lat: 13.08, lng: 80.27, accuracyM: 20 })
   // A second set on this screen doesn't read location again.
   fireEvent.click(screen.getByTestId('finish-set'))
-  fireEvent.click(await screen.findByTestId('save-set'))
-  fireEvent.click(await screen.findByTestId('start-timer'))
+  fireEvent.click(await screen.findByTestId('discard-set'))
+  fireEvent.click(await screen.findByTestId('start-camera'))
+  await screen.findByTestId('finish-set')
   expect(geo).toHaveBeenCalledTimes(1)
 })
 
@@ -279,7 +254,6 @@ test('gym check-in: outside the radius says how far, and the workout still count
     notConfirmedReason: 'outside_radius',
     points: 0,
   })
-  cam.on = true
   renderAt('/live', api)
   fireEvent.click(await screen.findByTestId('start-camera'))
   await screen.findByTestId('finish-set')
@@ -296,12 +270,12 @@ test('gym check-in: a geolocation error never blocks the set', async () => {
   const api = gymApi()
   const post = vi.spyOn(api, 'postCheckIn')
   renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-timer'))
+  fireEvent.click(await screen.findByTestId('start-camera'))
   await waitFor(async () =>
     expect((await gymStatus()).textContent).toBe('Location unavailable — workout still counts'),
   )
   expect(post).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByTestId('finish-set'))
+  fireEvent.click(await screen.findByTestId('finish-set'))
   expect(await screen.findByTestId('save-set')).toBeTruthy()
 })
 
@@ -310,7 +284,7 @@ test('gym check-in: no consent or no gym saved reads no location and links to Se
   const api = mockClient({ delayMs: 0 })
   const post = vi.spyOn(api, 'postCheckIn')
   renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-timer'))
+  fireEvent.click(await screen.findByTestId('start-camera'))
   const link = await gymStatus()
   expect(link.textContent).toBe('Save your gym in Setup to verify visits')
   expect(link.getAttribute('href')).toBe('/setup')
@@ -324,7 +298,7 @@ test('gym check-in: already checked in today skips the location read', async () 
   const post = vi.spyOn(api, 'postCheckIn')
   localStorage.setItem(`arc:checkin:${localDate()}`, '1')
   renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-timer'))
+  fireEvent.click(await screen.findByTestId('start-camera'))
   expect((await gymStatus()).textContent).toBe('Checked in today ✓')
   expect(geo).not.toHaveBeenCalled()
   expect(post).not.toHaveBeenCalled()
@@ -345,7 +319,7 @@ test('gym check-in in demo mode uses the demo check-in, with no real geolocation
   sessionStorage.setItem('arc:demo', '1')
   const api = demoClient({ delayMs: 0 })
   renderAt('/live', api)
-  fireEvent.click(await screen.findByTestId('start-timer'))
+  fireEvent.click(await screen.findByTestId('start-camera'))
   await waitFor(async () => expect((await gymStatus()).dataset.state).toBe('ok'))
   expect((await gymStatus()).textContent).toMatch(/At your gym ✓ \+\d+ pts/)
   expect(geo).not.toHaveBeenCalled()

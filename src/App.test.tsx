@@ -98,13 +98,13 @@ test('home shows an error with retry, and the insufficient-data empty state', as
   expect(screen.queryByTestId('suggestion')).toBeNull()
 })
 
-test('log workout: status required; then posts a manual session with no server-owned fields', async () => {
+test('log workout: status required; then posts with no server-owned fields', async () => {
   const api = mockClient({ delayMs: 0 })
   const post = vi.spyOn(api, 'postSession')
   renderAt('/log', api)
   fireEvent.click(screen.getByTestId('log-submit'))
   expect(await screen.findByTestId('log-error-status')).toBeTruthy()
-  fireEvent.click(screen.getByTestId('log-status-shorter'))
+  fireEvent.click(screen.getByTestId('log-status-skipped'))
   fireEvent.change(screen.getByTestId('log-sleep'), { target: { value: '5.5' } })
   fireEvent.change(screen.getByTestId('log-reason-preset'), { target: { value: 'pain_injury' } })
   expect(screen.getByTestId('pain-advice')).toBeTruthy()
@@ -113,7 +113,7 @@ test('log workout: status required; then posts a manual session with no server-o
   await waitFor(() => expect(post).toHaveBeenCalledOnce())
   const body = post.mock.calls[0]![0]
   expect(body).toMatchObject({
-    status: 'shorter',
+    status: 'skipped',
     sleep: 5.5,
     reason: 'pain_injury',
     method: 'manual',

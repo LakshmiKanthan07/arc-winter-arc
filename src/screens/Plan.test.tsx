@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // Spec §6.9: weekly plan (Settings, Live set) and the sets × reps daily log.
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { mockClient } from '../api/client'
 import type { Plan } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { mondayText, nextMonday } from '../lib/plan'
+import { addSet } from '../lib/todaySets'
 import { renderAt } from '../test-utils'
 
 afterEach(() => {
@@ -62,87 +63,49 @@ test('Settings: invalid plan shows field errors and saves nothing', async () => 
   expect(put).not.toHaveBeenCalled()
 })
 
-test('Log: no energy or motivation; planned rows prefilled; edit, add, remove; saves sets done', async () => {
+test('Log: the plan shows as progress, with nothing to type in and nothing prefilled', async () => {
   const api = mockClient({ delayMs: 0, plan: PLAN })
+  await addSet(api, localDate(), {
+    exercise: 'squat',
+    reps: 12,
+    durationSec: 40,
+    restSec: 0,
+    corrected: false,
+    method: 'camera',
+  })
   const post = vi.spyOn(api, 'postSession')
   renderAt('/log', api)
-  await screen.findAllByTestId('log-row-squat', {}, { timeout: 5000 })
-  expect(screen.queryByTestId('log-energy')).toBeNull()
-  expect(screen.queryByTestId('log-motivation')).toBeNull()
-  expect(screen.getAllByTestId('log-row-squat')).toHaveLength(3)
-  expect(screen.getAllByTestId('log-row-pushup')).toHaveLength(2)
-  expect((screen.getByTestId('log-reps-squat-0') as HTMLInputElement).value).toBe('12')
-  type('log-reps-squat-2', '9') // last set came up short
-  fireEvent.click(screen.getByTestId('log-remove-pushup-1'))
-  fireEvent.click(screen.getByTestId('log-add-pushup'))
-  type('log-reps-pushup-1', '8')
+  expect((await screen.findByTestId('log-progress-pushup')).textContent).toBe(
+    'Push-ups: 0 of 2 sets recorded',
+  )
+  expect(screen.getByTestId('log-progress-squat').textContent).toBe('Squats: 1 of 3 sets recorded')
+  expect(screen.getByTestId('log-record').getAttribute('href')).toBe('/live')
+  expect(screen.getByTestId('log-sets').querySelectorAll('input, button')).toHaveLength(0)
   fireEvent.click(screen.getByTestId('log-status-shorter'))
   fireEvent.click(screen.getByTestId('log-submit'))
   await screen.findByTestId('log-saved')
   const body = post.mock.calls[0]![0]
   expect(body).not.toHaveProperty('energy')
   expect(body).not.toHaveProperty('motivation')
-  expect(body.sets.map((s) => `${s.exercise}:${s.reps}:${s.method}`)).toEqual([
-    'squat:12:manual',
-    'squat:12:manual',
-    'squat:9:manual',
-    'pushup:10:manual',
-    'pushup:8:manual',
-  ])
+  expect(body.sets.map((x) => `${x.exercise}:${x.reps}:${x.method}`)).toEqual(['squat:12:camera'])
 })
 
-test('Log: skipped saves no sets; bad reps are explained', async () => {
-  const api = mockClient({ delayMs: 0, plan: PLAN })
-  const post = vi.spyOn(api, 'postSession')
-  renderAt('/log', api)
-  await screen.findAllByTestId('log-row-squat', {}, { timeout: 5000 })
-  type('log-reps-squat-0', 'abc')
-  fireEvent.click(screen.getByTestId('log-status-done'))
-  fireEvent.click(screen.getByTestId('log-submit'))
-  expect(within(screen.getAllByTestId('log-row-squat')[0]!).getByText('Reps is 0–500')).toBeTruthy()
-  expect(post).not.toHaveBeenCalled()
-  type('log-reps-squat-0', '12')
-  fireEvent.click(screen.getByTestId('log-status-skipped'))
-  fireEvent.click(screen.getByTestId('log-submit'))
-  await screen.findByTestId('log-saved')
-  expect(post.mock.calls[0]![0].sets).toEqual([])
-})
-
-test('Log: no plan yet says so and still lets you add sets', async () => {
+test('Log: no plan yet says so', async () => {
   renderAt('/log', mockClient({ delayMs: 0 }))
   expect(await screen.findByTestId('plan-none', {}, { timeout: 5000 })).toBeTruthy()
-  fireEvent.click(screen.getByTestId('log-add-curl'))
-  expect(screen.getAllByTestId('log-row-curl')).toHaveLength(1)
 })
 
-test('Log: a plan load error still lets you log', async () => {
-  const api = mockClient({ delayMs: 0 })
+test('Log: a plan load error offers a retry and still lets you log', async () => {
+  const api = mockClient({ delayMs: 0, plan: PLAN })
+  const real = api.getProfile
   api.getProfile = () => Promise.reject(new Error('down'))
   renderAt('/log', api)
   expect(await screen.findByTestId('plan-load-error', {}, { timeout: 5000 })).toBeTruthy()
-  expect(screen.getByText('Try again')).toBeTruthy()
-  fireEvent.click(screen.getByTestId('log-add-squat'))
-  expect(screen.queryByText('Try again')).toBeNull() // a retry would wipe the added set
-  expect(screen.getByTestId('log-submit')).toBeTruthy()
-})
-
-test('Log: rows wait for the saved sets, so a late load never wipes edits', async () => {
-  const api = mockClient({ delayMs: 0, plan: PLAN })
-  let release!: () => void
-  const gate = new Promise<void>((r) => (release = r))
-  const real = api.getSessions.bind(api)
-  api.getSessions = async () => {
-    await gate
-    return real()
-  }
-  renderAt('/log', api)
-  expect(await screen.findByTestId('plan-loading')).toBeTruthy()
-  expect(screen.queryByTestId('log-add-squat')).toBeNull() // nothing to edit yet
-  release()
-  await screen.findAllByTestId('log-row-squat', {}, { timeout: 5000 })
-  type('log-reps-squat-0', '7')
-  await new Promise((r) => setTimeout(r, 20)) // any further load would land here
-  expect((screen.getByTestId('log-reps-squat-0') as HTMLInputElement).value).toBe('7')
+  fireEvent.click(screen.getByTestId('log-status-skipped'))
+  expect((screen.getByTestId('log-submit') as HTMLButtonElement).disabled).toBe(false)
+  api.getProfile = real
+  fireEvent.click(screen.getByText('Try again'))
+  expect(await screen.findByTestId('log-progress-squat')).toBeTruthy()
 })
 
 test('Live set: the target is the planned reps; outside the plan, the level suggestion', async () => {

@@ -5,7 +5,7 @@ import { mockClient } from '../api/client'
 import type { SetInput } from '../api/types'
 import { localDate } from '../forms/schemas'
 import { renderAt } from '../test-utils'
-import { addSet, pendingSets, savedLog } from './todaySets'
+import { addSet, markLogged, pendingSets, savedLog } from './todaySets'
 
 const squat: SetInput = {
   exercise: 'squat',
@@ -27,7 +27,7 @@ test('a set before any log is queued, then sent with the log and the queue clear
   expect(post).not.toHaveBeenCalled()
 
   renderAt('/log', api)
-  expect(await screen.findByText(/Squats: 12 reps/)).toBeTruthy() // rows build after loading
+  expect(await screen.findByText(/Squats: 12 reps/)).toBeTruthy()
   fireEvent.click(screen.getByTestId('log-status-done'))
   fireEvent.click(screen.getByTestId('log-submit'))
   await screen.findByTestId('log-saved')
@@ -36,7 +36,7 @@ test('a set before any log is queued, then sent with the log and the queue clear
   expect(savedLog(today)).toMatchObject({ status: 'done' })
 })
 
-test('saving before the plan and sessions load still sends queued sets; the late load keeps edits', async () => {
+test('saving before the plan and sessions load still sends queued sets; the late load never undoes the save', async () => {
   const api = mockClient({ delayMs: 0 })
   const post = vi.spyOn(api, 'postSession')
   const today = localDate()
@@ -55,10 +55,9 @@ test('saving before the plan and sessions load still sends queued sets; the late
   expect(pendingSets(today)).toEqual([])
 
   fireEvent.click(screen.getByText('Log another'))
-  fireEvent.click(await screen.findByTestId('log-add-curl'))
   await act(async () => release()) // the list from before the save lands now
   expect(screen.getByTestId('log-already')).toBeTruthy()
-  expect(screen.getAllByTestId('log-row-curl')).toHaveLength(1)
+  expect(screen.getAllByTestId('set-row')).toHaveLength(1) // the saved set is still shown
 })
 
 test('saving the instant loading ends still sends queued sets', async () => {
@@ -122,4 +121,37 @@ test('a failed append is kept in the queue', async () => {
   vi.spyOn(api, 'postSession').mockRejectedValue(new Error('offline'))
   expect(await addSet(api, today, squat)).toBe('queued')
   expect(pendingSets(today)).toEqual([squat])
+})
+
+test('sets queued by older builds: timer, manual and 0-rep ones are left out, old fields stripped', () => {
+  const day = '2026-12-19'
+  const old = [
+    { ...squat, method: 'timer' },
+    { ...squat, method: 'manual' },
+    { ...squat, reps: 0 },
+    { ...squat, fromAnOldBuild: 'x' },
+    null,
+  ]
+  localStorage.setItem(`arc:sets:${day}`, JSON.stringify(old))
+  expect(pendingSets(day)).toEqual([squat])
+  localStorage.setItem(`arc:sets:${day}`, '{"not":"a list"}')
+  expect(pendingSets(day)).toEqual([])
+})
+
+test('a set recorded while a save is in flight stays queued', async () => {
+  const day = localDate()
+  const api = mockClient({ delayMs: 0 })
+  await addSet(api, day, squat)
+  await addSet(api, day, { ...squat, reps: 9 }) // finished after the save was sent
+  markLogged(day, { status: 'done', sleep: 7, durationSec: 40, method: 'camera' }, 1)
+  expect(pendingSets(day)).toEqual([{ ...squat, reps: 9 }])
+})
+
+test('a set on a day logged as skipped waits for the user to pick Done or Shorter', async () => {
+  const day = localDate()
+  const api = mockClient({ delayMs: 0 })
+  const post = vi.spyOn(api, 'postSession')
+  markLogged(day, { status: 'skipped', sleep: 7, durationSec: 0, method: 'manual' }, 0)
+  expect(await addSet(api, day, squat)).toBe('queued')
+  expect(post).not.toHaveBeenCalled()
 })

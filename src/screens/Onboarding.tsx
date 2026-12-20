@@ -38,7 +38,6 @@ export function Onboarding() {
         trainingDays: parsed.value.trainingDays,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         locationConsent: false,
-        faceConsent: false,
       }
       await api.putProfile(input)
       await api.putGoals(parsed.value) // the first plan starts today (§6.9)

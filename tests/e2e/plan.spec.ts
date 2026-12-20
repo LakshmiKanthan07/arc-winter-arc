@@ -1,12 +1,14 @@
 import { expect, test } from '../fixtures/test'
-import { logInToHome, requireScreens } from '../fixtures/app'
+import { logInToHome, queueCameraSet, requireScreens } from '../fixtures/app'
 
 // Spec §6.9 weekly plan and sets × reps daily log, on a 375×812 phone.
 const noOverflow = (page: import('@playwright/test').Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
 
 test.describe('weekly plan (§6.9)', () => {
-  test('set a plan, log its sets × reps; a same-day edit replaces it', async ({ page }) => {
+  test('set a plan, see recorded sets as progress; a same-day edit replaces it', async ({
+    page,
+  }) => {
     await requireScreens(page)
     await logInToHome(page)
     await page.getByTestId('nav-settings').click()
@@ -20,18 +22,22 @@ test.describe('weekly plan (§6.9)', () => {
     await expect(page.getByTestId('plan-current')).toContainText('Squats 2 × 12')
 
     await page.getByTestId('nav-log').click()
-    await expect(page.getByTestId('log-row-squat')).toHaveCount(2)
+    await expect(page.getByTestId('log-progress-squat')).toHaveText('Squats: 0 of 2 sets recorded')
+    await expect(page.getByTestId('set-row')).toHaveCount(0) // nothing is prefilled as done
     await expect(page.getByText(/Energy|Motivation/)).toHaveCount(0)
-    await expect(page.getByTestId('log-reps-squat-0')).toHaveValue('12')
-    await page.getByTestId('log-reps-squat-1').fill('10')
-    await page.getByTestId('log-add-pushup').click()
-    await expect(page.getByTestId('log-row-pushup')).toHaveCount(2)
+    await queueCameraSet(page, 'squat', 12)
+    await page.getByTestId('nav-home').click()
+    await page.getByTestId('nav-log').click()
+    await expect(page.getByTestId('log-progress-squat')).toHaveText('Squats: 1 of 2 sets recorded')
+    await expect(page.getByTestId('log-progress-pushup')).toHaveText(
+      'Push-ups: 0 of 1 sets recorded',
+    )
     expect(await noOverflow(page)).toBe(false)
     const radio = page.getByTestId('log-status-done')
     await page.locator('label', { has: radio }).click()
     await page.getByTestId('log-submit').click()
     await expect(page.getByTestId('log-saved')).toBeVisible()
-    await expect(page.getByTestId('set-row')).toHaveCount(4)
+    await expect(page.getByTestId('set-row')).toHaveCount(1)
 
     // Set today → a same-day edit replaces it (the server's "no goal before today" rule).
     await page.getByTestId('nav-settings').click()
@@ -61,12 +67,12 @@ test.describe('weekly plan (§6.9)', () => {
     await expect(page.getByTestId('plan-pending')).toHaveCount(0)
   })
 
-  test('demo: Arjun’s plan fills the Log rows and sets the Live set target', async ({ page }) => {
+  test('demo: Arjun’s plan shows on Log and sets the Live set target', async ({ page }) => {
     await requireScreens(page)
     await page.goto('/?demo=1')
     await page.getByTestId('nav-log').click()
     for (const e of ['squat', 'pushup', 'curl'])
-      await expect(page.getByTestId(`log-group-${e}`)).toBeVisible()
+      await expect(page.getByTestId(`log-progress-${e}`)).toBeVisible()
     await page.getByTestId('nav-home').click()
     await page.getByRole('link', { name: 'Start workout' }).click()
     await page.getByTestId('exercise-pushup').click()

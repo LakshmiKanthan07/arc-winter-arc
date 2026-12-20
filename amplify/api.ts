@@ -7,7 +7,7 @@ import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations
 import type { IUserPool, IUserPoolClient } from 'aws-cdk-lib/aws-cognito'
 import type { IFunction } from 'aws-cdk-lib/aws-lambda'
 
-export type RouteGroup = 'profile' | 'sessions' | 'checkins' | 'insights' | 'face' | 'groups'
+export type RouteGroup = 'profile' | 'sessions' | 'checkins' | 'insights' | 'groups'
 
 /** Every spec §11 route (+ GET /profile, GET /groups) → the Lambda that owns its route group. */
 export const ROUTES: [HttpMethod, string, RouteGroup][] = [
@@ -26,10 +26,6 @@ export const ROUTES: [HttpMethod, string, RouteGroup][] = [
   [HttpMethod.GET, '/insights', 'insights'],
   [HttpMethod.GET, '/recap', 'insights'],
   [HttpMethod.POST, '/suggestions/{id}/response', 'insights'],
-  [HttpMethod.POST, '/face/liveness-session', 'face'],
-  [HttpMethod.POST, '/face/enroll', 'face'],
-  [HttpMethod.POST, '/face/verify', 'face'],
-  [HttpMethod.DELETE, '/face', 'face'],
   [HttpMethod.POST, '/groups', 'groups'],
   [HttpMethod.GET, '/groups', 'groups'],
   [HttpMethod.POST, '/groups/join', 'groups'],

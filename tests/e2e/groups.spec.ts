@@ -29,7 +29,7 @@ test.describe('groups and leaderboard (F15)', () => {
       await expect(page.getByTestId('leaderboard-row')).toHaveCount(4)
       await expect(board).not.toContainText(PRIVATE)
     }
-    await expect(page.getByText(/face-verified/i)).toBeVisible() // determination tab note
+    await expect(page.getByText(/camera-verified/i)).toBeVisible() // determination tab note
     await expect(board).toContainText('(you)')
   })
 

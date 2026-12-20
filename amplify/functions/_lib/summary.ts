@@ -12,7 +12,7 @@ export const loadSummary = async (
   repo: SummaryRepo,
   profile: Profile,
   now: Date,
-  /** Leaderboard: only sessions with a face-verified set count (§6.7). Home counts all. */
+  /** Leaderboard: only sessions with a camera-verified set count (§6.7). Home counts all. */
   verifiedOnly = false,
 ) => {
   const today = localDate(profile.timezone, now)
@@ -69,7 +69,7 @@ export const memberStats = async (
   return {
     streak: s.streak,
     consistencyPct: s.consistencyPct,
-    // Only check-ins with a face-verified set that day count here.
+    // Only check-ins with a camera-verified set that day count here.
     determinationScore: s.determination.weekVerifiedPoints,
     computedOn: s.today,
     timezone: profile.timezone,

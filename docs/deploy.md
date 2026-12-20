@@ -18,7 +18,7 @@ Commands are PowerShell, run from the repo root. Tick each box as you go.
   ```
   When asked for the default region, enter the one you pick in the next step. Output format: `json`.
   (If your account uses IAM Identity Center, run `aws configure sso --profile arc-dev` instead.)
-- [ ] **Pick the region.** The live deployment uses `us-east-1`. All of ARC goes in one region.
+- [ ] **Pick the region.** The live sandbox is in `us-east-1`. For India (latency or DPDP data residency), `ap-south-1` is the option to check. All of ARC goes in this one region.
 - [ ] **Check the profile works** (prints your account number):
   ```powershell
   aws sts get-caller-identity --profile arc-dev --query Account --output text
@@ -73,10 +73,12 @@ Commands are PowerShell, run from the repo root. Tick each box as you go.
 
 For a phone on the same Wi-Fi: `$env:HTTPS = "1"; npm run dev`, then open the LAN URL it prints and accept the self-signed certificate. Add that origin to `ARC_ALLOWED_ORIGINS` (section B).
 
-- [ ] Record a camera set, then save the log → it appears on Home and in history as verified. Saving "done" without a recorded set is refused.
+- [ ] Record a camera set and save the log → it appears on Home and in history, marked verified.
+- [ ] On a day with no camera set, try to log a workout as done → the app asks for a camera set. Skipped still saves.
 - [ ] Opt in to location, set the gym at the gym, and check in → confirmed, with points shown.
+- [ ] Have a second person step into view during a set → the set is saved as unverified.
 - [ ] Join the demo group from a second account → the leaderboard shows only name, streak, consistency % and Determination Score.
-- [ ] Delete the second account (Settings → delete) → signing in again starts from onboarding, and the group no longer lists it.
+- [ ] Delete the second account (Settings → delete) → it disappears from the group leaderboard.
 - [ ] Logs are clean: in CloudWatch, the `/aws/lambda/*arc*` logs contain no names, emails, coordinates or images, and no `AccessDeniedException`. An access error means a repository call outgrew its IAM list: update `TABLE_ACTIONS` in `amplify/iam.ts` and `REPO_ACTIONS` in `amplify/iam.test.ts`.
 
 **Tear down** when you're done. In sandbox mode Amplify **deletes the table too** (the `RETAIN` in `tables.ts` applies to branch deploys only); re-run section C to rebuild it.
@@ -98,7 +100,7 @@ npx ampx sandbox delete --profile arc-dev
 
 | Resource                                                                                   | Defined in                                       | Checked by                                     |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------- |
-| Cognito user pool (email)                                                                  | `amplify/auth/resource.ts`, `amplify/backend.ts` | `backend.synth.test.ts`                        |
+| Cognito user pool (email) + identity pool (its roles have no permissions)                  | `amplify/auth/resource.ts`, `amplify/backend.ts` | `backend.synth.test.ts`                        |
 | HTTP API `arcApi`, JWT authoriser on all 20 routes, CORS allow-list                        | `amplify/api.ts`                                 | `api.test.ts`, `backend.synth.test.ts`, step B |
 | Stage throttling 20 req/s, burst 40 (per stage, not per user) → `429`                      | `amplify/api.ts` `THROTTLE`                      | both synth tests                               |
 | 5 Lambdas, Node 22, 10 s; 1024 MB (profile, sessions, insights, checkins), 512 MB (groups) | `amplify/functions/*/resource.ts`                | `backend.synth.test.ts`                        |

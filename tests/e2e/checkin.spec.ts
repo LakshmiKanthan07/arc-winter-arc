@@ -11,13 +11,15 @@ test.describe('gym check-in (F8, F9)', () => {
     await logInToHome(page)
   })
 
-  test('without the location opt-in → asks for setup, manual logging still offered', async ({
+  test('without the location opt-in → asks for setup, recording still offered', async ({
     page,
   }) => {
     await page.getByTestId('checkin-button').click()
     await page.getByTestId('checkin-now').click()
     await expect(page.getByTestId('checkin-error')).toContainText(/location/i)
-    await expect(page.getByTestId('checkin-error')).toContainText(/log your workout by hand/i)
+    await expect(page.getByTestId('checkin-error')).toContainText(
+      /still record and log your workout/i,
+    )
     await expect(page.getByTestId('checkin-result')).toHaveCount(0)
   })
 
@@ -43,7 +45,7 @@ test.describe('gym check-in (F8, F9)', () => {
     await expect(page.getByTestId('checkin-weather')).not.toBeEmpty()
   })
 
-  test('location permission denied → clear message, manual logging still offered', async ({
+  test('location permission denied → clear message, recording still offered', async ({
     page,
     context,
   }) => {
@@ -57,6 +59,6 @@ test.describe('gym check-in (F8, F9)', () => {
     await page.getByTestId('checkin-button').click()
     await page.getByTestId('checkin-now').click()
     await expect(page.getByTestId('checkin-error')).toContainText(/denied/i)
-    await expect(page.getByTestId('checkin-error')).toContainText(/by hand/i)
+    await expect(page.getByTestId('checkin-error')).toContainText(/still record/i)
   })
 })

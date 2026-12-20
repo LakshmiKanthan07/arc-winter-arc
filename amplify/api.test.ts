@@ -16,7 +16,7 @@ const synth = () => {
       handler: 'index.handler',
       code: Code.fromInline('x'),
     })
-  const groups: RouteGroup[] = ['profile', 'sessions', 'checkins', 'insights', 'face', 'groups']
+  const groups: RouteGroup[] = ['profile', 'sessions', 'checkins', 'insights', 'groups']
   defineArcApi(stack, {
     userPool,
     userPoolClient,
@@ -38,6 +38,7 @@ describe('HTTP API (CDK synth)', () => {
       .map((r) => r.Properties.RouteKey)
       .sort()
     expect(keys).toEqual(ROUTES.map(([m, p]) => `${m} ${p}`).sort())
+    expect(keys.filter((k) => k.includes('face'))).toEqual([])
     for (const r of Object.values(routes)) expect(r.Properties.AuthorizationType).toBe('JWT')
     t.resourceCountIs('AWS::ApiGatewayV2::Authorizer', 1)
     t.hasResourceProperties('AWS::ApiGatewayV2::Authorizer', {
@@ -46,8 +47,8 @@ describe('HTTP API (CDK synth)', () => {
     })
   })
 
-  it('one Lambda integration per route group (6)', () => {
-    t.resourceCountIs('AWS::ApiGatewayV2::Integration', 6)
+  it('one Lambda integration per route group (5)', () => {
+    t.resourceCountIs('AWS::ApiGatewayV2::Integration', 5)
   })
 
   it('CORS allows only localhost + configured origins', () => {

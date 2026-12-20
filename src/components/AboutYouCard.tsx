@@ -36,10 +36,8 @@ function AboutYou({ profile: first }: { profile: Profile }) {
   const b = body(profile)
 
   async function save(next: BodyFields, done: string) {
-    const { name, trainingDays, timezone, locationConsent, faceConsent } = profile
-    setProfile(
-      await api.putProfile({ name, trainingDays, timezone, locationConsent, faceConsent, ...next }),
-    )
+    const { name, trainingDays, timezone, locationConsent } = profile
+    setProfile(await api.putProfile({ name, trainingDays, timezone, locationConsent, ...next }))
     setEditing(false)
     setMsg(done)
   }

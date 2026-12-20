@@ -4,7 +4,7 @@
 //   them a member of the sample group. Default: sample-user-arjun. Friends stay sample users.
 //   Idempotent: every item has a fixed key, so a re-run overwrites instead of duplicating.
 //   --reset: first deletes everything in the sample users' and sample group's partitions
-//   (rehearsal sessions, check-ins, suggestions, face checks, anyone who joined the sample group).
+//   (rehearsal sessions, check-ins, suggestions, anyone who joined the sample group).
 //   With --user that includes ALL of that user's records: only use a dedicated demo account.
 import { pathToFileURL } from 'node:url'
 import { batchWriteAll, queryAll, tableName } from '../amplify/functions/_lib/db/client'

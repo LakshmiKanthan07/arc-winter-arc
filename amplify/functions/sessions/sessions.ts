@@ -4,10 +4,9 @@ import { z } from 'zod'
 import {
   LocalDate,
   SessionInput,
-  type FaceCheck,
-  type Profile,
+  SetInput,
+  UnverifiedReason,
   type Session,
-  type SetInput,
   type WorkoutSet,
 } from '../../../shared/types'
 import { addDays, daysBetween, localDate } from '../../../shared/rules/dates'
@@ -32,44 +31,43 @@ export const MAX_BACKFILL_DAYS = 1
 const MAX_RANGE_DAYS = 92
 const DEFAULT_RANGE_DAYS = 42 // six weeks for the progress screen (F7)
 
-const sessionView = ({ userId: _owner, ...rest }: Session) => rest
+// shortcut: a tab opened before v2.0 may still send `faceCheckId`; accept and drop it so no set is
+// lost. Use SessionInput directly once everyone has reloaded.
+const SessionBody = SessionInput.extend({
+  sets: z
+    .array(SetInput.extend({ faceCheckId: z.unknown().optional() }))
+    .max(MAX_SETS)
+    .default([]),
+})
 
-const toSet = (
-  s: SetInput,
-  sessionId: string,
-  profile: Profile,
-  faceCheck: FaceCheck | undefined,
-  faceCheckUsed: boolean,
-): WorkoutSet => {
-  const { faceCheckId, trackingIssue, ...fields } = s
-  const verification = decideSetVerification({
-    method: s.method,
-    ...(trackingIssue && { trackingIssue }),
-    ...(faceCheckId && { faceCheckId }),
-    ...(faceCheck && {
-      faceCheck: {
-        passed: faceCheck.passed,
-        ...(faceCheck.reason && { reason: faceCheck.reason }),
-      },
-    }),
-    faceCheckUsed,
-    faceConsent: profile.faceConsent,
-    faceEnrolled: profile.faceId !== undefined,
-  })
-  // Remember which check verified this set, so it can never verify another (§6.6).
+/** Sessions stored before v2.0 may still hold face-check fields and reasons: never return those. */
+const sessionView = (stored: Session) => {
+  const {
+    userId: _owner,
+    livenessPassed: _l,
+    sets,
+    ...rest
+  } = stored as Session & { livenessPassed?: unknown }
   return {
-    ...fields,
-    setId: randomUUID(),
-    sessionId,
-    ...verification,
-    ...(verification.verified && faceCheckId && { faceCheckId }),
+    ...rest,
+    sets: sets.map((s) => {
+      const {
+        faceCheckId: _f,
+        unverifiedReason,
+        ...set
+      } = s as WorkoutSet & {
+        faceCheckId?: unknown
+      }
+      const reason = UnverifiedReason.safeParse(unverifiedReason)
+      return { ...set, ...(reason.success && { unverifiedReason: reason.data }) }
+    }),
   }
 }
 
 export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => new Date()) =>
   router({
     'POST /sessions': async ({ userId, event }) => {
-      const { sets, ...fields } = parseBody(event, SessionInput)
+      const { sets, ...fields } = parseBody(event, SessionBody)
       const profile = await repo.getProfile(userId)
       if (!profile) throw profileRequired()
       const today = localDate(profile.timezone, now())
@@ -84,30 +82,31 @@ export const makeSessionsHandler = (repo: SessionRepo, now: () => Date = () => n
       if ((existing?.sets.length ?? 0) + sets.length > MAX_SETS)
         throw new HttpError(400, 'validation_failed', `sets: at most ${MAX_SETS} per session`)
 
-      // A face check counts only if it is the caller's own, from the same day, and a real check.
-      const resolve = async (id: string | undefined) => {
-        const c = id ? await repo.getFaceCheck(userId, id) : undefined
-        return c && c.localDate === fields.date && c.kind !== 'liveness_session' ? c : undefined
-      }
-      const checks = await Promise.all(sets.map((s) => resolve(s.faceCheckId)))
-      const livenessToday = (await repo.listFaceChecks(userId, fields.date)).some(
-        (c) => c.kind === 'liveness' && c.passed,
+      // A workout counts only if the camera counted at least one set that day.
+      if (
+        fields.status !== 'skipped' &&
+        sets.length === 0 &&
+        !existing?.sets.some((s) => s.method === 'camera')
       )
-      // One still verifies one set: a check that verified a stored set, or an earlier set here, is used up.
-      const stored = new Set((existing?.sets ?? []).flatMap((x) => x.faceCheckId ?? []))
-      const usedBefore = (i: number) => {
-        const id = sets[i]!.faceCheckId
-        return !!id && (stored.has(id) || sets.slice(0, i).some((p) => p.faceCheckId === id))
-      }
+        throw new HttpError(
+          400,
+          'camera_set_required',
+          'Count at least one set with the camera to log this workout. You can still mark the day as skipped.',
+        )
+
       const sessionId = existing?.sessionId ?? randomUUID()
       const session: Session = {
         ...fields,
         sessionId,
         userId,
-        livenessPassed: (existing?.livenessPassed ?? false) || livenessToday,
         sets: [
           ...(existing?.sets ?? []),
-          ...sets.map((s, i) => toSet(s, sessionId, profile, checks[i], usedBefore(i))),
+          ...sets.map(({ faceCheckId: _old, trackingIssue, ...s }): WorkoutSet => ({
+            ...s,
+            setId: randomUUID(),
+            sessionId,
+            ...decideSetVerification({ trackingIssue }),
+          })),
         ],
       }
       await repo.putSession(session)

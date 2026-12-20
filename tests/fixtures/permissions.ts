@@ -46,3 +46,24 @@ export async function denyCameraInPage(page: Page) {
       Promise.reject(new DOMException('Permission denied', 'NotAllowedError'))
   })
 }
+
+/**
+ * Replace the camera + pose module (dev server path) with a stub that sees `people` people.
+ * Works in every engine with no CDN; call before the Live set screen first loads.
+ */
+export async function stubCamera(page: Page, people: number) {
+  await page.route('**/src/pose/camera.ts*', (r) =>
+    r.fulfill({
+      contentType: 'text/javascript',
+      body: `
+        export const loadLandmarker = async () => ({
+          detectForVideo: () => ({ landmarks: Array.from({ length: ${people} }, () => []) }),
+        })
+        export const startCamera = async (video) => {
+          Object.defineProperty(video, 'readyState', { value: 4, configurable: true })
+          return { getVideoTracks: () => [], getTracks: () => [] }
+        }
+        export const stopCamera = () => {}`,
+    }),
+  )
+}

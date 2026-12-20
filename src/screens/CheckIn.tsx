@@ -67,7 +67,7 @@ export function CheckIn() {
               Go to setup
             </Link>
           )}
-          <p className="mt-2 text-sm text-muted">You can still log your workout by hand.</p>
+          <p className="mt-2 text-sm text-muted">You can still record and log your workout.</p>
         </div>
       )}
       {result && <Result r={result} />}

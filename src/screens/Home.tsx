@@ -259,7 +259,11 @@ function Feed({ sessions }: { sessions: Session[] }) {
             {(s.checkInId || verified > 0) && (
               <p className="mt-2 flex gap-3 text-xs font-semibold text-primary">
                 {s.checkInId && <span>At the gym ✓</span>}
-                {verified > 0 && <span>{verified} face-verified</span>}
+                {verified > 0 && (
+                  <span>
+                    {verified} verified {verified === 1 ? 'set' : 'sets'}
+                  </span>
+                )}
               </p>
             )}
           </li>

@@ -1,6 +1,6 @@
 // Demo adapter (spec §14) on arc-data's sample dataset. Insights, points and the leaderboard come
 // from shared/rules, computed live, so the presenter's actions move the numbers like the real backend.
-// Face checks, liveness and set verification reuse the mock adapter. Everything here is sample data.
+// Set verification reuses the mock adapter. Everything here is sample data.
 import {
   buildDemoData,
   DEMO_GROUP_ID,
@@ -26,7 +26,6 @@ const strip = <T extends { userId: string }>({ userId: _u, ...rest }: T) => rest
 export function demoClient(
   opts: {
     delayMs?: number
-    faceMismatch?: () => boolean
     /** Local date in the demo timezone; injectable for tests. */
     today?: () => string
     /** Tests only: a prepared dataset instead of buildDemoData(today). */
@@ -50,8 +49,8 @@ export function demoClient(
   }
   const base = mockClient({
     delayMs: opts.delayMs,
-    faceMismatch: opts.faceMismatch,
     demoName: me.name,
+    sessions: data.sessions.filter((s) => s.userId === DEMO_USER_ID).map(strip),
     plan: demoPlan(),
     body: {
       heightCm: me.heightCm ?? null,
@@ -242,7 +241,7 @@ export function demoClient(
       await wait()
       if (!inGroup) throw new ApiError(404, 'not_found', 'Group not found')
       const day = today()
-      // Same numbers as the backend's memberStats: only sessions with a face-verified set count.
+      // Same numbers as the backend's memberStats: only sessions with a camera-verified set count.
       const rows = data.members.map((m) => {
         const s = demoSummary(data, m.userId, day, true)
         return {

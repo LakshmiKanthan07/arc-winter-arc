@@ -19,7 +19,6 @@ const session = (userId: string, date: string): Session => ({
   sleep: 8,
   durationSec: 0,
   method: 'manual',
-  livenessPassed: false,
   sets: [],
 })
 

@@ -62,7 +62,7 @@ test.describe('live site, signed in (QA account)', () => {
     const apiErrors: string[] = []
     const consoleErrors: string[] = []
     page.on('response', (r) => {
-      // API Gateway, Cognito and Rekognition calls; static assets are covered by the sweep.
+      // API Gateway and Cognito calls; static assets are covered by the sweep.
       if (/execute-api|cognito|amazonaws\.com/.test(r.url()) && r.status() >= 400)
         apiErrors.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`)
     })
@@ -91,13 +91,12 @@ test.describe('live site, signed in (QA account)', () => {
       await page.getByTestId('about-you-skip').click() // optional §6.8 step
     })
 
-    await test.step('setup: location opt-in + gym, face skipped', async () => {
+    await test.step('setup: location opt-in + gym', async () => {
       await expect(page.getByTestId('setup-screen')).toBeVisible({ timeout: 30_000 })
       await page.getByTestId('consent-location-optin').click()
       await expect(page.getByTestId('location-message')).toContainText(/opt-in saved/i)
       await page.getByTestId('gym-save').click()
       await expect(page.getByTestId('location-message')).not.toContainText(/denied|couldn|error/i)
-      await page.getByTestId('consent-face-skip').click()
       await page.getByTestId('setup-done').click()
     })
 
@@ -112,9 +111,9 @@ test.describe('live site, signed in (QA account)', () => {
       await expect(page.getByTestId('load-error')).toHaveCount(0)
     })
 
-    await test.step('log a manual workout → it is in Recent sessions', async () => {
+    await test.step('log a skipped day (no camera here) → it is in Recent sessions', async () => {
       await page.getByTestId('log-button').click()
-      const radio = page.getByTestId('log-status-done')
+      const radio = page.getByTestId('log-status-skipped')
       await page.locator('label', { has: radio }).click()
       await expect(radio).toBeChecked()
       await page.getByTestId('log-submit').click()
@@ -145,12 +144,6 @@ test.describe('live site, signed in (QA account)', () => {
       expect(body.entries.length).toBe(1)
       for (const e of body.entries)
         expect(Object.keys(e).filter((k) => !ALLOWED_ENTRY_KEYS.includes(k))).toEqual([])
-    })
-
-    await test.step('settings: no face enrolled', async () => {
-      await page.getByTestId('nav-settings').click()
-      await expect(page.getByTestId('face-not-enrolled')).toBeVisible({ timeout: 30_000 })
-      await expect(page.getByTestId('remove-face')).toHaveCount(0)
     })
 
     await test.step('sign out → log in again → data still there', async () => {

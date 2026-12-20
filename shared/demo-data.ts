@@ -4,6 +4,7 @@
 import { addDays, daysBetween, weekStart, weekdayOf } from './rules/dates'
 import { summarise } from './rules/insights'
 import { determinationPoints } from './rules/score'
+import { decideSetVerification } from './rules/verification'
 import { plannedSets } from './types'
 import type {
   CheckIn,
@@ -149,7 +150,6 @@ export function buildDemoData(
       gymLng: 77.209,
       gymRadiusM: 150,
       locationConsent: true,
-      faceConsent: true,
       createdAt,
       // §6.8 body details on Arjun only, so demo mode shows BMI and the weight chart.
       ...(isDemoUser && {
@@ -183,12 +183,11 @@ export function buildDemoData(
       if (p.skip(planned++, date)) continue
       const week = Math.min(Math.floor(day / 7), WEEKS - 1)
       const sessionId = `sample-session-${p.userId}-${date}`
-      // §14 step 5: Arjun's one latest-week session is a cold-morning, face-verified camera workout.
+      // §14 step 5: Arjun's one latest-week session is a cold-morning workout with a gym check-in.
       const showcase = isDemoUser && week === WEEKS - 1
-      const verifiedRun = !isDemoUser || showcase
-      const checkInId = verifiedRun ? `${date}_sample-${p.userId}` : undefined
-      // §14 step 6: a teammate's latest-week set failed the face check and stays unverified.
-      const teammateMismatch = p.userId === 'sample-friend-1' && week === WEEKS - 1
+      const checkInId = !isDemoUser || showcase ? `${date}_sample-${p.userId}` : undefined
+      // §14 step 6: a second person walked into a teammate's latest-week set, so it stays unverified.
+      const teammateInterrupted = p.userId === 'sample-friend-1' && week === WEEKS - 1
       const planSets = p.plan.flatMap((x) =>
         Array.from({ length: x.sets }, (_, i) => ({
           exercise: x.exercise,
@@ -196,7 +195,7 @@ export function buildDemoData(
         })),
       )
       const sets: WorkoutSet[] = planSets.map(({ exercise, reps }, s) => {
-        const mismatch = teammateMismatch && s === 2
+        const secondPerson = teammateInterrupted && s === 2
         return {
           setId: `${sessionId}-set-${s + 1}`,
           sessionId,
@@ -205,10 +204,8 @@ export function buildDemoData(
           durationSec: 40,
           restSec: 90,
           corrected: false,
-          method: verifiedRun ? 'camera' : 'manual',
-          verified: verifiedRun && !mismatch,
-          ...(verifiedRun && !mismatch ? { faceCheckId: `${date}_sample-face-${s + 1}` } : {}),
-          ...(mismatch ? { unverifiedReason: 'face_mismatch' as const } : {}),
+          method: 'camera',
+          ...decideSetVerification(secondPerson ? { trackingIssue: 'second_person' } : {}),
         }
       })
       data.sessions.push({
@@ -219,9 +216,8 @@ export function buildDemoData(
         // §6.9: no energy or motivation. Sleep stays ≥ 6 h, so lighter_or_rest doesn't outrank lower_target.
         sleep: isDemoUser && week >= WEEKS - 2 ? 6.5 : 7.5,
         durationSec: 2400,
-        method: verifiedRun ? 'camera' : 'manual',
+        method: 'camera',
         checkInId,
-        livenessPassed: verifiedRun,
         sets,
       })
       if (checkInId) {
@@ -277,7 +273,7 @@ export function buildDemoData(
 
 /**
  * The summary GET /insights would return for one sample user (same inputs as the backend's
- * loadSummary). `verifiedOnly` = leaderboard view: only sessions with a face-verified set.
+ * loadSummary). `verifiedOnly` = leaderboard view: only sessions with a camera-verified set.
  */
 export function demoSummary(d: DemoData, userId: string, today: string, verifiedOnly = false) {
   const own = <T extends { userId: string }>(xs: T[]) => xs.filter((x) => x.userId === userId)
